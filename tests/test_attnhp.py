@@ -76,6 +76,7 @@ def test_loglike_loss_matches_original_absolute_time_calculation():
         event_intensities = model.layer_intensity(model.forward(
             times, types, mask, batch['time_seqs'][:, 1:],
         ))
+        torch.manual_seed(17)
         absolute_samples = times[:, :, None] + model.make_dtime_loss_samples(target_dtimes)
         sampled_intensities = torch.stack([
             model.layer_intensity(model.forward(times, types, mask, absolute_samples[:, :, i]))
@@ -89,6 +90,7 @@ def test_loglike_loss_matches_original_absolute_time_calculation():
             type_seq=batch['type_seqs'][:, 1:],
         )
         expected_loss = -(event_ll - non_event_ll).sum()
+        torch.manual_seed(17)
         loss, count = model.loglike_loss(**batch)
 
     assert count == expected_count == 6

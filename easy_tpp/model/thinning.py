@@ -1,6 +1,5 @@
 import torch
 import torch.nn as nn
-from easy_tpp.utils import logger
 
 
 class EventSampler(nn.Module):
@@ -34,12 +33,7 @@ class EventSampler(nn.Module):
         self.device = device
 
     def compute_intensity_upper_bound(self, time_seq, time_delta_seq, event_seq, intensity_fn,
-                                      compute_last_step_only):
-        # logger.critical(f'time_seq: {time_seq}')
-        # logger.critical(f'time_delta_seq: {time_delta_seq}')
-        # logger.critical(f'event_seq: {event_seq}')
-        # logger.critical(f'intensity_fn: {intensity_fn}')
-        # logger.critical(f'compute_last_step_only: {compute_last_step_only}')
+                                      compute_last_step_only, dtime_boundary=None):
         """Compute the upper bound of intensity at each event timestamp.
 
         Args:
@@ -47,7 +41,8 @@ class EventSampler(nn.Module):
             time_delta_seq (tensor): [batch_size, seq_len], time delta seqs.
             event_seq (tensor): [batch_size, seq_len], event type seqs.
             intensity_fn (fn): a function that computes the intensity.
-            compute_last_step_only (bool): wheter to compute the last time step pnly.
+            compute_last_step_only (bool): whether to compute the last time step only.
+            dtime_boundary (tensor): future window end; defaults to dtime_max.
 
         Returns:
             tensor: [batch_size, seq_len]
@@ -61,7 +56,9 @@ class EventSampler(nn.Module):
                                                 device=self.device)[None, None, :]
 
         # [batch_size, seq_len, num_samples_boundary]
-        dtime_for_bound_sampled = time_delta_seq[:, :, None] * time_for_bound_sampled
+        if dtime_boundary is None:
+            dtime_boundary = torch.full_like(time_delta_seq, self.dtime_max)
+        dtime_for_bound_sampled = dtime_boundary[:, :, None] * time_for_bound_sampled
 
         # [batch_size, seq_len, num_samples_boundary, event_num]
         intensities_for_bound = intensity_fn(time_seq,
@@ -83,28 +80,15 @@ class EventSampler(nn.Module):
             sample_rate (tensor): [batch_size, seq_len], intensity rate.
 
         Returns:
-            tensor: [batch_size, seq_len, num_exp], exp numbers at each event timestamp.
+            tensor: [batch_size, seq_len, num_sample, num_exp], independent
+                exponential proposal streams for each requested draw.
         """
 
         batch_size, seq_len = sample_rate.size()
 
-        # For fast approximation, we reuse the rnd for all samples
-        # [batch_size, seq_len, num_exp]
-        exp_numbers = torch.empty(size=[batch_size, seq_len, self.num_exp],
-                                  dtype=torch.float32,
-                                  device=self.device)
-
-        # [batch_size, seq_len, num_exp]
-        # exp_numbers.exponential_(1.0)
+        exp_numbers = sample_rate.new_empty(batch_size, seq_len, self.num_sample, self.num_exp)
         exp_numbers.exponential_(1.0)
-
-        # [batch_size, seq_len, num_exp]
-        # exp_numbers = torch.tile(exp_numbers, [1, 1, self.num_sample, 1])
-
-        # [batch_size, seq_len, num_exp]
-        # div by sample_rate is equivalent to exp(sample_rate),
-        # see https://en.wikipedia.org/wiki/Exponential_distribution
-        exp_numbers = exp_numbers / sample_rate[:, :, None]
+        exp_numbers = exp_numbers / sample_rate[:, :, None, None]
 
         return exp_numbers
 
@@ -126,18 +110,20 @@ class EventSampler(nn.Module):
 
         return unif_numbers
 
-    def sample_accept(self, unif_numbers, sample_rate, total_intensities, exp_numbers):
+    def sample_accept(self, unif_numbers, sample_rate, total_intensities, exp_numbers,
+                      dtime_boundary=None):
         """Do the sample-accept process.
 
         For the accumulated exp (delta) samples drawn for each event timestamp, find (from left to right) the first
         that makes the criterion < 1 and accept it as the sampled next-event time. If all exp samples are rejected 
-        (criterion >= 1), then we set the sampled next-event time dtime_max.
+        (criterion >= 1), then we use the window boundary (default dtime_max).
 
         Args:
             unif_numbers (tensor): [batch_size, max_len, num_sample, num_exp], sampled uniform random number.
             sample_rate (tensor): [batch_size, max_len], sample rate (intensity).
             total_intensities (tensor): [batch_size, seq_len, num_sample, num_exp]
             exp_numbers (tensor): [batch_size, seq_len, num_sample, num_exp]: sampled exp numbers (delta in Algorithm 2).
+            dtime_boundary (tensor): [batch_size, seq_len], optional window end.
 
         Returns:
             result (tensor): [batch_size, seq_len, num_sample], sampled next-event times.
@@ -160,7 +146,9 @@ class EventSampler(nn.Module):
         result_non_accepted_unfiltered = torch.gather(exp_numbers, 3, first_accepted_indexer.unsqueeze(3))
         
         # [batch_size, max_len, num_sample,1]
-        result = torch.where(non_accepted_filter.unsqueeze(3), torch.tensor(self.dtime_max), result_non_accepted_unfiltered)
+        if dtime_boundary is None:
+            dtime_boundary = torch.full_like(sample_rate, self.dtime_max)
+        result = torch.where(non_accepted_filter.unsqueeze(3), dtime_boundary[:, :, None, None], result_non_accepted_unfiltered)
         
         # [batch_size, max_len, num_sample]
         result = result.squeeze(dim=-1)
@@ -169,7 +157,14 @@ class EventSampler(nn.Module):
 
     def draw_next_time_one_step(self, time_seq, time_delta_seq, event_seq, dtime_boundary,
                                 intensity_fn, compute_last_step_only=False):
-        """Compute next event time based on Thinning algorithm.
+        """Sample independent next-event times by adaptive thinning.
+
+        Proposals and the bound grid use [0, dtime_boundary]. Samples without
+        an event in this finite window are censored at its boundary. num_exp
+        controls the proposal chunk size, not the number of attempts. If an
+        in-window proposal exceeds the bound, restart that interval with an
+        increased bound, at most patience_counter times; then raise rather
+        than silently return samples from an invalid envelope.
 
         Args:
             time_seq (tensor): [batch_size, seq_len], timestamp seqs.
@@ -182,50 +177,51 @@ class EventSampler(nn.Module):
         Returns:
             tuple: next event time prediction and weight.
         """
-        # 1. compute the upper bound of the intensity at each timestamp
-        # the last event has no label (no next event), so we drop it
-        # [batch_size, seq_len=max_len - 1]
-        intensity_upper_bound = self.compute_intensity_upper_bound(time_seq,
-                                                                   time_delta_seq,
-                                                                   event_seq,
-                                                                   intensity_fn,
-                                                                   compute_last_step_only)
+        boundary = dtime_boundary.clamp_min(0)
+        bound = self.compute_intensity_upper_bound(
+            time_seq, time_delta_seq, event_seq, intensity_fn,
+            compute_last_step_only, dtime_boundary=boundary,
+        ).detach().clamp_min(torch.finfo(time_seq.dtype).eps)
+        if compute_last_step_only:
+            boundary = boundary[:, -1:]
 
-        # 2. draw exp distribution with intensity = intensity_upper_bound
-        # we apply fast approximation, i.e., re-use exp sample times for computation
-        # [batch_size, seq_len, num_exp]
-        exp_numbers = self.sample_exp_distribution(intensity_upper_bound)
-        exp_numbers = torch.cumsum(exp_numbers, dim=-1)
-        
-        # 3. compute intensity at sampled times from exp distribution
-        # [batch_size, seq_len, num_exp, event_num]
-        intensities_at_sampled_times = intensity_fn(time_seq,
-                                                    time_delta_seq,
-                                                    event_seq,
-                                                    exp_numbers,
-                                                    max_steps=time_seq.size(1),
-                                                    compute_last_step_only=compute_last_step_only)
+        res = boundary[..., None].expand(*boundary.shape, self.num_sample).clone()
+        finished = (res == 0)
+        cursor = torch.zeros_like(res)
+        retries = torch.zeros_like(bound, dtype=torch.long)
+        while not finished.all():
+            proposals = self.sample_exp_distribution(bound).cumsum(dim=-1) + cursor[..., None]
+            # Model APIs accept a single sample dimension. Flatten the independent
+            # streams for evaluation, and avoid evaluating outside the window.
+            eval_times = torch.minimum(proposals, boundary[..., None, None])
+            total = intensity_fn(
+                time_seq, time_delta_seq, event_seq, eval_times.flatten(2),
+                max_steps=time_seq.size(1), compute_last_step_only=compute_last_step_only,
+            ).sum(dim=-1).reshape_as(proposals).detach()
+            within_window = proposals <= boundary[..., None, None]
+            active = ~finished
+            violated = ((total > bound[..., None, None]) & within_window
+                        & active[..., None]).any(dim=-1).any(dim=-1)
 
-        # [batch_size, seq_len, num_exp]
-        total_intensities = intensities_at_sampled_times.sum(dim=-1)
+            uniforms = self.sample_uniform_distribution(bound)
+            valid_total = total.masked_fill(~within_window, 0)
+            accepted = (uniforms * bound[..., None, None] < valid_total).any(dim=-1)
+            candidate = self.sample_accept(uniforms, bound, valid_total, proposals, boundary)
+            usable = active & ~violated[..., None]
+            res = torch.where(usable & accepted, candidate, res)
+            finished = finished | (usable & (accepted | ~within_window[..., -1]))
+            cursor = torch.where(usable, proposals[..., -1], cursor)
 
-        # add one dim of num_sample: re-use the intensity for samples for prediction
-        # [batch_size, seq_len, num_sample, num_exp]
-        total_intensities = torch.tile(total_intensities[:, :, None, :], [1, 1, self.num_sample, 1])
-        
-        # [batch_size, seq_len, num_sample, num_exp]
-        exp_numbers = torch.tile(exp_numbers[:, :, None, :], [1, 1, self.num_sample, 1])
-        
-        # 4. draw uniform distribution
-        # [batch_size, seq_len, num_sample, num_exp]
-        unif_numbers = self.sample_uniform_distribution(intensity_upper_bound)
+            if violated.any():
+                retries = retries + violated
+                if (retries > self.patience_counter).any():
+                    raise RuntimeError('Thinning intensity bound exceeded after patience_counter retries.')
+                observed_max = total.masked_fill(~within_window, 0).amax(dim=(-1, -2))
+                larger_bound = observed_max * max(self.over_sample_rate, 1.1)
+                bound = torch.where(violated, larger_bound, bound)
+                # Discard every draw from the invalid envelope for this interval.
+                res = torch.where(violated[..., None], boundary[..., None], res)
+                cursor = torch.where(violated[..., None], 0, cursor)
+                finished = finished & ~violated[..., None]
 
-        # 5. find out accepted intensities
-        # [batch_size, seq_len, num_sample]
-        res = self.sample_accept(unif_numbers, intensity_upper_bound, total_intensities, exp_numbers)
-
-        # [batch_size, seq_len, num_sample]
-        weights = torch.ones_like(res)/res.shape[2]
-        
-        # add a upper bound here in case it explodes, e.g., in ODE models
-        return res.clamp(max=1e5), weights
+        return res, torch.ones_like(res) / self.num_sample

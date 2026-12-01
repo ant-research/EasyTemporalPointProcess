@@ -43,6 +43,17 @@ class CumulHazardFunctionNetwork(nn.Module):
             p.data = torch.clamp(p.data, min=self.params_eps)
 
     def forward(self, hidden_states, time_delta_seqs):
+        # Intensities require differentiating H even during no_grad prediction.
+        # Only retain the derivative graph when the caller needs gradients.
+        create_graph = torch.is_grad_enabled()
+        with torch.enable_grad():
+            integral_lambda, derivative_integral_lambda = self._hazard_and_intensity(
+                hidden_states, time_delta_seqs, create_graph)
+        if not create_graph:
+            return integral_lambda.detach(), derivative_integral_lambda.detach()
+        return integral_lambda, derivative_integral_lambda
+
+    def _hazard_and_intensity(self, hidden_states, time_delta_seqs, create_graph):
         for p in self.parameters():
             p.data = torch.clamp(p.data, min=self.params_eps)
 
@@ -66,13 +77,13 @@ class CumulHazardFunctionNetwork(nn.Module):
                 derivative_integral_lambdas.append(grad(
                     integral_lambda[..., i].sum(),
                     time_delta_seqs,
-                    create_graph=True, retain_graph=True)[0])
+                    create_graph=create_graph, retain_graph=True)[0])
             derivative_integral_lambda = torch.stack(derivative_integral_lambdas, dim=-1)  # TODO: Check that it is okay to iterate over marks like this
         else:
             derivative_integral_lambda = grad( 
                 integral_lambda.sum(),
                 time_delta_seqs,
-                create_graph=True, retain_graph=True)[0]
+                create_graph=create_graph, retain_graph=True)[0]
             derivative_integral_lambda = derivative_integral_lambda.unsqueeze(-1).expand(*derivative_integral_lambda.shape, self.num_event_types) / self.num_event_types
 
         return integral_lambda, derivative_integral_lambda
@@ -108,6 +119,8 @@ class FullyNN(BaseModel):
                                                dropout=self.dropout_rate)
 
         self.layer_intensity = CumulHazardFunctionNetwork(model_config)
+        # False reproduces the original paper-style H(dt) likelihood term.
+        self.subtract_zero_hazard = model_config.model_specs.get('subtract_zero_hazard', True)
 
     def forward(self, time_seqs, time_delta_seqs, type_seqs):
         """Call the model
@@ -156,6 +169,10 @@ class FullyNN(BaseModel):
         )
         # [batch_size, seq_len, num_event_types]
         integral_lambda, derivative_integral_lambda = self.layer_intensity(hidden_states, time_delta_seqs[:, 1:])
+        if self.subtract_zero_hazard:
+            zero_hazard, _ = self.layer_intensity(
+                hidden_states, torch.zeros_like(time_delta_seqs[:, 1:]))
+            integral_lambda = integral_lambda - zero_hazard
 
         # First, add an epsilon to every marked intensity for stability
         derivative_integral_lambda += self.eps
@@ -205,6 +222,9 @@ class FullyNN(BaseModel):
             time_delta_seqs=time_delta_seqs,
             type_seqs=type_seqs,
         )
+        if compute_last_step_only:
+            hidden_states = hidden_states[:, -1:]
+            sample_dtimes = sample_dtimes[:, -1:]
 
         num_samples = sample_dtimes.size()[-1]
         batch_size, seq_len, hidden_size = hidden_states.shape

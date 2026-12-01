@@ -52,9 +52,12 @@ def test_kwargs_dict_tuple_equivalence():
     model = NHP(make_model_config('NHP'))
     batch = make_batch_dict()
 
+    torch.manual_seed(17)
     kwargs_loss, kwargs_events = model.loglike_loss(**batch)
+    torch.manual_seed(17)
     dict_loss, dict_events = model.loglike_loss(batch)
     with pytest.warns(DeprecationWarning):
+        torch.manual_seed(17)
         tuple_loss, tuple_events = model.loglike_loss(tuple(batch.values()))
 
     assert torch.equal(kwargs_loss, dict_loss)
@@ -95,7 +98,9 @@ def test_real_dataloader_batch():
     batch = next(iter(loader))
     model = RMTPP(make_model_config('RMTPP'))
 
+    torch.manual_seed(17)
     kwargs_result = model.loglike_loss(**batch)
+    torch.manual_seed(17)
     dict_result = model.loglike_loss(batch)
 
     assert torch.equal(kwargs_result[0], dict_result[0])
