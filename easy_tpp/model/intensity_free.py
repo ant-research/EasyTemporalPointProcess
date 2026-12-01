@@ -121,8 +121,10 @@ class IntensityFree(BaseModel):
         super(IntensityFree, self).__init__(model_config)
 
         self.num_mix_components = model_config.model_specs['num_mix_components']
-        self.mean_log_inter_time = model_config.get("mean_log_inter_time", 0.0)
-        self.std_log_inter_time = model_config.get("std_log_inter_time", 1.0)
+        for name, default in (('mean_log_inter_time', 0.0), ('std_log_inter_time', 1.0)):
+            value = model_config.get(name, None)
+            self.register_buffer(name, torch.tensor(float(default if value is None else value),
+                                                   device=self.device))
 
         self.num_features = 1 + self.hidden_size
 
@@ -133,6 +135,17 @@ class IntensityFree(BaseModel):
 
         self.mark_linear = nn.Linear(self.hidden_size, self.num_event_types)
         self.linear = nn.Linear(self.hidden_size, 3 * self.num_mix_components)
+
+    def _load_from_state_dict(self, state_dict, prefix, local_metadata, strict,
+                              missing_keys, unexpected_keys, error_msgs):
+        # Legacy checkpoints keep the values initialized from model_config.
+        self._missing_inter_time_stats = []
+        for name in ('mean_log_inter_time', 'std_log_inter_time'):
+            if prefix + name not in state_dict:
+                self._missing_inter_time_stats.append(name)
+                state_dict[prefix + name] = getattr(self, name).detach().clone()
+        super()._load_from_state_dict(state_dict, prefix, local_metadata, strict,
+                                      missing_keys, unexpected_keys, error_msgs)
 
     def forward(self, time_delta_seqs, type_seqs):
         """Call the model.
