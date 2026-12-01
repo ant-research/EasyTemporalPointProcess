@@ -1,3 +1,6 @@
+from types import SimpleNamespace
+
+import pytest
 import torch
 
 from easy_tpp.config_factory.model_config import ModelConfig
@@ -151,3 +154,85 @@ def test_generated_config_reconstructs_checkpoint_shape():
     restored.load_state_dict(original.state_dict(), strict=True)
     assert restored.integration_method == 'trapezoid'
     assert restored.use_mc_samples is False
+
+
+@pytest.mark.parametrize('num_samples', [1, 3])
+def test_singleton_sample_offsets_match_full_sequence_offsets(num_samples):
+    model = ITHP(make_config()).eval()
+    batch = make_batch(padded=True)
+    inputs = {
+        name: batch[name].expand(2, -1)
+        for name in ('time_seqs', 'time_delta_seqs', 'type_seqs')
+    }
+    offsets = torch.tensor([0.1, 0.2]).view(2, 1, 1).expand(-1, -1, num_samples)
+    full_offsets = offsets.expand(-1, inputs['time_seqs'].size(1), -1)
+
+    expected = model.compute_intensities_at_sample_times(
+        **inputs, sample_dtimes=full_offsets,
+    )
+    actual = model.compute_intensities_at_sample_times(
+        **inputs, sample_dtimes=offsets,
+    )
+    assert actual.shape == (2, 5, num_samples, 3)
+    torch.testing.assert_close(actual, expected)
+    assert torch.count_nonzero(actual[:, 3:]) == 0
+
+    last_step = model.compute_intensities_at_sample_times(
+        **inputs, sample_dtimes=offsets, compute_last_step_only=True,
+    )
+    assert last_step.shape == (2, 1, num_samples, 3)
+    torch.testing.assert_close(last_step, expected[:, -1:])
+
+
+def test_multi_step_prediction_with_singleton_sample_offsets(monkeypatch):
+    model = ITHP(make_config()).eval()
+    batch = make_batch()
+    history_lengths = []
+
+    def draw_next_time_one_step(times, dtimes, types, boundary, intensity_fn,
+                                compute_last_step_only):
+        history_lengths.append(times.size(1))
+        offsets = times.new_full((times.size(0), 1, 1), 0.2)
+        intensities = intensity_fn(
+            times, dtimes, types, offsets,
+            compute_last_step_only=compute_last_step_only,
+        )
+        assert intensities.shape == (times.size(0), 1, 1, 3)
+        return offsets, torch.ones_like(offsets)
+
+    monkeypatch.setattr(model, 'gen_config', SimpleNamespace(num_step_gen=2))
+    monkeypatch.setattr(model, 'event_sampler', SimpleNamespace(
+        dtime_max=1.0, draw_next_time_one_step=draw_next_time_one_step,
+    ))
+    pred_dtimes, pred_types, label_dtimes, label_types = (
+        model.predict_multi_step_since_last_event(forward=True, **batch)
+    )
+    assert history_lengths == [3, 4]
+    assert pred_dtimes.shape == pred_types.shape == (1, 3)
+    torch.testing.assert_close(pred_dtimes, torch.tensor([[0.6, 0.2, 0.2]]))
+    assert pred_types[0, 0] == batch['type_seqs'][0, -1]
+    assert ((pred_types >= 0) & (pred_types < model.num_event_types)).all()
+    torch.testing.assert_close(label_dtimes, batch['time_delta_seqs'])
+    torch.testing.assert_close(label_types, batch['type_seqs'])
+
+
+@pytest.mark.parametrize('method', ['mc', 'trapezoid', 'fixed_grid'])
+def test_zero_event_loglikelihood_counts_valid_targets(monkeypatch, method):
+    model = ITHP(make_config(method)).eval()
+    batch = make_batch(padded=True)
+
+    def constant_intensity(logits):
+        return torch.full_like(logits, 1 - model.eps)
+
+    monkeypatch.setattr('easy_tpp.model.ithp.F.softplus', constant_intensity)
+    intensities = model(
+        batch['time_seqs'], batch['type_seqs'], batch['seq_non_pad_mask'],
+    )
+    target_mask = batch['seq_non_pad_mask'][:, 1:]
+    assert torch.equal(
+        (intensities[target_mask] + model.eps).log(),
+        torch.zeros_like(intensities[target_mask]),
+    )
+    loss, count = model.loglike_loss(**batch)
+    assert count == int(target_mask.sum().item()) == 2
+    assert torch.isfinite(loss)

@@ -584,7 +584,10 @@ class ITHP(BaseModel):
             interval_mask = source_mask
         interval_mask = interval_mask.bool()
 
-        batch_size, seq_len, num_samples = sample_dtimes.shape
+        batch_size, seq_len = time_seqs.shape
+        num_samples = sample_dtimes.size(-1)
+        if sample_dtimes.size(1) == 1:
+            sample_dtimes = sample_dtimes.expand(batch_size, seq_len, num_samples)
         query_times = time_seqs.unsqueeze(-1) + sample_dtimes
         query_times = query_times.reshape(batch_size, seq_len * num_samples)
         history_indices = torch.arange(
@@ -758,7 +761,7 @@ class ITHP(BaseModel):
                 time_delta_seqs=target_dtimes,
                 interval_mask=target_mask,
             )
-            event_ll, non_event_ll, num_events = self._compute_grid_loglikelihood(
+            event_ll, non_event_ll, _ = self._compute_grid_loglikelihood(
                 time_delta_seqs=target_dtimes,
                 lambda_at_event=lambda_at_event,
                 non_event_ll=non_event_ll,
@@ -775,7 +778,7 @@ class ITHP(BaseModel):
                 source_mask=source_mask,
                 query_mask=target_mask,
             )
-            (event_ll, non_event_ll, num_events) = self.compute_loglikelihood(
+            event_ll, non_event_ll, _ = self.compute_loglikelihood(
                 time_delta_seq=target_dtimes,
                 lambda_at_event=lambda_at_event,
                 lambdas_loss_samples=lambda_t_sample,
@@ -783,6 +786,7 @@ class ITHP(BaseModel):
                 type_seq=target_types,
             )
 
+        num_events = int(target_mask.sum().item())
         if num_events == 0:
             raise ValueError("ITHP batch contains no target events.")
 
