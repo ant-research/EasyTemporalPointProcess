@@ -77,9 +77,13 @@ def test_local_json_and_legacy_pickle(source, tmp_path, tiny_records, data_confi
         assert len(json_batches) == len(pkl_batches)
         for index, (json_batch, pkl_batch) in enumerate(zip(json_batches, pkl_batches)):
             lengths = [len(row['type_event']) for row in records[index*2:index*2+2]]
-            assert_batch(json_batch, lengths, consistent_times=(source != 'fixture'))
+            assert_batch(json_batch, lengths)
             for key in json_batch:
-                torch.testing.assert_close(json_batch[key], pkl_batch[key], rtol=0, atol=0)
+                # JSON goes through Arrow (float64) and pickle through Python floats, so
+                # float32 times may differ by one rounding step; integers must match exactly.
+                exact = not json_batch[key].is_floating_point()
+                torch.testing.assert_close(json_batch[key], pkl_batch[key],
+                                           rtol=0 if exact else 1e-6, atol=0 if exact else 1e-7)
 
 
 def test_time_rescaling_uses_training_mean(tmp_path, tiny_records, data_config_factory, contract_cpu, local_datasets):
