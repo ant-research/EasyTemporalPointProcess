@@ -27,3 +27,15 @@ jobs:
         pip install -r requirements.txt pytest optuna
     - name: Run test suite
       run: python -m pytest tests/ -q
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+        cache: pip
+    - name: Build and test the package
+      uses: ./.github/actions/package-check

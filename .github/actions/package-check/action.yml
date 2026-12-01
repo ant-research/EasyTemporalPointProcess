@@ -1,0 +1,23 @@
+name: Package check
+description: Build sdist and wheel, check metadata, install the wheel and run the test suite against the installed package.
+runs:
+  using: composite
+  steps:
+    - name: Build sdist and wheel
+      shell: bash
+      run: |
+        python -m pip install --upgrade pip build twine
+        python -m build
+        python -m twine check --strict dist/*
+    - name: Install the built wheel
+      shell: bash
+      run: |
+        pip install dist/*.whl pytest optuna
+    - name: Run tests against the installed package
+      shell: bash
+      run: |
+        # Hide the source tree so imports resolve to the installed wheel.
+        mv easy_tpp easy_tpp_src
+        python -c "import easy_tpp, os; assert 'site-packages' in easy_tpp.__file__, easy_tpp.__file__; print('using', os.path.dirname(easy_tpp.__file__))"
+        python -m pytest tests/ -q
+        mv easy_tpp_src easy_tpp
