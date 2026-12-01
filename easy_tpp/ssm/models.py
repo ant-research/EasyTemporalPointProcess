@@ -377,7 +377,9 @@ class LLH(nn.Module):
                 "...n,...np->...np", dt_N, lambda_res["lambda_rescaled_NP"]
             )
 
-        if self.for_loop:
+        # The logarithmic scan requires complex values for signed impulses and
+        # initial states. Use the recurrence directly for real-valued states.
+        if self.for_loop or not self.complex_values:
             right_x_P = initial_state_P
             right_x_NP = []
             for i in range(N):
