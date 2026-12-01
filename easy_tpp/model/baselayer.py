@@ -2,6 +2,7 @@ import math
 
 import torch
 from torch import nn
+from torch.nn import functional as F
 
 
 def attention(query, key, value, mask=None, dropout=None):
@@ -30,12 +31,7 @@ class ScaledSoftplus(nn.Module):
         :param x: [..., num_marks]
         '''
         beta = self.log_beta.exp()
-        beta_x = beta * x
-        return torch.where(
-            beta_x <= self.threshold,
-            torch.log1p(beta_x.clamp(max=math.log(1e5)).exp()) / beta,
-            x,  # if above threshold, then the transform is effectively linear
-        )
+        return F.softplus(beta * x, threshold=self.threshold) / beta
 
 
 class MultiHeadAttention(nn.Module):

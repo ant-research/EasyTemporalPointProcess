@@ -58,4 +58,5 @@ setup(
     classifiers=[
         'Programming Language :: Python :: 3'
     ],
+    extras_require={'hpo': ['optuna']},
     install_requires=parse_requirements('requirements.txt'))

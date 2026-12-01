@@ -41,8 +41,8 @@ class Runner(Registrable):
         # Needed for Intensity Free model
         mean_log_inter_time, std_log_inter_time, min_dt, max_dt = (
             self._data_loader.train_loader().dataset.get_dt_stats())
-        runner_config.model_config.set("mean_log_inter_time", mean_log_inter_time)
-        runner_config.model_config.set("std_log_inter_time", std_log_inter_time)
+        runner_config.model_config.set("mean_log_inter_time", float(mean_log_inter_time))
+        runner_config.model_config.set("std_log_inter_time", float(std_log_inter_time))
         runner_config.model_config.set('time_scale', getattr(self._data_loader, 'time_scale', None) or 1.0)
         if (not getattr(self._data_loader, 'rescale_time', False)
                 and mean_log_inter_time > math.log(100)):
@@ -132,7 +132,7 @@ class Runner(Registrable):
             **kwargs
         )
         logger.info(f'End {model_id} evaluation! Cost time: {timer.end()}')
-        return metric['rmse']  # return a list of scalr for HPO to use
+        return metric
 
     def gen(self, gen_loader=None, **kwargs):
         if gen_loader is None:

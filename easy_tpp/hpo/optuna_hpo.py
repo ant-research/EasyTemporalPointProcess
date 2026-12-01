@@ -2,14 +2,16 @@ import logging
 import os
 import sys
 
-import optuna
+try:
+    import optuna
+except ImportError as exc:
+    raise ImportError("HPO requires Optuna. Install it with: pip install 'easy_tpp[hpo]'") from exc
 from omegaconf import OmegaConf
 from optuna.samplers import TPESampler
 from optuna.trial import TrialState
 
 from easy_tpp.config_factory import RunnerConfig
 from easy_tpp.hpo.base_hpo import HyperTuner
-from easy_tpp.preprocess import TPPDataLoader
 from easy_tpp.runner import Runner
 from easy_tpp.utils import Timer, dict_deep_update
 from easy_tpp.utils.log_utils import get_logger
@@ -37,16 +39,6 @@ class OptunaTuner(HyperTuner):
 
         self.runner_config = self.config.runner_config
         self.hpo_config = self.config.hpo_config
-
-        # build data reader
-        data_config = self.runner_config.data_config
-        backend = self.runner_config.base_config.backend
-        kwargs = self.runner_config.trainer_config.get_yaml_config()
-        self._data_loader = TPPDataLoader(
-            data_config=data_config,
-            backend=backend,
-            **kwargs
-        )
 
     def get_all_best_runner_configs(self):
         """Get all best runner configs. Obtain from storage.
@@ -96,8 +88,8 @@ class OptunaTuner(HyperTuner):
     def optimize(
             self,
             base_runner_config,
-            train_loader,
-            valid_loader,
+            train_loader=None,
+            valid_loader=None,
             test_loader=None,
             exp_id=None,
             **kwargs
@@ -120,7 +112,10 @@ class OptunaTuner(HyperTuner):
         # obtain parameters
         storage = self.storage
         load_if_exists = self.hpo_config.is_continuous
-        metric_direction = base_runner_config.get_metric_direction()
+        metric_name = 'rmse' if base_runner_config.model_config.thinning is not None else 'loglike'
+        metric_direction = base_runner_config.get_metric_direction(metric_name)
+        if metric_direction is None:
+            metric_direction = 'minimize' if metric_name == 'rmse' else 'maximize'
 
         # delete the study if it already existed when 'is_continue' is false
         if not load_if_exists and exp_id is not None:
@@ -149,9 +144,6 @@ class OptunaTuner(HyperTuner):
                         f'{num_completed_trials}/{self.hpo_config.num_trials}')
             objective_func = self._get_objective_func(
                 base_runner_config=base_runner_config,
-                train_loader=train_loader,
-                valid_loader=valid_loader,
-                test_loader=test_loader,
                 **kwargs
             )
             # hpo optimize
@@ -201,6 +193,8 @@ class OptunaTuner(HyperTuner):
         Returns:
             _type_: _description_
         """
+        kwargs = {key: value for key, value in kwargs.items()
+                  if key not in {'train_loader', 'valid_loader', 'test_loader'}}
         trial_func = self.retrieve_trial_func_by_model_name(base_runner_config.base_config.exp_id)
 
         def objective(trial):
@@ -253,7 +247,7 @@ class OptunaTuner(HyperTuner):
                 raise optuna.TrialPruned()
             finally:
                 # add model path into trial
-                trial.set_user_attr("model_dir", runner.runner_config.model_dir)
+                trial.set_user_attr("model_dir", runner.get_model_dir())
                 # trial.set_user_attr("model_config", runner.runner_config.model_config)
                 # convert OmegaConf containers to plain types
                 runner_config_dict = OmegaConf.to_container(
@@ -264,7 +258,8 @@ class OptunaTuner(HyperTuner):
 
                 logger.info(f'End trial {trial.number} ! Cost time: {timer.end()}')
 
-            return metric
+            metric_name = 'rmse' if 'rmse' in metric else 'loglike'
+            return metric[metric_name]
 
         return objective
 
@@ -331,22 +326,9 @@ class OptunaTuner(HyperTuner):
         Returns:
             tuple: best_metric, best_runner_config
         """
-        # to avoid to load unused data
-        train_loader, valid_loader, test_loader = None, None, None
-        exp_id = self.runner_config.base_config.exp_id
-
-        if self.get_num_remain_trials_by_name(exp_id) > 0:
-            train_loader = self._data_loader.get_loader(split='train')
-            valid_loader = self._data_loader.get_loader(split='dev')
-            if self.runner_config.data_config.test_dir is not None:
-                test_loader = self._data_loader.get_loader(split='test')
-
         best_metric, best_runner_config = self.optimize(
             base_runner_config=self.runner_config,
-            train_loader=train_loader,
-            valid_loader=valid_loader,
-            test_loader=test_loader,
-            exp_id=exp_id
+            exp_id=self.runner_config.base_config.exp_id
         )
 
         return best_metric, best_runner_config
