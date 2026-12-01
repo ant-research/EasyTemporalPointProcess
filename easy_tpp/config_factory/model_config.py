@@ -1,6 +1,9 @@
+from copy import deepcopy
+
 from easy_tpp.config_factory.config import Config
 
 from easy_tpp.utils.const import Backend
+from easy_tpp.utils import logger
 
 
 class TrainerConfig(Config):
@@ -50,20 +53,7 @@ class TrainerConfig(Config):
         return TrainerConfig(**yaml_config)
 
     def copy(self):
-        """Copy the config.
-
-        Returns:
-            EasyTPP.TrainerConfig: a copy of current config.
-        """
-        return TrainerConfig(batch_size=self.batch_size,
-                             max_epoch=self.max_epoch,
-                             shuffle=self.shuffle,
-                             optimizer=self.optimizer,
-                             learning_rate=self.learning_rate,
-                             valid_freq=self.valid_freq,
-                             use_tfb=self.use_tfb,
-                             metrics=self.metrics
-                             )
+        return TrainerConfig.parse_from_yaml_config(deepcopy(self.get_yaml_config()))
 
 
 class ThinningConfig(Config):
@@ -110,20 +100,7 @@ class ThinningConfig(Config):
         return ThinningConfig(**yaml_config) if yaml_config is not None else None
 
     def copy(self):
-        """Copy the config.
-
-        Returns:
-            EasyTPP.ThinningConfig: a copy of current config.
-        """
-        return ThinningConfig(num_seq=self.num_seq,
-                              num_sample=self.num_sample,
-                              num_exp=self.num_exp,
-                              look_ahead_time=self.look_ahead_time,
-                              patience_counter=self.patience_counter,
-                              over_sample_rate=self.over_sample_rate,
-                              num_samples_boundary=self.num_samples_boundary,
-                              dtime_max=self.dtime_max,
-                              num_step_gen=self.num_step_gen)
+        return ThinningConfig.parse_from_yaml_config(deepcopy(self.get_yaml_config()))
 
 
 class BaseConfig(Config):
@@ -160,6 +137,7 @@ class BaseConfig(Config):
                 'dataset_id': self.dataset_id,
                 'runner_id': self.runner_id,
                 'model_id': self.model_id,
+                'exp_id': self.exp_id,
                 'base_dir': self.base_dir,
                 'specs': self.specs}
 
@@ -186,6 +164,7 @@ class BaseConfig(Config):
                           dataset_id=self.dataset_id,
                           runner_id=self.runner_id,
                           model_id=self.model_id,
+                          exp_id=self.exp_id,
                           base_dir=self.base_dir,
                           specs=self.specs)
 
@@ -194,6 +173,8 @@ class ModelConfig(Config):
     def __init__(self, **kwargs):
         """Initialize the Config class.
         """
+        if 'dropout' in kwargs:
+            logger.warning("Model config 'dropout' is deprecated; use 'dropout_rate'.")
         self.rnn_type = kwargs.get('rnn_type', 'LSTM')
         self.hidden_size = kwargs.get('hidden_size', 32)
         self.time_emb_size = kwargs.get('time_emb_size', 16)
@@ -202,17 +183,24 @@ class ModelConfig(Config):
         self.sharing_param_layer = kwargs.get('sharing_param_layer', False)
         self.use_mc_samples = kwargs.get('use_mc_samples', True)  # if using MC samples in computing log-likelihood
         self.loss_integral_num_sample_per_step = kwargs.get('loss_integral_num_sample_per_step', 20)  # mc_num_sample_per_step
-        self.dropout_rate = kwargs.get('dropout_rate', 0.0)
+        self.dropout_rate = kwargs.get('dropout_rate', kwargs.get('dropout', 0.0))
         self.use_ln = kwargs.get('use_ln', False)
-        self.thinning = ThinningConfig.parse_from_yaml_config(kwargs.get('thinning'))
+        thinning = kwargs.get('thinning')
+        self.thinning = thinning.copy() if isinstance(thinning, ThinningConfig) else ThinningConfig.parse_from_yaml_config(thinning)
         self.is_training = kwargs.get('training', False)
         self.num_event_types_pad = kwargs.get('num_event_types_pad', None)
         self.num_event_types = kwargs.get('num_event_types', None)
-        self.pad_token_id = kwargs.get('event_pad_index', None)
+        self.pad_token_id = kwargs.get('event_pad_index', kwargs.get('pad_token_id'))
         self.model_id = kwargs.get('model_id', None)
         self.pretrained_model_dir = kwargs.get('pretrained_model_dir', None)
         self.gpu = kwargs.get('gpu', -1)
         self.model_specs = kwargs.get('model_specs', {})
+        runtime_fields = {'max_len', 'mean_log_inter_time', 'std_log_inter_time', 'time_scale'}
+        for key in runtime_fields & kwargs.keys():
+            setattr(self, key, kwargs[key])
+        known_keys = set(vars(self)) | runtime_fields | {'training', 'event_pad_index', 'dropout'}
+        for key in kwargs.keys() - known_keys:
+            logger.warning(f'Unknown model config key: {key}')
 
     def get_yaml_config(self):
         """Return the config in dict (yaml compatible) format.
@@ -220,24 +208,11 @@ class ModelConfig(Config):
         Returns:
             dict: config of the model config specs in dict format.
         """
-        return {'rnn_type': self.rnn_type,
-                'hidden_size': self.hidden_size,
-                'time_emb_size': self.time_emb_size,
-                'num_layers': self.num_layers,
-                'sharing_param_layer': self.sharing_param_layer,
-                'loss_integral_num_sample_per_step': self.loss_integral_num_sample_per_step,
-                'dropout_rate': self.dropout_rate,
-                'use_ln': self.use_ln,
-                # for some models / cases we may not need to pass thinning config
-                # e.g., for intensity-free model
-                'thinning': None if self.thinning is None else self.thinning.get_yaml_config(),
-                'num_event_types_pad': self.num_event_types_pad,
-                'num_event_types': self.num_event_types,
-                'event_pad_index': self.pad_token_id,
-                'model_id': self.model_id,
-                'pretrained_model_dir': self.pretrained_model_dir,
-                'gpu': self.gpu,
-                'model_specs': self.model_specs}
+        config = deepcopy(vars(self))
+        config['training'] = config.pop('is_training')
+        config['event_pad_index'] = config.pop('pad_token_id')
+        config['thinning'] = None if self.thinning is None else self.thinning.get_yaml_config()
+        return config
 
     @staticmethod
     def parse_from_yaml_config(yaml_config):
@@ -252,23 +227,4 @@ class ModelConfig(Config):
         return ModelConfig(**yaml_config)
 
     def copy(self):
-        """Copy the config.
-
-        Returns:
-            ModelConfig: a copy of current config.
-        """
-        return ModelConfig(rnn_type=self.rnn_type,
-                           hidden_size=self.hidden_size,
-                           time_emb_size=self.time_emb_size,
-                           num_layers=self.num_layers,
-                           sharing_param_layer=self.sharing_param_layer,
-                           loss_integral_num_sample_per_step=self.loss_integral_num_sample_per_step,
-                           dropout_rate=self.dropout_rate,
-                           use_ln=self.use_ln,
-                           thinning=self.thinning,
-                           num_event_types_pad=self.num_event_types_pad,
-                           num_event_types=self.num_event_types,
-                           event_pad_index=self.pad_token_id,
-                           pretrained_model_dir=self.pretrained_model_dir,
-                           gpu=self.gpu,
-                           model_specs=self.model_specs)
+        return ModelConfig.parse_from_yaml_config(deepcopy(self.get_yaml_config()))

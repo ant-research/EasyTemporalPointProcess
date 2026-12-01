@@ -107,7 +107,7 @@ RMTPP_train:
     mc_num_sample_per_step: 20
     sharing_param_layer: False
     loss_integral_num_sample_per_step: 20
-    dropout: 0.0
+    dropout_rate: 0.0
     use_ln: False
     thinning:
       num_seq: 10
@@ -134,7 +134,7 @@ RMTPP_gen:
     mc_num_sample_per_step: 20
     sharing_param_layer: False
     loss_integral_num_sample_per_step: 20
-    dropout: 0.0
+    dropout_rate: 0.0
     use_ln: False
     seed: 2019
     gpu: 0
@@ -239,7 +239,7 @@ FullyNN_train:
     mc_num_sample_per_step: 20
     sharing_param_layer: False
     loss_integral_num_sample_per_step: 20
-    dropout: 0.0
+    dropout_rate: 0.0
     use_ln: False
     model_specs:
       num_mlp_layers: 3
@@ -283,7 +283,7 @@ IntensityFree_train:
     mc_num_sample_per_step: 20
     sharing_param_layer: False
     loss_integral_num_sample_per_step: 20
-    dropout: 0.0
+    dropout_rate: 0.0
     use_ln: False
     model_specs:
       num_mix_components: 3
@@ -317,7 +317,7 @@ IntensityFree_gen:
     mc_num_sample_per_step: 20
     sharing_param_layer: False
     loss_integral_num_sample_per_step: 20
-    dropout: 0.0
+    dropout_rate: 0.0
     use_ln: False
     model_specs:
       num_mix_components: 3
@@ -361,7 +361,7 @@ ODETPP_train:
     num_layers: 1
     sharing_param_layer: False
     loss_integral_num_sample_per_step: 20
-    dropout: 0.0
+    dropout_rate: 0.0
     use_ln: False
     model_specs:
       ode_num_sample_per_step: 2
@@ -394,7 +394,7 @@ ODETPP_gen:
     num_layers: 1
     sharing_param_layer: False
     loss_integral_num_sample_per_step: 20
-    dropout: 0.0
+    dropout_rate: 0.0
     use_ln: False
     seed: 2019
     gpu: 0

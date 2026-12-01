@@ -93,7 +93,7 @@ class Config(Registrable):
         Returns:
             Any: value to pop.
         """
-        return vars(self).pop(key) or default_var
+        return vars(self).pop(key, default_var)
 
     def get(self, key: str, default_var: Any):
         """Retrieve the key-value item from the config.
@@ -105,7 +105,7 @@ class Config(Registrable):
         Returns:
             Any: value to get.
         """
-        return vars(self)[key] or default_var
+        return vars(self).get(key, default_var)
 
     def set(self, key: str, var_to_set: Any):
         """Set the key-value item from the config.
