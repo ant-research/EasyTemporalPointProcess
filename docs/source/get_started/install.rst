@@ -9,7 +9,7 @@ Installation
 Requirements
 =============
 
-EasyTPP 0.3.0 requires Python 3.9 or newer and uses PyTorch as its only model
+EasyTPP 0.4.0 requires Python 3.10 or newer and uses PyTorch as its only model
 backend. Create an isolated Python environment before installing the package.
 For example:
 
