@@ -131,7 +131,7 @@ class IntensityFree(BaseModel):
                                 num_layers=1,  # used in original paper
                                 batch_first=True)
 
-        self.mark_linear = nn.Linear(self.hidden_size, self.num_event_types_pad)
+        self.mark_linear = nn.Linear(self.hidden_size, self.num_event_types)
         self.linear = nn.Linear(self.hidden_size, 3 * self.num_mix_components)
 
     def forward(self, time_delta_seqs, type_seqs):
@@ -201,7 +201,9 @@ class IntensityFree(BaseModel):
         # [batch_size, seq_len, num_marks]
         mark_logits = torch.log_softmax(self.mark_linear(context), dim=-1)
         mark_dist = Categorical(logits=mark_logits)
-        mark_ll = mark_dist.log_prob(type_seqs[:, 1:]) * event_mask
+        # PAD is outside the categorical support; mask before indexing it.
+        mark_targets = type_seqs[:, 1:].masked_fill(~event_mask, 0)
+        mark_ll = mark_dist.log_prob(mark_targets) * event_mask
 
         log_p = time_ll + mark_ll
 

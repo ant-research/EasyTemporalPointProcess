@@ -63,13 +63,15 @@ class WSMTHP(BaseModel):
 
     YAML ``model_config`` parameters
     ----------------------------------
-    Standard (top-level):
+    Standard (top-level)::
+
         hidden_size            int    Transformer embedding / model dimension.
         num_layers             int    Number of Transformer encoder layers.
         num_heads              int    Number of attention heads.
         dropout_rate           float  Dropout probability.
 
-    WSM-specific (under ``model_specs``):
+    WSM-specific (under ``model_specs``)::
+
         d_inner          int    FFN inner dimension (default: hidden_size * 2).
         CE_coef          float  Weight for the mark cross-entropy term (default: 10.0).
         h_type           str    Weight function selector; currently only
