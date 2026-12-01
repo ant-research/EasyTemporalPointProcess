@@ -72,11 +72,14 @@ Please see `Training Pipeline <../user_guide/run_train_pipeline.html>`_ and `Eva
 Implemented Models
 ==================
 
-Version 0.2.4 provides the following registered model IDs. Their implementation
+Version 0.3.0 provides the following registered model IDs. Their implementation
 classes are exported from ``easy_tpp.model`` under the plain model names.
-``BaseModel`` is the common implementation base; the other eleven entries are
+``BaseModel`` is the common implementation base; the twelve paper models below are
 trainable reference models. The former ``Torch``-prefixed names remain aliases
-for backward compatibility.
+for backward compatibility within ``easy_tpp.model``. The removed
+``easy_tpp.model.torch_model`` and ``easy_tpp.torch_wrapper`` import paths
+are no longer supported; use the flat ``easy_tpp.model`` package and
+``easy_tpp.model_wrapper.ModelWrapper``.
 
 .. list-table::
    :header-rows: 1
@@ -94,6 +97,9 @@ for backward compatibility.
    * - ``FullyNN``
      - `Fully Neural Network based Model for General Temporal Point Processes <https://arxiv.org/abs/1905.09690>`_
      - NeurIPS 2019
+   * - ``ITHP`` (iTHP)
+     - `Interpretable Transformer Hawkes Process <https://arxiv.org/abs/2405.16059>`_
+     - KDD 2024
    * - ``IntensityFree``
      - `Intensity-Free Learning of Temporal Point Processes <https://arxiv.org/abs/1909.12127>`_
      - ICLR 2020

@@ -24,8 +24,8 @@ term, non-event term, and number of events.
 
 It is noted that:
 
-1. Sequential prediction: because we performance sequential prediction, i.e., predict next one given previous, we do not consider the last one as it has no labels. To implement the `forward` function, we take input of `time_seqs[:, :-1]`
-and `type_seqs[:, :-1]`. For `time_delta_seqs` it is different; please see the next point.
+1. Sequential prediction: because we performance sequential prediction, i.e., predict next one given previous, we do not consider the last one as it has no labels. To implement the `forward` function, we take input of ``time_seqs[:, :-1]``
+   and ``type_seqs[:, :-1]``. For `time_delta_seqs` it is different; please see the next point.
 
 
 
@@ -168,3 +168,16 @@ Estimating Point Processes? <https://arxiv.org/abs/2410.04037>`_ (NeurIPS
 2024). Training uses the weighted score-matching objective plus mark
 cross-entropy; validation and testing use the model's approximate
 log-likelihood path. Its settings belong under ``model_config.model_specs``.
+
+
+Interpretable Transformer Hawkes Process (iTHP)
+================================================
+
+``easy_tpp.model.ITHP`` implements the public-code architecture of
+Interpretable Transformer Hawkes Process (KDD 2024). Use ``model_id: ITHP``;
+``examples/configs/experiment_config.yaml`` includes ``ITHP_train``.
+The model uses one attention map, requires ``num_layers: 1`` and a positive
+even ``hidden_size``, and does not use ``num_heads``. Under ``model_specs``,
+``d_v`` must equal twice ``hidden_size``. ``integration_method`` selects
+``mc``, ``trapezoid``, or ``fixed_grid`` integration. ``use_type_loss`` and
+``type_loss_weight`` control the auxiliary event-type objective.

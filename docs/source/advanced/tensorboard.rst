@@ -12,7 +12,8 @@ Step 1: Activate the usage of tensorboard in Config file
 As shown in `Training Pipeline <../user_guide/run_train_pipeline.html>`_, enable
 TensorBoard in the experiment's ``trainer_config`` before training.
 
-In the ``model config`` (`modeling` attribute of the config), one needs to set ``use_tfb`` to ``True`` in `trainer`. Then before the running process, summary writers tracking the performance on training and valid sets are both initialized.
+Set ``trainer_config.use_tfb`` to ``true``. ``ModelWrapper`` initializes
+summary writers for the training and validation metrics.
 
 .. code-block:: yaml
 

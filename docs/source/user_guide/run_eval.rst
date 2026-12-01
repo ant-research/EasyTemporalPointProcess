@@ -49,7 +49,11 @@ The following experiment can live beside the ``data.taxi`` entry shown in
           patience_counter: 5
           num_step_gen: 1
 
-The architecture must match the checkpoint. Thinning is used for next-event
+The architecture and time-rescaling settings must match the checkpoint.
+Keep ``train_dir`` available because runner initialization reads training
+statistics. ``stage: eval`` uses ``valid_dir`` by default; to evaluate the
+held-out test split from local files, point ``valid_dir`` at the test file.
+For a Hub dataset, explicitly pass a test loader as shown below. Thinning is used for next-event
 time prediction by intensity-based models. The supported thinning keys are
 ``num_sample``, ``num_exp``, ``over_sample_rate``,
 ``num_samples_boundary``, ``dtime_max``, ``patience_counter``, and
@@ -59,6 +63,9 @@ time prediction by intensity-based models. The supported thinning keys are
 Run evaluation
 ==============
 
+Add ``NHP_eval`` to ``examples/configs/experiment_config.yaml`` and run the
+following from the repository root:
+
 Use ``Config``, not a separate evaluation config class:
 
 .. code-block:: python
@@ -67,7 +74,7 @@ Use ``Config``, not a separate evaluation config class:
     from easy_tpp.runner import Runner
 
     config = Config.build_from_yaml_file(
-        "configs/experiment_config.yaml",
+        "examples/configs/experiment_config.yaml",
         experiment_id="NHP_eval",
     )
     runner = Runner.build_from_config(config)
@@ -76,3 +83,18 @@ Use ``Config``, not a separate evaluation config class:
 Metrics are printed and written to the log below ``base_dir``. When dataset
 time rescaling is active, predicted and target times are restored to their
 original units before RMSE is calculated.
+
+
+To evaluate the Hub test split, replace ``runner.run()`` with:
+
+.. code-block:: python
+
+    from easy_tpp.preprocess import TPPDataLoader
+
+    data_loader = TPPDataLoader(
+        config.data_config,
+        backend="torch",
+        batch_size=config.trainer_config.batch_size,
+        shuffle=False,
+    )
+    runner.evaluate(valid_loader=data_loader.test_loader())
