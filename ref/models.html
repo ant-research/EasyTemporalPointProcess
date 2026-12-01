@@ -654,7 +654,7 @@ keyword model inputs.</p></li>
 <li><p><strong>time_seqs</strong> (<em>tensor</em>) – [batch_size, seq_len], sequences of timestamps.</p></li>
 <li><p><strong>time_delta_seqs</strong> (<em>tensor</em>) – [batch_size, seq_len], sequences of delta times.</p></li>
 <li><p><strong>type_seqs</strong> (<em>tensor</em>) – [batch_size, seq_len], sequences of event types.</p></li>
-<li><p><strong>sampled_dtimes</strong> (<em>tensor</em>) – [batch_size, seq_len, num_sample], sampled time delta sequence.</p></li>
+<li><p><strong>sample_dtimes</strong> (<em>tensor</em>) – [batch_size, seq_len or 1, num_sample], offsets from history timestamps.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
