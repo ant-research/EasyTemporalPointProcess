@@ -88,7 +88,9 @@ options shown above are parsed by ``ModelConfig``; training options such as
 Run the experiment
 ==================
 
-The current API constructs the registered config with ``Config`` and the
+Save the configuration above as ``examples/configs/experiment_config.yaml``
+in a source checkout, or pass your own path with ``--config_dir``. Run from
+the repository root. The current API constructs the registered config with ``Config`` and the
 registered runner with ``Runner``:
 
 .. code-block:: python
@@ -100,7 +102,7 @@ registered runner with ``Runner``:
 
 
     parser = argparse.ArgumentParser()
-    parser.add_argument("--config_dir", default="configs/experiment_config.yaml")
+    parser.add_argument("--config_dir", default="examples/configs/experiment_config.yaml")
     parser.add_argument("--experiment_id", default="NHP_train")
     args = parser.parse_args()
 

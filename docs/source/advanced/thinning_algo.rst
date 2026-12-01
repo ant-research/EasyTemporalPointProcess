@@ -37,8 +37,9 @@ One-step and multi-step prediction
 
 With a ``thinning`` block in ``model_config``, intensity-based models use
 ``BaseModel.predict_one_step_at_every_event`` for next-event prediction.
-Set ``num_step_gen`` above 1 to activate recursive generation through
-``BaseModel.predict_multi_step_since_last_event``.
+Set ``base_config.stage: gen`` to call
+``BaseModel.predict_multi_step_since_last_event``;
+``model_config.thinning.num_step_gen`` controls the generation horizon.
 
 As of 0.2.4, ``IntensityFree`` also provides the marked intensity required by
 the shared sampler. For its log-normal-mixture inter-event distribution,
@@ -56,7 +57,11 @@ its recursive multi-step path uses the hazard through the thinning sampler.
 
 Multi-step generation supports right-padded batches with different sequence
 lengths. It computes each row's true length from the non-padding mask, groups
-rows by that length, removes padding, and generates after the last real event.
+rows by that length, and removes padding. By default (including the runner
+generation stage), it holds out the final ``num_step_gen`` real events and
+generates from the remaining prefix for comparison with those labels. Each
+sequence must contain more real events than ``num_step_gen``. Direct calls
+with ``forward=True`` instead generate beyond the last observed event.
 
 .. code-block:: yaml
 

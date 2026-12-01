@@ -24,6 +24,10 @@ The public torch model classes are exported by ``easy_tpp.model``:
    :members:
    :show-inheritance:
 
+.. autoclass:: easy_tpp.model.ITHP
+   :members:
+   :show-inheritance:
+
 .. autoclass:: easy_tpp.model.IntensityFree
    :members:
    :show-inheritance:
@@ -53,5 +57,10 @@ The public torch model classes are exported by ``easy_tpp.model``:
    :show-inheritance:
 
 .. autoclass:: easy_tpp.model.WSMTHP
+   :members:
+   :show-inheritance:
+
+
+.. autoclass:: easy_tpp.model.EventSampler
    :members:
    :show-inheritance:

@@ -20,9 +20,6 @@ The repository contains five walkthroughs:
 
 
 .. toctree::
-   :hidden:
-
-.. toctree::
    :maxdepth: 2
    :caption: GETTING STARTED
 
@@ -64,5 +61,5 @@ The repository contains five walkthroughs:
     Model  <ref/models.rst>
     Runner  <ref/runner.rst>
     Hyper-parameter Optimization  <ref/hpo.rst>
-    Torch Wrapper  <ref/wrapper.rst>
+    Model Wrapper  <ref/wrapper.rst>
     Utilities  <ref/utils.rst>

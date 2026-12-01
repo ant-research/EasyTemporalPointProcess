@@ -60,7 +60,7 @@
 
 - **Configurable and customizable**: models are modularized and configurable，with abstract classes to support developing customized
   TPP models.
-- **PyTorch-based implementation**: `EasyTPP` implements state-of-the-art TPP models using PyTorch 1.7.0+, providing a clean and modern deep learning framework.
+- **PyTorch-based implementation**: `EasyTPP` implements state-of-the-art TPP models using PyTorch, providing a clean and modern deep learning framework.
 - **Reproducible**: all the benchmarks can be easily reproduced.
 - **Hyper-parameter optimization**: a pipeline of [optuna](https://github.com/optuna/optuna)-based HPO is provided.
 
@@ -82,6 +82,14 @@ We provide reference implementations of various state-of-the-art TPP papers:
 |  8  |   ICLR'22   |    AttNHP     | [Transformer Embeddings of Irregularly Spaced Events and Their Participants](https://arxiv.org/abs/2201.00044)                           | [PyTorch](easy_tpp/model/attnhp.py)                                                                      |
 |  9  | NeurIPS'24  |    WSMTHP     | [Is Score Matching Suitable for Estimating Point Processes?](https://arxiv.org/abs/2410.04037)                                           | [PyTorch](easy_tpp/model/wsm_thp.py)                                                                     |
 | 10  | NeurIPS'25  |     S2P2      | [Deep Continuous-Time State-Space Models for Marked Event Sequences](https://openreview.net/pdf?id=74SvE2GZwW)                           | [PyTorch](easy_tpp/model/s2p2.py)                                                                        |
+| 11  | IJCNN'21 | ANHN | [Attentive Neural Hawkes Network](https://arxiv.org/abs/2211.11758) | [PyTorch](easy_tpp/model/anhn.py) |
+| 12  | KDD'24 | ITHP (iTHP) | [Interpretable Transformer Hawkes Process](https://arxiv.org/abs/2405.16059) | [PyTorch](easy_tpp/model/ithp.py) |
+
+Version 0.3.0 exports these twelve model classes from `easy_tpp.model`,
+alongside `BaseModel` and the `EventSampler` utility. Models live directly
+under `easy_tpp/model/`; use `easy_tpp.model_wrapper.ModelWrapper` for the
+wrapper. The `Torch*` class aliases remain available, but the old
+`easy_tpp.model.torch_model` and `easy_tpp.torch_wrapper` modules were removed.
 
 
 
@@ -101,7 +109,7 @@ Per users' request, we processed two non-anthropogenic datasets
 - [Volcano eruption](https://drive.google.com/drive/folders/1KSWbNi8LUwC-dxz1T5sOnd9zwAot95Tp?usp=drive_link): timestamped volcano eruption events over the world in recent hundreds of years, processed from [The Smithsonian Institution](https://volcano.si.edu/).
 
 
-  All datasets are preprocess to the `Gatech` format dataset widely used for TPP researchers, and saved at [Google Drive](https://drive.google.com/drive/u/0/folders/1f8k82-NL6KFKuNMsUwozmbzDSFycYvz7) with a public access.
+Current JSON datasets are available on [Hugging Face](https://huggingface.co/easytpp). Legacy `Gatech` pickle datasets are also saved at [Google Drive](https://drive.google.com/drive/u/0/folders/1f8k82-NL6KFKuNMsUwozmbzDSFycYvz7) with a public access.
 
 ## Quick Start <a href='#top'>[Back to Top]</a>
 <span id='quick-start'/>
@@ -135,68 +143,67 @@ To install the latest on GitHub:
 ```bash
 git clone https://github.com/ant-research/EasyTemporalPointProcess.git
 cd EasyTemporalPointProcess
-python setup.py install
+pip install -e .
 ```
 
 
 ### Step 2. Prepare datasets 
 
-We need to put the datasets in a local directory before running a model and the datasets should follow a certain format. See [OnlineDoc - Datasets](https://ant-research.github.io/EasyTemporalPointProcess/user_guide/dataset.html) for more details.
+The preset configuration loads the Taxi dataset directly from the Hugging Face
+Hub on first use. No manual download is needed:
 
-Suppose we use the [taxi dataset](https://chriswhong.com/open-data/foil_nyc_taxi/) in the example.
+```yaml
+data:
+  taxi:
+    data_format: json
+    train_dir: easytpp/taxi
+    valid_dir: easytpp/taxi
+    test_dir: easytpp/taxi
+    data_specs:
+      num_event_types: 10
+      pad_token_id: 10
+      padding_side: right
+      truncation_side: right
+      rescale_time: false
+```
+
+Set `data_specs.rescale_time: true` to divide times by the mean training
+inter-event interval, or supply `data_specs.time_scale` as an explicit
+divisor. Time prediction metrics use the original units. Local `.json` and
+legacy `.pkl` files are also supported; see [Datasets](https://ant-research.github.io/EasyTemporalPointProcess/user_guide/dataset.html).
 
 ### Step 3. Train the model
 
 
 Before start training, we need to set up the config file for the pipeline. We provide a preset config file in [Example Config](https://github.com/ant-research/EasyTemporalPointProcess/blob/main/examples/configs/experiment_config.yaml). The details of the configuration can be found in [OnlineDoc - Training Pipeline](https://ant-research.github.io/EasyTemporalPointProcess/user_guide/run_train_pipeline.html).
 
-After the setup of data and config, the directory structure is as follows:
+From the repository root, train the preset NHP experiment:
 
 ```bash
-
-    data
-     |______taxi
-             |____ train.pkl
-             |____ dev.pkl
-             |____ test.pkl
-
-    configs
-     |______experiment_config.yaml
-
+python examples/train_nhp.py --config_dir examples/configs/experiment_config.yaml --experiment_id NHP_train
 ```
 
-
-Then we start the training by simply running the script 
+The script uses the public config and runner APIs:
 
 ```python
-
-import argparse
 from easy_tpp.config_factory import Config
 from easy_tpp.runner import Runner
 
-
-def main():
-    parser = argparse.ArgumentParser()
-
-    parser.add_argument('--config_dir', type=str, required=False, default='configs/experiment_config.yaml',
-                        help='Dir of configuration yaml to train and evaluate the model.')
-
-    parser.add_argument('--experiment_id', type=str, required=False, default='NHP_train',
-                        help='Experiment id in the config file.')
-
-    args = parser.parse_args()
-
-    config = Config.build_from_yaml_file(args.config_dir, experiment_id=args.experiment_id)
-
-    model_runner = Runner.build_from_config(config)
-
-    model_runner.run()
-
-
-if __name__ == '__main__':
-    main()
-
+config = Config.build_from_yaml_file(
+    "examples/configs/experiment_config.yaml", experiment_id="NHP_train"
+)
+Runner.build_from_config(config).run()
 ```
+
+For hyperparameter optimization, use `num_trials` in the `hpo` section of
+`examples/configs/hpo_config.yaml` and run:
+
+```bash
+python examples/train_nhp_hpo.py --config_dir examples/configs/hpo_config.yaml --experiment_id NHP_train
+```
+
+Runner construction always initializes the data loader and reads training
+statistics; the `skip_data_loader` option has been removed.
 
 A more detailed example can be found at [OnlineDoc - QuickStart](https://ant-research.github.io/EasyTemporalPointProcess/get_started/quick_start.html).
 
@@ -204,29 +211,32 @@ A more detailed example can be found at [OnlineDoc - QuickStart](https://ant-res
 ## Documentation <a href='#top'>[Back to Top]</a>
 <span id='doc'/>
 
-The classes and methods of `EasyTPP` have been well documented so that users can generate the documentation by:
+Build the API documentation from a source checkout with the package installed:
 
 ```shell
-cd doc
-pip install -r requirements.txt
+pip install sphinx sphinx-rtd-theme
+cd docs
 make html
 ```
-NOTE:
-* The `doc/requirements.txt` is only for documentation by Sphinx, which can be automatically generated by Github actions `.github/workflows/docs.yml`. (Trigger by pull request.)
 
 The full documentation is available on the [website](https://ant-research.github.io/EasyTemporalPointProcess/).
  
 ## Benchmark <a href='#top'>[Back to Top]</a>
 <span id='benchmark'/>
 
-In the [examples](https://github.com/ant-research/EasyTemporalPointProcess/tree/main/examples) folder, we provide a [script](https://github.com/ant-research/EasyTemporalPointProcess/blob/main/examples/benchmark_script.py) to benchmark the TPPs, with Taxi dataset as the input. 
-
-To run the script, one should download the Taxi data following the above instructions. The [config](https://github.com/ant-research/EasyTemporalPointProcess/blob/main/examples/configs/experiment_config.yaml) file is readily setup up. Then run
-
+Use the [experiment configuration](examples/configs/experiment_config.yaml) to
+select a registered model and dataset. For example, run NHP on Taxi from the
+repository root:
 
 ```shell
-cd examples
-python run_retweet.py
+python examples/train_nhp.py --config_dir examples/configs/experiment_config.yaml --experiment_id NHP_train
+```
+
+The Retweet experiments have their own script and hosted dataset configuration:
+
+```shell
+cd examples/train_experiment
+python run_retweet.py --config_dir retweet_config.yaml --experiment_id NHP_train
 ```
 
 
