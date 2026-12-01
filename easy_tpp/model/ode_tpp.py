@@ -92,10 +92,13 @@ class ODETPP(BaseModel):
             left_limits.append(left_limit)
             right_limits.append(right_limit)
 
-        # [batch_size, seq_len-1, hidden_size]
-        left_limits = torch.stack(left_limits[1:], dim=1)
         # [batch_size, seq_len, hidden_size]
         right_limits = torch.stack(right_limits, dim=1)
+        # [batch_size, seq_len-1, hidden_size]
+        if len(left_limits) > 1:
+            left_limits = torch.stack(left_limits[1:], dim=1)
+        else:
+            left_limits = right_limits.new_empty(right_limits.size(0), 0, right_limits.size(-1))
 
         return left_limits, right_limits
 

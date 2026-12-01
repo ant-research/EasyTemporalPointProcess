@@ -4,7 +4,9 @@ import pytest
 import torch
 from torch import nn
 
-from easy_tpp.model.ode_tpp import NeuralODE
+from easy_tpp.config_factory import ModelConfig
+from easy_tpp.config_factory.model_config import ThinningConfig
+from easy_tpp.model.ode_tpp import NeuralODE, ODETPP
 from easy_tpp.utils import rk4_step_method
 
 
@@ -55,3 +57,50 @@ def test_ode_matches_solver_backprop(solver, num_steps):
     torch.testing.assert_close(z0.grad, reference_z0.grad, rtol=1e-6, atol=1e-8)
     for parameter, expected in zip(dynamics.parameters(), reference_dynamics.parameters()):
         torch.testing.assert_close(parameter.grad, expected.grad, rtol=1e-6, atol=1e-8)
+
+
+def test_odetpp_single_event_prefix_forward_and_prediction():
+    torch.manual_seed(0)
+    cfg = ModelConfig(
+        hidden_size=8,
+        num_event_types=3,
+        num_event_types_pad=4,
+        pad_token_id=3,
+        loss_integral_num_sample_per_step=4,
+        gpu=-1,
+        model_specs={'ode_num_sample_per_step': 2},
+        thinning=ThinningConfig(
+            num_seq=1,
+            num_sample=2,
+            num_exp=10,
+            look_ahead_time=5,
+            patience_counter=5,
+            over_sample_rate=5,
+            num_samples_boundary=5,
+            dtime_max=5,
+            num_step_gen=1,
+        ),
+    )
+    model = ODETPP(cfg).eval()
+
+    dtimes1 = torch.tensor([[0.0]])
+    types1 = torch.tensor([[0]])
+    left_lim, right_lim = model.forward(dtimes1, types1)
+    assert tuple(left_lim.shape) == (1, 0, 8)
+    assert tuple(right_lim.shape) == (1, 1, 8)
+
+    batch2 = {
+        'time_seqs': torch.tensor([[0.0, 1.0]]),
+        'time_delta_seqs': torch.tensor([[0.0, 1.0]]),
+        'type_seqs': torch.tensor([[0, 1]]),
+        'seq_non_pad_mask': torch.tensor([[True, True]]),
+    }
+    with torch.no_grad():
+        dt_pred, ty_pred = model.predict_one_step_at_every_event(**batch2)
+        ms_dt, ms_ty, lbl_dt, lbl_ty = model.predict_multi_step_since_last_event(**batch2, forward=False)
+    assert tuple(dt_pred.shape) == (1, 1)
+    assert tuple(ty_pred.shape) == (1, 1)
+    assert tuple(ms_dt.shape) == (1, 1)
+    assert tuple(ms_ty.shape) == (1, 1)
+    assert tuple(lbl_dt.shape) == (1, 1)
+    assert tuple(lbl_ty.shape) == (1, 1)

@@ -148,8 +148,11 @@ class NHP(BaseModel):
             left_hs.append(h_d_t)
             right_states.append(torch.cat((c_t, c_bar_t, delta_t, o_t), dim=-1))
 
-        left_hiddens = torch.stack(left_hs[1:], dim=-2)  # (batch_size, seq_len - 1, hidden_dim)
         right_hiddens = torch.stack(right_states, dim=-2)  # (batch_size, seq_len, 4 * hidden_dim)
+        if len(left_hs) > 1:
+            left_hiddens = torch.stack(left_hs[1:], dim=-2)  # (batch_size, seq_len - 1, hidden_dim)
+        else:
+            left_hiddens = right_hiddens.new_empty(B, 0, self.hidden_size)
         return left_hiddens, right_hiddens
 
     def get_states(self, right_hiddens, sample_dts):

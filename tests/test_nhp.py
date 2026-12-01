@@ -12,6 +12,7 @@ sys.path.append(os.path.dirname(os.path.dirname(current_file_path)))
 from easy_tpp.model import NHP
 from easy_tpp.preprocess.dataset import get_data_loader
 from easy_tpp.config_factory import DataSpecConfig, ModelConfig
+from easy_tpp.config_factory.model_config import ThinningConfig
 from easy_tpp.utils import load_json
 from easy_tpp.preprocess.dataset import TPPDataset, EventTokenizer
 
@@ -85,6 +86,53 @@ class TestNeuralHawkesProcess(unittest.TestCase):
             optimizer.step()
             self.assertIsNotNone(loss[0])  # Ensure loss is computed
             break  # Only run one step for the test
+
+    def test_single_event_prefix_forward_and_prediction(self):
+        """Single-event histories occur in 2-event one-step and (num_step+1) multi-step prediction."""
+        torch.manual_seed(0)
+        cfg = ModelConfig(
+            hidden_size=8,
+            num_event_types=3,
+            num_event_types_pad=4,
+            pad_token_id=3,
+            loss_integral_num_sample_per_step=4,
+            gpu=-1,
+            thinning=ThinningConfig(
+                num_seq=1,
+                num_sample=2,
+                num_exp=10,
+                look_ahead_time=5,
+                patience_counter=5,
+                over_sample_rate=5,
+                num_samples_boundary=5,
+                dtime_max=5,
+                num_step_gen=1,
+            ),
+        )
+        model = NHP(cfg).eval()
+
+        times1 = torch.tensor([[0.0]])
+        dtimes1 = torch.tensor([[0.0]])
+        types1 = torch.tensor([[0]])
+        left_h, right_h = model.forward((times1, dtimes1, types1, None, None))
+        self.assertEqual(tuple(left_h.shape), (1, 0, 8))
+        self.assertEqual(tuple(right_h.shape), (1, 1, 32))
+
+        batch2 = {
+            'time_seqs': torch.tensor([[0.0, 1.0]]),
+            'time_delta_seqs': torch.tensor([[0.0, 1.0]]),
+            'type_seqs': torch.tensor([[0, 1]]),
+            'seq_non_pad_mask': torch.tensor([[True, True]]),
+        }
+        with torch.no_grad():
+            dt_pred, ty_pred = model.predict_one_step_at_every_event(**batch2)
+            ms_dt, ms_ty, lbl_dt, lbl_ty = model.predict_multi_step_since_last_event(**batch2, forward=False)
+        self.assertEqual(tuple(dt_pred.shape), (1, 1))
+        self.assertEqual(tuple(ty_pred.shape), (1, 1))
+        self.assertEqual(tuple(ms_dt.shape), (1, 1))
+        self.assertEqual(tuple(ms_ty.shape), (1, 1))
+        self.assertEqual(tuple(lbl_dt.shape), (1, 1))
+        self.assertEqual(tuple(lbl_ty.shape), (1, 1))
 
 
 if __name__ == '__main__':
