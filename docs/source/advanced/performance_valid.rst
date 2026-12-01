@@ -7,7 +7,7 @@ the best model is selected based on the performance on the valid set, then we re
 
 
 These are historical benchmark results, with model names updated to the
-current IDs; they do not cover every model in version 0.3.0.
+current IDs; they do not cover every model in version 0.4.0.
 
 Simulated dataset
 ---------------------------
