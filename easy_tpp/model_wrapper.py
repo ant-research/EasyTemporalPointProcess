@@ -144,8 +144,10 @@ class ModelWrapper:
                         pred_type = pred_type.detach().cpu().numpy()
             return loss.item(), num_event, (pred_dtime, pred_type), (label_dtime, label_type), (mask,)
         else:
-            pred_dtime, pred_type, label_dtime, label_type = \
-                self.model.predict_multi_step_since_last_event(**batch)
+            self.model.eval()
+            with torch.no_grad():
+                pred_dtime, pred_type, label_dtime, label_type = \
+                    self.model.predict_multi_step_since_last_event(**batch)
             pred_dtime = pred_dtime.detach().cpu().numpy()
             pred_type = pred_type.detach().cpu().numpy()
             label_dtime = label_dtime.detach().cpu().numpy()

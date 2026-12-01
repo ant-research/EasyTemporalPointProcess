@@ -38,7 +38,10 @@ def test_s2p2_matches_loop_with_finite_loss_and_gradients(complex_values, for_lo
     for output, expected in zip(states['right_us_BNH'][1:], expected_states['right_us_BNH'][1:]):
         torch.testing.assert_close(output, expected, rtol=1e-4, atol=1e-6)
 
+    # Monte Carlo integration draws random sample times; use the same draws for both.
+    torch.manual_seed(0)
     loss, count = model.loglike_loss(**batch)
+    torch.manual_seed(0)
     expected_loss, expected_count = reference.loglike_loss(**batch)
     assert count == expected_count == 4
     assert torch.isfinite(loss)

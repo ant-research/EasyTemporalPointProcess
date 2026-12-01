@@ -164,11 +164,18 @@ class BaseModel(nn.Module):
         Returns:
             tensor: [batch_size, seq_len, n_samples]
         """
-        # [1, 1, n_samples]
-        dtimes_ratio_sampled = torch.linspace(start=0.0,
-                                              end=1.0,
-                                              steps=self.loss_integral_num_sample_per_step,
-                                              device=self.device)[None, None, :]
+        if self.use_mc_samples:
+            # Each interval has independent uniform samples, excluding zero.
+            dtimes_ratio_sampled = torch.rand(
+                (*time_delta_seq.shape, self.loss_integral_num_sample_per_step),
+                dtype=time_delta_seq.dtype, device=time_delta_seq.device,
+            ).clamp_min(torch.finfo(time_delta_seq.dtype).tiny)
+        else:
+            # Keep the fixed endpoints for trapezoid integration.
+            dtimes_ratio_sampled = torch.linspace(start=0.0,
+                                                  end=1.0,
+                                                  steps=self.loss_integral_num_sample_per_step,
+                                                  device=self.device)[None, None, :]
 
         # [batch_size, max_len, n_samples]
         sampled_dtimes = time_delta_seq[:, :, None] * dtimes_ratio_sampled
@@ -245,7 +252,8 @@ class BaseModel(nn.Module):
             **kwargs: HF-style keyword model inputs.
 
         Returns:
-            tuple: tensors of dtime and type prediction, [batch_size, seq_len].
+            tuple: predicted dtimes/types and label dtimes/types, each
+                [batch_size, num_step_gen], excluding the observed anchor.
         """
         time_seq_label, time_delta_seq_label, event_seq_label, batch_non_pad_mask, _ = \
             self.resolve_batch_inputs(batch, kwargs)
@@ -258,7 +266,7 @@ class BaseModel(nn.Module):
             raise ValueError('All sequences must contain more events than num_step_gen for multi-step prediction.')
 
         batch_size = time_seq_label.size(0)
-        output_shape = (batch_size, num_step + 1)
+        output_shape = (batch_size, num_step)
         pred_dtimes = time_delta_seq_label.new_empty(output_shape)
         pred_types = event_seq_label.new_empty(output_shape)
         label_dtimes = time_delta_seq_label.new_empty(output_shape)
@@ -300,7 +308,8 @@ class BaseModel(nn.Module):
                                                                                 time_delta_seq,
                                                                                 event_seq,
                                                                                 dtimes_pred[:, :, None],
-                                                                                max_steps=event_seq.size()[1])
+                                                                                max_steps=event_seq.size()[1],
+                                                                                compute_last_step_only=True)
 
                 # [batch_size, seq_len, event_num]
                 intensities_at_times = intensities_at_times.squeeze(dim=-2)
@@ -318,11 +327,11 @@ class BaseModel(nn.Module):
                 time_delta_seq = torch.cat([time_delta_seq, dtimes_pred_], dim=-1)
                 event_seq = torch.cat([event_seq, types_pred_], dim=-1)
 
-            pred_dtimes.index_copy_(0, row_indices, time_delta_seq[:, -num_step - 1:])
-            pred_types.index_copy_(0, row_indices, event_seq[:, -num_step - 1:])
+            pred_dtimes.index_copy_(0, row_indices, time_delta_seq[:, -num_step:])
+            pred_types.index_copy_(0, row_indices, event_seq[:, -num_step:])
             label_dtimes.index_copy_(0, row_indices,
-                                     time_delta_seq_group[:, length - num_step - 1:length])
-            label_types.index_copy_(0, row_indices, event_seq_group[:, length - num_step - 1:length])
+                                     time_delta_seq_group[:, length - num_step:length])
+            label_types.index_copy_(0, row_indices, event_seq_group[:, length - num_step:length])
 
         return pred_dtimes, pred_types, label_dtimes, label_types
 

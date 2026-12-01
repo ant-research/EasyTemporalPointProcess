@@ -208,12 +208,11 @@ def test_multi_step_prediction_with_singleton_sample_offsets(monkeypatch):
         model.predict_multi_step_since_last_event(forward=True, **batch)
     )
     assert history_lengths == [3, 4]
-    assert pred_dtimes.shape == pred_types.shape == (1, 3)
-    torch.testing.assert_close(pred_dtimes, torch.tensor([[0.6, 0.2, 0.2]]))
-    assert pred_types[0, 0] == batch['type_seqs'][0, -1]
+    assert pred_dtimes.shape == pred_types.shape == (1, 2)
+    torch.testing.assert_close(pred_dtimes, torch.tensor([[0.2, 0.2]]))
     assert ((pred_types >= 0) & (pred_types < model.num_event_types)).all()
-    torch.testing.assert_close(label_dtimes, batch['time_delta_seqs'])
-    torch.testing.assert_close(label_types, batch['type_seqs'])
+    torch.testing.assert_close(label_dtimes, batch['time_delta_seqs'][:, -2:])
+    torch.testing.assert_close(label_types, batch['type_seqs'][:, -2:])
 
 
 @pytest.mark.parametrize('method', ['mc', 'trapezoid', 'fixed_grid'])
