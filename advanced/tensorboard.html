@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Launching the Tensorboard &mdash; EasyTPP 0.2.4 documentation</title>
+  <title>Launching the Tensorboard &mdash; EasyTPP 0.3.0 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=6ffd866b"></script>
+      <script src="../_static/documentation_options.js?v=e259d695"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/js/theme.js"></script>
@@ -76,7 +76,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../ref/models.html"> Model</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../ref/runner.html"> Runner</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../ref/hpo.html"> Hyper-parameter Optimization</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../ref/wrapper.html"> Torch Wrapper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../ref/wrapper.html"> Model Wrapper</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../ref/utils.html"> Utilities</a></li>
 </ul>
 
@@ -111,7 +111,8 @@
 <h2>Step 1: Activate the usage of tensorboard in Config file<a class="headerlink" href="#step-1-activate-the-usage-of-tensorboard-in-config-file" title="Link to this heading"></a></h2>
 <p>As shown in <a class="reference external" href="../user_guide/run_train_pipeline.html">Training Pipeline</a>, enable
 TensorBoard in the experiment’s <code class="docutils literal notranslate"><span class="pre">trainer_config</span></code> before training.</p>
-<p>In the <code class="docutils literal notranslate"><span class="pre">model</span> <span class="pre">config</span></code> (<cite>modeling</cite> attribute of the config), one needs to set <code class="docutils literal notranslate"><span class="pre">use_tfb</span></code> to <code class="docutils literal notranslate"><span class="pre">True</span></code> in <cite>trainer</cite>. Then before the running process, summary writers tracking the performance on training and valid sets are both initialized.</p>
+<p>Set <code class="docutils literal notranslate"><span class="pre">trainer_config.use_tfb</span></code> to <code class="docutils literal notranslate"><span class="pre">true</span></code>. <code class="docutils literal notranslate"><span class="pre">ModelWrapper</span></code> initializes
+summary writers for the training and validation metrics.</p>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">NHP_train</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">base_config</span><span class="p">:</span>
 <span class="w">    </span><span class="nt">stage</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">train</span>

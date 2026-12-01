@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Expected Dataset Format and Data Processing &mdash; EasyTPP 0.2.4 documentation</title>
+  <title>Expected Dataset Format and Data Processing &mdash; EasyTPP 0.3.0 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=6ffd866b"></script>
+      <script src="../_static/documentation_options.js?v=e259d695"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/js/theme.js"></script>
@@ -54,7 +54,7 @@
 <li class="toctree-l2"><a class="reference internal" href="#supported-formats">Supported formats</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#legacy-pickle-files">Legacy pickle files</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#json-and-hugging-face-datasets">JSON and Hugging Face datasets</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#time-rescaling-0-2-4">Time rescaling (0.2.4)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#time-rescaling">Time rescaling</a></li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="#data-processing">Data processing</a><ul>
@@ -87,7 +87,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../ref/models.html"> Model</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../ref/runner.html"> Runner</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../ref/hpo.html"> Hyper-parameter Optimization</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../ref/wrapper.html"> Torch Wrapper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../ref/wrapper.html"> Model Wrapper</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../ref/utils.html"> Utilities</a></li>
 </ul>
 
@@ -155,7 +155,8 @@ provide the three fields read by the loader:</p>
 columns: <code class="docutils literal notranslate"><span class="pre">time_since_start</span></code>, <code class="docutils literal notranslate"><span class="pre">time_since_last_event</span></code>, <code class="docutils literal notranslate"><span class="pre">type_event</span></code>, and
 <code class="docutils literal notranslate"><span class="pre">dim_process</span></code>. The first three are equally sized arrays; <code class="docutils literal notranslate"><span class="pre">dim_process</span></code> is
 the same scalar number of unpadded event types for every record. Local JSON
-files are loaded as the requested split. For a Hugging Face dataset, <code class="docutils literal notranslate"><span class="pre">dev</span></code>
+paths must end in <code class="docutils literal notranslate"><span class="pre">.json</span></code> and are loaded as the requested split. Hosted
+dataset identifiers must start with <code class="docutils literal notranslate"><span class="pre">easytpp</span></code>. For a Hugging Face dataset, <code class="docutils literal notranslate"><span class="pre">dev</span></code>
 is mapped to its <code class="docutils literal notranslate"><span class="pre">validation</span></code> split.</p>
 <p>All EasyTPP benchmark datasets are published under the <a class="reference external" href="https://huggingface.co/easytpp">EasyTPP Hugging Face
 organization</a>. Set all three paths to a
@@ -178,8 +179,8 @@ dataset identifier such as <code class="docutils literal notranslate"><span clas
 <code class="docutils literal notranslate"><span class="pre">time_since_start</span></code>), <code class="docutils literal notranslate"><span class="pre">time_delta_seqs</span></code> (from
 <code class="docutils literal notranslate"><span class="pre">time_since_last_event</span></code>), and <code class="docutils literal notranslate"><span class="pre">type_seqs</span></code> (from <code class="docutils literal notranslate"><span class="pre">type_event</span></code>).</p>
 </section>
-<section id="time-rescaling-0-2-4">
-<h3>Time rescaling (0.2.4)<a class="headerlink" href="#time-rescaling-0-2-4" title="Link to this heading"></a></h3>
+<section id="time-rescaling">
+<h3>Time rescaling<a class="headerlink" href="#time-rescaling" title="Link to this heading"></a></h3>
 <p>Temporal encodings are not scale-invariant, so rescaling is recommended for
 datasets whose raw inter-event times are large. <code class="docutils literal notranslate"><span class="pre">rescale_time</span></code> is a boolean
 and defaults to <code class="docutils literal notranslate"><span class="pre">false</span></code>. When enabled, both absolute event times and
@@ -193,7 +194,10 @@ approximately 1.</p></li>
 <p>Time predictions and their labels are converted back to the original units
 before metrics such as RMSE are computed. The resolved divisor is also copied
 to <code class="docutils literal notranslate"><span class="pre">model_config.time_scale</span></code> so the model configuration used by the run
-retains the scale.</p>
+retains the scale. Runner construction always reads training data to compute
+inter-event statistics, including for evaluation and generation, so keep
+<code class="docutils literal notranslate"><span class="pre">train_dir</span></code> available. Reuse the training <code class="docutils literal notranslate"><span class="pre">rescale_time</span></code> and <code class="docutils literal notranslate"><span class="pre">time_scale</span></code>
+settings when evaluating a checkpoint.</p>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">data</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">taxi</span><span class="p">:</span>
 <span class="w">    </span><span class="nt">data_format</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">json</span>
@@ -234,11 +238,16 @@ output:
 <h3>Sequence masking<a class="headerlink" href="#sequence-masking" title="Link to this heading"></a></h3>
 <p>After padding, we generate two masks for the event sequences:</p>
 <ol class="arabic simple">
-<li><p><cite>batch_non_pad_mask</cite>: it indicates the position of masks in the sequence.</p></li>
-<li><p><cite>attention_mask</cite>: it indicates the masks used in the attention calculation (one event can only attend to its past events).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">seq_non_pad_mask</span></code>: <code class="docutils literal notranslate"><span class="pre">True</span></code> for real events and <code class="docutils literal notranslate"><span class="pre">False</span></code> for padding.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">attention_mask</span></code>: <code class="docutils literal notranslate"><span class="pre">True</span></code> blocks attention to future events and padding;
+an event can attend to itself and earlier real events.</p></li>
 </ol>
-<p>Finally, each batch contains five elements: <cite>time_seqs</cite>, <cite>time_delta_seqs</cite>,
-<cite>type_seqs</cite>, <cite>batch_non_pad_mask</cite>, and <cite>attention_mask</cite>. The padding mechanism
+<p>Each <code class="docutils literal notranslate"><span class="pre">BatchEncoding</span></code> contains five named inputs: <code class="docutils literal notranslate"><span class="pre">time_seqs</span></code>,
+<code class="docutils literal notranslate"><span class="pre">time_delta_seqs</span></code>, <code class="docutils literal notranslate"><span class="pre">type_seqs</span></code>, <code class="docutils literal notranslate"><span class="pre">seq_non_pad_mask</span></code>, and <code class="docutils literal notranslate"><span class="pre">attention_mask</span></code>.
+Models accept these as keyword arguments, for example
+<code class="docutils literal notranslate"><span class="pre">loss,</span> <span class="pre">num_events</span> <span class="pre">=</span> <span class="pre">model.loglike_loss(**batch)</span></code>.
+<code class="docutils literal notranslate"><span class="pre">BaseModel.resolve_batch_inputs</span></code> also accepts <code class="docutils literal notranslate"><span class="pre">batch_non_pad_mask</span></code> as an
+alias; positional tuple batches are deprecated. The padding mechanism
 is implemented in <a class="reference external" href="https://github.com/ant-research/EasyTemporalPointProcess/blob/main/easy_tpp/preprocess/event_tokenizer.py">event_tokenizer</a>.</p>
 </section>
 <section id="an-example">
@@ -256,14 +265,14 @@ is implemented in <a class="reference external" href="https://github.com/ant-res
 </pre></div>
 </div>
 <p>The mask sequences are</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="c1"># batch_non_pad_mask</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="c1"># seq_non_pad_mask</span>
 <span class="o">[</span><span class="w"> </span>True,<span class="w">  </span>True,<span class="w">  </span>True,<span class="w">  </span>True,<span class="w"> </span>False,<span class="w"> </span>False<span class="o">]</span>
 
 <span class="c1"># attention_mask</span>
-<span class="o">[[</span>True,<span class="w">  </span>True,<span class="w">  </span>True,<span class="w">  </span>True,<span class="w">  </span>True,<span class="w">  </span>True<span class="o">]</span>,
-<span class="o">[</span>False,<span class="w">  </span>True,<span class="w">  </span>True,<span class="w">  </span>True,<span class="w">  </span>True,<span class="w">  </span>True<span class="o">]</span>,
-<span class="o">[</span>False,<span class="w"> </span>False,<span class="w">  </span>True,<span class="w">  </span>True,<span class="w">  </span>True,<span class="w">  </span>True<span class="o">]</span>,
-<span class="o">[</span>False,<span class="w"> </span>False,<span class="w"> </span>False,<span class="w">  </span>True,<span class="w">  </span>True,<span class="w">  </span>True<span class="o">]</span>,
+<span class="o">[[</span>False,<span class="w"> </span>True,<span class="w">  </span>True,<span class="w">  </span>True,<span class="w">  </span>True,<span class="w">  </span>True<span class="o">]</span>,
+<span class="o">[</span>False,<span class="w"> </span>False,<span class="w"> </span>True,<span class="w">  </span>True,<span class="w">  </span>True,<span class="w">  </span>True<span class="o">]</span>,
+<span class="o">[</span>False,<span class="w"> </span>False,<span class="w"> </span>False,<span class="w"> </span>True,<span class="w">  </span>True,<span class="w">  </span>True<span class="o">]</span>,
+<span class="o">[</span>False,<span class="w"> </span>False,<span class="w"> </span>False,<span class="w"> </span>False,<span class="w"> </span>True,<span class="w">  </span>True<span class="o">]</span>,
 <span class="o">[</span>False,<span class="w"> </span>False,<span class="w"> </span>False,<span class="w"> </span>False,<span class="w">  </span>True,<span class="w">  </span>True<span class="o">]</span>,
 <span class="o">[</span>False,<span class="w"> </span>False,<span class="w"> </span>False,<span class="w"> </span>False,<span class="w">  </span>True,<span class="w">  </span>True<span class="o">]]</span>
 </pre></div>

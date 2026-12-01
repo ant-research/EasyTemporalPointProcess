@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Evaluate a Model &mdash; EasyTPP 0.2.4 documentation</title>
+  <title>Evaluate a Model &mdash; EasyTPP 0.3.0 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=6ffd866b"></script>
+      <script src="../_static/documentation_options.js?v=e259d695"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/js/theme.js"></script>
@@ -76,7 +76,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../ref/models.html"> Model</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../ref/runner.html"> Runner</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../ref/hpo.html"> Hyper-parameter Optimization</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../ref/wrapper.html"> Torch Wrapper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../ref/wrapper.html"> Model Wrapper</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../ref/utils.html"> Utilities</a></li>
 </ul>
 
@@ -148,7 +148,11 @@ and point <code class="docutils literal notranslate"><span class="pre">model_con
 <span class="w">      </span><span class="nt">num_step_gen</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
 </pre></div>
 </div>
-<p>The architecture must match the checkpoint. Thinning is used for next-event
+<p>The architecture and time-rescaling settings must match the checkpoint.
+Keep <code class="docutils literal notranslate"><span class="pre">train_dir</span></code> available because runner initialization reads training
+statistics. <code class="docutils literal notranslate"><span class="pre">stage:</span> <span class="pre">eval</span></code> uses <code class="docutils literal notranslate"><span class="pre">valid_dir</span></code> by default; to evaluate the
+held-out test split from local files, point <code class="docutils literal notranslate"><span class="pre">valid_dir</span></code> at the test file.
+For a Hub dataset, explicitly pass a test loader as shown below. Thinning is used for next-event
 time prediction by intensity-based models. The supported thinning keys are
 <code class="docutils literal notranslate"><span class="pre">num_sample</span></code>, <code class="docutils literal notranslate"><span class="pre">num_exp</span></code>, <code class="docutils literal notranslate"><span class="pre">over_sample_rate</span></code>,
 <code class="docutils literal notranslate"><span class="pre">num_samples_boundary</span></code>, <code class="docutils literal notranslate"><span class="pre">dtime_max</span></code>, <code class="docutils literal notranslate"><span class="pre">patience_counter</span></code>, and
@@ -156,12 +160,14 @@ time prediction by intensity-based models. The supported thinning keys are
 </section>
 <section id="run-evaluation">
 <h2>Run evaluation<a class="headerlink" href="#run-evaluation" title="Link to this heading"></a></h2>
+<p>Add <code class="docutils literal notranslate"><span class="pre">NHP_eval</span></code> to <code class="docutils literal notranslate"><span class="pre">examples/configs/experiment_config.yaml</span></code> and run the
+following from the repository root:</p>
 <p>Use <code class="docutils literal notranslate"><span class="pre">Config</span></code>, not a separate evaluation config class:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">easy_tpp.config_factory</span><span class="w"> </span><span class="kn">import</span> <span class="n">Config</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">easy_tpp.runner</span><span class="w"> </span><span class="kn">import</span> <span class="n">Runner</span>
 
 <span class="n">config</span> <span class="o">=</span> <span class="n">Config</span><span class="o">.</span><span class="n">build_from_yaml_file</span><span class="p">(</span>
-    <span class="s2">"configs/experiment_config.yaml"</span><span class="p">,</span>
+    <span class="s2">"examples/configs/experiment_config.yaml"</span><span class="p">,</span>
     <span class="n">experiment_id</span><span class="o">=</span><span class="s2">"NHP_eval"</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="n">runner</span> <span class="o">=</span> <span class="n">Runner</span><span class="o">.</span><span class="n">build_from_config</span><span class="p">(</span><span class="n">config</span><span class="p">)</span>
@@ -171,6 +177,18 @@ time prediction by intensity-based models. The supported thinning keys are
 <p>Metrics are printed and written to the log below <code class="docutils literal notranslate"><span class="pre">base_dir</span></code>. When dataset
 time rescaling is active, predicted and target times are restored to their
 original units before RMSE is calculated.</p>
+<p>To evaluate the Hub test split, replace <code class="docutils literal notranslate"><span class="pre">runner.run()</span></code> with:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">easy_tpp.preprocess</span><span class="w"> </span><span class="kn">import</span> <span class="n">TPPDataLoader</span>
+
+<span class="n">data_loader</span> <span class="o">=</span> <span class="n">TPPDataLoader</span><span class="p">(</span>
+    <span class="n">config</span><span class="o">.</span><span class="n">data_config</span><span class="p">,</span>
+    <span class="n">backend</span><span class="o">=</span><span class="s2">"torch"</span><span class="p">,</span>
+    <span class="n">batch_size</span><span class="o">=</span><span class="n">config</span><span class="o">.</span><span class="n">trainer_config</span><span class="o">.</span><span class="n">batch_size</span><span class="p">,</span>
+    <span class="n">shuffle</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">runner</span><span class="o">.</span><span class="n">evaluate</span><span class="p">(</span><span class="n">valid_loader</span><span class="o">=</span><span class="n">data_loader</span><span class="o">.</span><span class="n">test_loader</span><span class="p">())</span>
+</pre></div>
+</div>
 </section>
 </section>
 

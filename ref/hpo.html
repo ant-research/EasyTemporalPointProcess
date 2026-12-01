@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>EasyTPP Hyper-parameter Optimization Modules &mdash; EasyTPP 0.2.4 documentation</title>
+  <title>EasyTPP Hyper-parameter Optimization Modules &mdash; EasyTPP 0.3.0 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=6ffd866b"></script>
+      <script src="../_static/documentation_options.js?v=e259d695"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/js/theme.js"></script>
@@ -93,7 +93,7 @@
 </li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="wrapper.html"> Torch Wrapper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="wrapper.html"> Model Wrapper</a></li>
 <li class="toctree-l1"><a class="reference internal" href="utils.html"> Utilities</a></li>
 </ul>
 
@@ -121,9 +121,29 @@
           <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
            <div itemprop="articleBody">
              
-  <section id="module-easy_tpp.hpo">
-<span id="easytpp-hyper-parameter-optimization-modules"></span><span id="api-hpo"></span><h1>EasyTPP Hyper-parameter Optimization Modules<a class="headerlink" href="#module-easy_tpp.hpo" title="Link to this heading"></a></h1>
-<dl class="py class">
+  <section id="easytpp-hyper-parameter-optimization-modules">
+<span id="api-hpo"></span><h1>EasyTPP Hyper-parameter Optimization Modules<a class="headerlink" href="#easytpp-hyper-parameter-optimization-modules" title="Link to this heading"></a></h1>
+<p>Use <code class="docutils literal notranslate"><span class="pre">pipeline_config_id:</span> <span class="pre">hpo_runner_config</span></code> with the same <code class="docutils literal notranslate"><span class="pre">data</span></code> and
+experiment sections as a normal runner configuration. Add:</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">hpo</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">storage_uri</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">sqlite://hpo_test.db</span>
+<span class="w">  </span><span class="nt">is_continuous</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
+<span class="w">  </span><span class="nt">framework_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">optuna</span>
+<span class="w">  </span><span class="nt">num_trials</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">10</span>
+<span class="w">  </span><span class="nt">num_jobs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+</pre></div>
+</div>
+<p>The trial-count key is <code class="docutils literal notranslate"><span class="pre">num_trials</span></code>. Runner construction initializes its
+data loader and reads training statistics; <code class="docutils literal notranslate"><span class="pre">skip_data_loader</span></code> has been
+removed.</p>
+<p>From the repository root, run the provided example:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>examples/train_nhp_hpo.py<span class="w"> </span>--config_dir<span class="w"> </span>examples/configs/hpo_config.yaml<span class="w"> </span>--experiment_id<span class="w"> </span>NHP_train
+</pre></div>
+</div>
+<p>The script builds a config through <code class="docutils literal notranslate"><span class="pre">Config.build_from_yaml_file</span></code>, then
+calls <code class="docutils literal notranslate"><span class="pre">HyperTuner.build_from_config(config).run()</span></code>. Optuna must be installed
+to run HPO.</p>
+<dl class="py class" id="module-easy_tpp.hpo">
 <dt class="sig sig-object py" id="easy_tpp.hpo.HyperTuner">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">easy_tpp.hpo.</span></span><span class="sig-name descname"><span class="pre">HyperTuner</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">config</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">trial_end_callbacks</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">callable</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#easy_tpp.hpo.HyperTuner" title="Link to this definition"></a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Registrable</span></code></p>

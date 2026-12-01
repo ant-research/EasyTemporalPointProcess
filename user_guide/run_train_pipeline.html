@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Training a Model and Configuring the Pipeline &mdash; EasyTPP 0.2.4 documentation</title>
+  <title>Training a Model and Configuring the Pipeline &mdash; EasyTPP 0.3.0 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=6ffd866b"></script>
+      <script src="../_static/documentation_options.js?v=e259d695"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/js/theme.js"></script>
@@ -76,7 +76,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../ref/models.html"> Model</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../ref/runner.html"> Runner</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../ref/hpo.html"> Hyper-parameter Optimization</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../ref/wrapper.html"> Torch Wrapper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../ref/wrapper.html"> Model Wrapper</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../ref/utils.html"> Utilities</a></li>
 </ul>
 
@@ -182,7 +182,9 @@ options shown above are parsed by <code class="docutils literal notranslate"><sp
 </section>
 <section id="run-the-experiment">
 <h2>Run the experiment<a class="headerlink" href="#run-the-experiment" title="Link to this heading"></a></h2>
-<p>The current API constructs the registered config with <code class="docutils literal notranslate"><span class="pre">Config</span></code> and the
+<p>Save the configuration above as <code class="docutils literal notranslate"><span class="pre">examples/configs/experiment_config.yaml</span></code>
+in a source checkout, or pass your own path with <code class="docutils literal notranslate"><span class="pre">--config_dir</span></code>. Run from
+the repository root. The current API constructs the registered config with <code class="docutils literal notranslate"><span class="pre">Config</span></code> and the
 registered runner with <code class="docutils literal notranslate"><span class="pre">Runner</span></code>:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">argparse</span>
 
@@ -191,7 +193,7 @@ registered runner with <code class="docutils literal notranslate"><span class="p
 
 
 <span class="n">parser</span> <span class="o">=</span> <span class="n">argparse</span><span class="o">.</span><span class="n">ArgumentParser</span><span class="p">()</span>
-<span class="n">parser</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span><span class="s2">"--config_dir"</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">"configs/experiment_config.yaml"</span><span class="p">)</span>
+<span class="n">parser</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span><span class="s2">"--config_dir"</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">"examples/configs/experiment_config.yaml"</span><span class="p">)</span>
 <span class="n">parser</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span><span class="s2">"--experiment_id"</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">"NHP_train"</span><span class="p">)</span>
 <span class="n">args</span> <span class="o">=</span> <span class="n">parser</span><span class="o">.</span><span class="n">parse_args</span><span class="p">()</span>
 

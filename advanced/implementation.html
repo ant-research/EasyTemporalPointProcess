@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Model Implementation Details &mdash; EasyTPP 0.2.4 documentation</title>
+  <title>Model Implementation Details &mdash; EasyTPP 0.3.0 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=6ffd866b"></script>
+      <script src="../_static/documentation_options.js?v=e259d695"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
@@ -81,6 +81,7 @@
 <li class="toctree-l2"><a class="reference internal" href="#attentive-neural-hawkes-network-anhn">Attentive Neural Hawkes Network (ANHN)</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#state-space-point-process-s2p2">State-Space Point Process (S2P2)</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#weighted-score-matching-thp-wsmthp">Weighted Score Matching THP (WSMTHP)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#interpretable-transformer-hawkes-process-ithp">Interpretable Transformer Hawkes Process (iTHP)</a></li>
 </ul>
 </li>
 </ul>
@@ -91,7 +92,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../ref/models.html"> Model</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../ref/runner.html"> Runner</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../ref/hpo.html"> Hyper-parameter Optimization</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../ref/wrapper.html"> Torch Wrapper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../ref/wrapper.html"> Model Wrapper</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../ref/utils.html"> Utilities</a></li>
 </ul>
 
@@ -135,8 +136,10 @@ form implement their own loss.</p>
 <code class="docutils literal notranslate"><span class="pre">lambdas_loss_samples</span></code>, <code class="docutils literal notranslate"><span class="pre">seq_mask</span></code>, and <code class="docutils literal notranslate"><span class="pre">type_seq</span></code> and returns the event
 term, non-event term, and number of events.</p>
 <p>It is noted that:</p>
-<p>1. Sequential prediction: because we performance sequential prediction, i.e., predict next one given previous, we do not consider the last one as it has no labels. To implement the <cite>forward</cite> function, we take input of <cite>time_seqs[:, :-1]</cite>
-and <cite>type_seqs[:, :-1]</cite>. For <cite>time_delta_seqs</cite> it is different; please see the next point.</p>
+<ol class="arabic simple">
+<li><p>Sequential prediction: because we performance sequential prediction, i.e., predict next one given previous, we do not consider the last one as it has no labels. To implement the <cite>forward</cite> function, we take input of <code class="docutils literal notranslate"><span class="pre">time_seqs[:,</span> <span class="pre">:-1]</span></code>
+and <code class="docutils literal notranslate"><span class="pre">type_seqs[:,</span> <span class="pre">:-1]</span></code>. For <cite>time_delta_seqs</cite> it is different; please see the next point.</p></li>
+</ol>
 <p>2. Continuous-time evolution: recall the <a class="reference external" href="../user_guide/dataset.html">dataset representation</a>. Assume we have a sequence of 4 events and 1 pad event
 at the end, i.e.,</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>index:<span class="w">          </span><span class="m">0</span>,<span class="w">          </span><span class="m">1</span>,<span class="w">         </span><span class="m">2</span>,<span class="w">         </span><span class="m">3</span>，<span class="w">     </span><span class="m">4</span>
@@ -233,6 +236,17 @@ Estimating Point Processes?</a> (NeurIPS
 2024). Training uses the weighted score-matching objective plus mark
 cross-entropy; validation and testing use the model’s approximate
 log-likelihood path. Its settings belong under <code class="docutils literal notranslate"><span class="pre">model_config.model_specs</span></code>.</p>
+</section>
+<section id="interpretable-transformer-hawkes-process-ithp">
+<h2>Interpretable Transformer Hawkes Process (iTHP)<a class="headerlink" href="#interpretable-transformer-hawkes-process-ithp" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">easy_tpp.model.ITHP</span></code> implements the public-code architecture of
+Interpretable Transformer Hawkes Process (KDD 2024). Use <code class="docutils literal notranslate"><span class="pre">model_id:</span> <span class="pre">ITHP</span></code>;
+<code class="docutils literal notranslate"><span class="pre">examples/configs/experiment_config.yaml</span></code> includes <code class="docutils literal notranslate"><span class="pre">ITHP_train</span></code>.
+The model uses one attention map, requires <code class="docutils literal notranslate"><span class="pre">num_layers:</span> <span class="pre">1</span></code> and a positive
+even <code class="docutils literal notranslate"><span class="pre">hidden_size</span></code>, and does not use <code class="docutils literal notranslate"><span class="pre">num_heads</span></code>. Under <code class="docutils literal notranslate"><span class="pre">model_specs</span></code>,
+<code class="docutils literal notranslate"><span class="pre">d_v</span></code> must equal twice <code class="docutils literal notranslate"><span class="pre">hidden_size</span></code>. <code class="docutils literal notranslate"><span class="pre">integration_method</span></code> selects
+<code class="docutils literal notranslate"><span class="pre">mc</span></code>, <code class="docutils literal notranslate"><span class="pre">trapezoid</span></code>, or <code class="docutils literal notranslate"><span class="pre">fixed_grid</span></code> integration. <code class="docutils literal notranslate"><span class="pre">use_type_loss</span></code> and
+<code class="docutils literal notranslate"><span class="pre">type_loss_weight</span></code> control the auxiliary event-type objective.</p>
 </section>
 </section>
 

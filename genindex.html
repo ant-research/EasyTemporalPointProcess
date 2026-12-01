@@ -5,14 +5,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Index &mdash; EasyTPP 0.2.4 documentation</title>
+  <title>Index &mdash; EasyTPP 0.3.0 documentation</title>
       <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
 
   
       <script src="_static/jquery.js?v=5d32c60e"></script>
       <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="_static/documentation_options.js?v=6ffd866b"></script>
+      <script src="_static/documentation_options.js?v=e259d695"></script>
       <script src="_static/doctools.js?v=fd6eb6e6"></script>
       <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/js/theme.js"></script>
@@ -69,7 +69,7 @@
 <li class="toctree-l1"><a class="reference internal" href="ref/models.html"> Model</a></li>
 <li class="toctree-l1"><a class="reference internal" href="ref/runner.html"> Runner</a></li>
 <li class="toctree-l1"><a class="reference internal" href="ref/hpo.html"> Hyper-parameter Optimization</a></li>
-<li class="toctree-l1"><a class="reference internal" href="ref/wrapper.html"> Torch Wrapper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ref/wrapper.html"> Model Wrapper</a></li>
 <li class="toctree-l1"><a class="reference internal" href="ref/utils.html"> Utilities</a></li>
 </ul>
 
@@ -169,6 +169,8 @@
 </li>
         <li><a href="ref/models.html#easy_tpp.model.IntensityFree.compute_intensities_at_sample_times">(easy_tpp.model.IntensityFree method)</a>
 </li>
+        <li><a href="ref/models.html#easy_tpp.model.ITHP.compute_intensities_at_sample_times">(easy_tpp.model.ITHP method)</a>
+</li>
         <li><a href="ref/models.html#easy_tpp.model.NHP.compute_intensities_at_sample_times">(easy_tpp.model.NHP method)</a>
 </li>
         <li><a href="ref/models.html#easy_tpp.model.ODETPP.compute_intensities_at_sample_times">(easy_tpp.model.ODETPP method)</a>
@@ -184,12 +186,14 @@
         <li><a href="ref/models.html#easy_tpp.model.WSMTHP.compute_intensities_at_sample_times">(easy_tpp.model.WSMTHP method)</a>
 </li>
       </ul></li>
-      <li><a href="ref/models.html#easy_tpp.model.BaseModel.compute_loglikelihood">compute_loglikelihood() (easy_tpp.model.BaseModel method)</a>
+      <li><a href="ref/models.html#easy_tpp.model.EventSampler.compute_intensity_upper_bound">compute_intensity_upper_bound() (easy_tpp.model.EventSampler method)</a>
 </li>
-      <li><a href="ref/models.html#easy_tpp.model.ANHN.compute_states_at_event_times">compute_states_at_event_times() (easy_tpp.model.ANHN method)</a>
+      <li><a href="ref/models.html#easy_tpp.model.BaseModel.compute_loglikelihood">compute_loglikelihood() (easy_tpp.model.BaseModel method)</a>
 </li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="ref/models.html#easy_tpp.model.ANHN.compute_states_at_event_times">compute_states_at_event_times() (easy_tpp.model.ANHN method)</a>
+</li>
       <li><a href="ref/models.html#easy_tpp.model.ANHN.compute_states_at_sample_times">compute_states_at_sample_times() (easy_tpp.model.ANHN method)</a>
 
       <ul>
@@ -203,7 +207,11 @@
 </li>
       </ul></li>
       <li><a href="ref/models.html#easy_tpp.model.AttNHP.compute_temporal_embedding">compute_temporal_embedding() (easy_tpp.model.AttNHP method)</a>
+
+      <ul>
+        <li><a href="ref/models.html#easy_tpp.model.ITHP.compute_temporal_embedding">(easy_tpp.model.ITHP method)</a>
 </li>
+      </ul></li>
       <li><a href="ref/config.html#easy_tpp.config_factory.Config">Config (class in easy_tpp.config_factory)</a>
 </li>
       <li><a href="ref/config.html#easy_tpp.config_factory.BaseConfig.copy">copy() (easy_tpp.config_factory.BaseConfig method)</a>
@@ -235,6 +243,8 @@
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="ref/config.html#easy_tpp.config_factory.DataSpecConfig">DataSpecConfig (class in easy_tpp.config_factory)</a>
+</li>
+      <li><a href="ref/models.html#easy_tpp.model.EventSampler.draw_next_time_one_step">draw_next_time_one_step() (easy_tpp.model.EventSampler method)</a>
 </li>
   </ul></td>
 </tr></table>
@@ -270,8 +280,6 @@
         <li><a href="ref/wrapper.html#module-easy_tpp.model_wrapper">module</a>
 </li>
       </ul></li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li>
     easy_tpp.preprocess
 
@@ -279,6 +287,8 @@
         <li><a href="ref/preprocess.html#module-easy_tpp.preprocess">module</a>
 </li>
       </ul></li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li>
     easy_tpp.runner
 
@@ -294,6 +304,8 @@
 </li>
       </ul></li>
       <li><a href="ref/runner.html#easy_tpp.runner.Runner.evaluate">evaluate() (easy_tpp.runner.Runner method)</a>
+</li>
+      <li><a href="ref/models.html#easy_tpp.model.EventSampler">EventSampler (class in easy_tpp.model)</a>
 </li>
       <li><a href="ref/preprocess.html#easy_tpp.preprocess.EventTokenizer">EventTokenizer (class in easy_tpp.preprocess)</a>
 </li>
@@ -313,6 +325,8 @@
         <li><a href="ref/models.html#easy_tpp.model.FullyNN.forward">(easy_tpp.model.FullyNN method)</a>
 </li>
         <li><a href="ref/models.html#easy_tpp.model.IntensityFree.forward">(easy_tpp.model.IntensityFree method)</a>
+</li>
+        <li><a href="ref/models.html#easy_tpp.model.ITHP.forward">(easy_tpp.model.ITHP method)</a>
 </li>
         <li><a href="ref/models.html#easy_tpp.model.NHP.forward">(easy_tpp.model.NHP method)</a>
 </li>
@@ -424,6 +438,10 @@
       <li><a href="ref/models.html#easy_tpp.model.IntensityFree">IntensityFree (class in easy_tpp.model)</a>
 </li>
   </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="ref/models.html#easy_tpp.model.ITHP">ITHP (class in easy_tpp.model)</a>
+</li>
+  </ul></td>
 </tr></table>
 
 <h2 id="L">L</h2>
@@ -437,6 +455,8 @@
         <li><a href="ref/models.html#easy_tpp.model.FullyNN.loglike_loss">(easy_tpp.model.FullyNN method)</a>
 </li>
         <li><a href="ref/models.html#easy_tpp.model.IntensityFree.loglike_loss">(easy_tpp.model.IntensityFree method)</a>
+</li>
+        <li><a href="ref/models.html#easy_tpp.model.ITHP.loglike_loss">(easy_tpp.model.ITHP method)</a>
 </li>
         <li><a href="ref/models.html#easy_tpp.model.NHP.loglike_loss">(easy_tpp.model.NHP method)</a>
 </li>
@@ -460,7 +480,11 @@
       <li><a href="ref/models.html#easy_tpp.model.AttNHP.make_combined_att_mask">make_combined_att_mask() (easy_tpp.model.AttNHP method)</a>
 </li>
       <li><a href="ref/models.html#easy_tpp.model.BaseModel.make_dtime_loss_samples">make_dtime_loss_samples() (easy_tpp.model.BaseModel method)</a>
+
+      <ul>
+        <li><a href="ref/models.html#easy_tpp.model.ITHP.make_dtime_loss_samples">(easy_tpp.model.ITHP method)</a>
 </li>
+      </ul></li>
       <li><a href="ref/models.html#easy_tpp.model.AttNHP.make_layer_mask">make_layer_mask() (easy_tpp.model.AttNHP method)</a>
 </li>
       <li><a href="ref/config.html#easy_tpp.config_factory.ModelConfig">ModelConfig (class in easy_tpp.config_factory)</a>
@@ -592,6 +616,12 @@
 </li>
       <li><a href="ref/models.html#easy_tpp.model.SAHP">SAHP (class in easy_tpp.model)</a>
 </li>
+      <li><a href="ref/models.html#easy_tpp.model.EventSampler.sample_accept">sample_accept() (easy_tpp.model.EventSampler method)</a>
+</li>
+      <li><a href="ref/models.html#easy_tpp.model.EventSampler.sample_exp_distribution">sample_exp_distribution() (easy_tpp.model.EventSampler method)</a>
+</li>
+      <li><a href="ref/models.html#easy_tpp.model.EventSampler.sample_uniform_distribution">sample_uniform_distribution() (easy_tpp.model.EventSampler method)</a>
+</li>
       <li><a href="ref/wrapper.html#easy_tpp.model_wrapper.ModelWrapper.save">save() (easy_tpp.model_wrapper.ModelWrapper method)</a>
 
       <ul>
@@ -600,10 +630,10 @@
       </ul></li>
       <li><a href="ref/runner.html#easy_tpp.runner.Runner.save_log">save_log() (easy_tpp.runner.Runner method)</a>
 </li>
-      <li><a href="ref/config.html#easy_tpp.config_factory.Config.save_to_yaml_file">save_to_yaml_file() (easy_tpp.config_factory.Config method)</a>
-</li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="ref/config.html#easy_tpp.config_factory.Config.save_to_yaml_file">save_to_yaml_file() (easy_tpp.config_factory.Config method)</a>
+</li>
       <li><a href="ref/models.html#easy_tpp.model.AttNHP.seq_encoding">seq_encoding() (easy_tpp.model.AttNHP method)</a>
 </li>
       <li><a href="ref/config.html#easy_tpp.config_factory.Config.set">set() (easy_tpp.config_factory.Config method)</a>

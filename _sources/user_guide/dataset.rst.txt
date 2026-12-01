@@ -46,7 +46,8 @@ JSON data represents each event sequence as one record. The loader reads four
 columns: ``time_since_start``, ``time_since_last_event``, ``type_event``, and
 ``dim_process``. The first three are equally sized arrays; ``dim_process`` is
 the same scalar number of unpadded event types for every record. Local JSON
-files are loaded as the requested split. For a Hugging Face dataset, ``dev``
+paths must end in ``.json`` and are loaded as the requested split. Hosted
+dataset identifiers must start with ``easytpp``. For a Hugging Face dataset, ``dev``
 is mapped to its ``validation`` split.
 
 All EasyTPP benchmark datasets are published under the `EasyTPP Hugging Face
@@ -73,8 +74,8 @@ Internally, either input format becomes ``time_seqs`` (from
 ``time_since_last_event``), and ``type_seqs`` (from ``type_event``).
 
 
-Time rescaling (0.2.4)
-----------------------
+Time rescaling
+--------------
 
 Temporal encodings are not scale-invariant, so rescaling is recommended for
 datasets whose raw inter-event times are large. ``rescale_time`` is a boolean
@@ -89,7 +90,10 @@ inter-event times are divided by a single scale:
 Time predictions and their labels are converted back to the original units
 before metrics such as RMSE are computed. The resolved divisor is also copied
 to ``model_config.time_scale`` so the model configuration used by the run
-retains the scale.
+retains the scale. Runner construction always reads training data to compute
+inter-event statistics, including for evaluation and generation, so keep
+``train_dir`` available. Reuse the training ``rescale_time`` and ``time_scale``
+settings when evaluating a checkpoint.
 
 .. code-block:: yaml
 
@@ -141,11 +145,16 @@ Sequence masking
 
 After padding, we generate two masks for the event sequences:
 
-1. `batch_non_pad_mask`: it indicates the position of masks in the sequence.
-2. `attention_mask`: it indicates the masks used in the attention calculation (one event can only attend to its past events).
+1. ``seq_non_pad_mask``: ``True`` for real events and ``False`` for padding.
+2. ``attention_mask``: ``True`` blocks attention to future events and padding;
+   an event can attend to itself and earlier real events.
 
-Finally, each batch contains five elements: `time_seqs`, `time_delta_seqs`,
-`type_seqs`, `batch_non_pad_mask`, and `attention_mask`. The padding mechanism
+Each ``BatchEncoding`` contains five named inputs: ``time_seqs``,
+``time_delta_seqs``, ``type_seqs``, ``seq_non_pad_mask``, and ``attention_mask``.
+Models accept these as keyword arguments, for example
+``loss, num_events = model.loglike_loss(**batch)``.
+``BaseModel.resolve_batch_inputs`` also accepts ``batch_non_pad_mask`` as an
+alias; positional tuple batches are deprecated. The padding mechanism
 is implemented in `event_tokenizer <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/easy_tpp/preprocess/event_tokenizer.py>`_.
 
 
@@ -173,14 +182,14 @@ The mask sequences are
 
 .. code-block:: bash
 
-    # batch_non_pad_mask
+    # seq_non_pad_mask
     [ True,  True,  True,  True, False, False]
 
     # attention_mask
-    [[True,  True,  True,  True,  True,  True],
-    [False,  True,  True,  True,  True,  True],
-    [False, False,  True,  True,  True,  True],
-    [False, False, False,  True,  True,  True],
+    [[False, True,  True,  True,  True,  True],
+    [False, False, True,  True,  True,  True],
+    [False, False, False, True,  True,  True],
+    [False, False, False, False, True,  True],
     [False, False, False, False,  True,  True],
     [False, False, False, False,  True,  True]]
 

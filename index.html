@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>EasyTPP Documentation &mdash; EasyTPP 0.2.4 documentation</title>
+  <title>EasyTPP Documentation &mdash; EasyTPP 0.3.0 documentation</title>
       <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
 
   
       <script src="_static/jquery.js?v=5d32c60e"></script>
       <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="_static/documentation_options.js?v=6ffd866b"></script>
+      <script src="_static/documentation_options.js?v=e259d695"></script>
       <script src="_static/doctools.js?v=fd6eb6e6"></script>
       <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/js/theme.js"></script>
@@ -71,7 +71,7 @@
 <li class="toctree-l1"><a class="reference internal" href="ref/models.html"> Model</a></li>
 <li class="toctree-l1"><a class="reference internal" href="ref/runner.html"> Runner</a></li>
 <li class="toctree-l1"><a class="reference internal" href="ref/hpo.html"> Hyper-parameter Optimization</a></li>
-<li class="toctree-l1"><a class="reference internal" href="ref/wrapper.html"> Torch Wrapper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ref/wrapper.html"> Model Wrapper</a></li>
 <li class="toctree-l1"><a class="reference internal" href="ref/utils.html"> Utilities</a></li>
 </ul>
 
@@ -112,8 +112,6 @@
 <li><p><a class="reference external" href="https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_intensityfree_log_stats.ipynb">IntensityFree log-space statistics deep dive</a></p></li>
 <li><p><a class="reference external" href="https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_multistep_generation.ipynb">Multi-step generation deep dive</a></p></li>
 </ul>
-<div class="toctree-wrapper compound">
-</div>
 <div class="toctree-wrapper compound">
 <p class="caption" role="heading"><span class="caption-text">GETTING STARTED</span></p>
 <ul>
@@ -199,6 +197,7 @@
 <li class="toctree-l2"><a class="reference internal" href="advanced/implementation.html#attentive-neural-hawkes-network-anhn">Attentive Neural Hawkes Network (ANHN)</a></li>
 <li class="toctree-l2"><a class="reference internal" href="advanced/implementation.html#state-space-point-process-s2p2">State-Space Point Process (S2P2)</a></li>
 <li class="toctree-l2"><a class="reference internal" href="advanced/implementation.html#weighted-score-matching-thp-wsmthp">Weighted Score Matching THP (WSMTHP)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="advanced/implementation.html#interpretable-transformer-hawkes-process-ithp">Interpretable Transformer Hawkes Process (iTHP)</a></li>
 </ul>
 </li>
 </ul>
@@ -229,6 +228,7 @@
 <li class="toctree-l2"><a class="reference internal" href="ref/models.html#easy_tpp.model.ANHN"><code class="docutils literal notranslate"><span class="pre">ANHN</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="ref/models.html#easy_tpp.model.AttNHP"><code class="docutils literal notranslate"><span class="pre">AttNHP</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="ref/models.html#easy_tpp.model.FullyNN"><code class="docutils literal notranslate"><span class="pre">FullyNN</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="ref/models.html#easy_tpp.model.ITHP"><code class="docutils literal notranslate"><span class="pre">ITHP</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="ref/models.html#easy_tpp.model.IntensityFree"><code class="docutils literal notranslate"><span class="pre">IntensityFree</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="ref/models.html#easy_tpp.model.NHP"><code class="docutils literal notranslate"><span class="pre">NHP</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="ref/models.html#easy_tpp.model.ODETPP"><code class="docutils literal notranslate"><span class="pre">ODETPP</span></code></a></li>
@@ -237,6 +237,7 @@
 <li class="toctree-l2"><a class="reference internal" href="ref/models.html#easy_tpp.model.SAHP"><code class="docutils literal notranslate"><span class="pre">SAHP</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="ref/models.html#easy_tpp.model.THP"><code class="docutils literal notranslate"><span class="pre">THP</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="ref/models.html#easy_tpp.model.WSMTHP"><code class="docutils literal notranslate"><span class="pre">WSMTHP</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="ref/models.html#easy_tpp.model.EventSampler"><code class="docutils literal notranslate"><span class="pre">EventSampler</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="ref/runner.html"> Runner</a><ul>
@@ -249,7 +250,7 @@
 <li class="toctree-l2"><a class="reference internal" href="ref/hpo.html#easy_tpp.hpo.OptunaTuner"><code class="docutils literal notranslate"><span class="pre">OptunaTuner</span></code></a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="ref/wrapper.html"> Torch Wrapper</a><ul>
+<li class="toctree-l1"><a class="reference internal" href="ref/wrapper.html"> Model Wrapper</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="ref/wrapper.html#easy_tpp.model_wrapper.ModelWrapper"><code class="docutils literal notranslate"><span class="pre">ModelWrapper</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="ref/wrapper.html#easy_tpp.model_wrapper.TorchModelWrapper"><code class="docutils literal notranslate"><span class="pre">TorchModelWrapper</span></code></a></li>
 </ul>

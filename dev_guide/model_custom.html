@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Customize a Model &mdash; EasyTPP 0.2.4 documentation</title>
+  <title>Customize a Model &mdash; EasyTPP 0.3.0 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=6ffd866b"></script>
+      <script src="../_static/documentation_options.js?v=e259d695"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/js/theme.js"></script>
@@ -76,7 +76,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../ref/models.html"> Model</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../ref/runner.html"> Runner</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../ref/hpo.html"> Hyper-parameter Optimization</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../ref/wrapper.html"> Torch Wrapper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../ref/wrapper.html"> Model Wrapper</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../ref/utils.html"> Utilities</a></li>
 </ul>
 
@@ -114,27 +114,28 @@
 alias for backward compatibility.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">easy_tpp.model.basemodel</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span>
 
-<span class="c1"># Custom Torch TPP implementations need to</span>
-<span class="c1"># inherit from the BaseModel interface</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">NewModel</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">model_config</span><span class="p">):</span>
-        <span class="nb">super</span><span class="p">(</span><span class="n">NewModel</span><span class="p">,</span> <span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">model_config</span><span class="p">)</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">model_config</span><span class="p">)</span>
+        <span class="c1"># Initialize the model's layers here.</span>
 
-    <span class="c1"># Forward along the sequence, output the states / intensities at the event times</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">forward</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">batch</span><span class="p">):</span>
-        <span class="o">...</span>
-        <span class="k">return</span> <span class="n">states</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">forward</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">time_seqs</span><span class="p">,</span> <span class="n">time_delta_seqs</span><span class="p">,</span> <span class="n">type_seqs</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+        <span class="c1"># Return model-specific history states.</span>
+        <span class="k">raise</span> <span class="ne">NotImplementedError</span>
 
-    <span class="c1"># Compute the loglikelihood loss</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">loglike_loss</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">batch</span><span class="p">):</span>
-        <span class="o">....</span>
-        <span class="k">return</span> <span class="n">loglike</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">loglike_loss</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">batch</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+        <span class="n">time_seqs</span><span class="p">,</span> <span class="n">time_delta_seqs</span><span class="p">,</span> <span class="n">type_seqs</span><span class="p">,</span> <span class="n">seq_non_pad_mask</span><span class="p">,</span> <span class="n">attention_mask</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">resolve_batch_inputs</span><span class="p">(</span><span class="n">batch</span><span class="p">,</span> <span class="n">kwargs</span><span class="p">)</span>
+        <span class="p">)</span>
+        <span class="c1"># Return (summed_loss, num_events), as required by ModelWrapper.</span>
+        <span class="k">raise</span> <span class="ne">NotImplementedError</span>
 
-    <span class="c1"># Compute the intensities at given sampling times</span>
-    <span class="c1"># Used in the Thinning sampler</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">compute_intensities_at_sample_times</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">batch</span><span class="p">,</span> <span class="n">sample_times</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
-        <span class="o">...</span>
-        <span class="k">return</span> <span class="n">intensities</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">compute_intensities_at_sample_times</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">time_seqs</span><span class="p">,</span> <span class="n">time_delta_seqs</span><span class="p">,</span> <span class="n">type_seqs</span><span class="p">,</span> <span class="n">sample_dtimes</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span>
+    <span class="p">):</span>
+        <span class="c1"># Return [batch_size, seq_len, num_samples, num_event_types].</span>
+        <span class="c1"># Honor kwargs.get("compute_last_step_only", False) for generation.</span>
+        <span class="k">raise</span> <span class="ne">NotImplementedError</span>
 </pre></div>
 </div>
 </section>
@@ -143,9 +144,15 @@ alias for backward compatibility.</p>
 <p>There are three important functions needed to be implemented:</p>
 <ul class="simple">
 <li><p><cite>forward</cite>: the input is the batch data and the output is states at each step.</p></li>
-<li><p><cite>loglike_loss</cite>: it computes the loglikihood loss given the batch data.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">loglike_loss</span></code>: accepts named batch inputs and returns the summed loss and
+number of target events. The wrapper divides the loss by this count.</p></li>
 <li><p><cite>compute_intensities_at_sample_times</cite>: it computes the intensities at each sampling steps.</p></li>
 </ul>
+<p>Import your model class before constructing the runner so that
+<code class="docutils literal notranslate"><span class="pre">BaseModel.generate_model_from_config</span></code> can find the subclass. Set
+<code class="docutils literal notranslate"><span class="pre">base_config.model_id</span></code> to the exact class name (<code class="docutils literal notranslate"><span class="pre">NewModel</span></code> here).
+See <code class="docutils literal notranslate"><span class="pre">easy_tpp/model/nhp.py</span></code> for a complete implementation; the skeleton
+above only documents the interfaces.</p>
 </section>
 </section>
 

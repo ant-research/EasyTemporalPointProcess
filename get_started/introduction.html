@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Introduction &mdash; EasyTPP 0.2.4 documentation</title>
+  <title>Introduction &mdash; EasyTPP 0.3.0 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=6ffd866b"></script>
+      <script src="../_static/documentation_options.js?v=e259d695"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/js/theme.js"></script>
@@ -79,7 +79,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../ref/models.html"> Model</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../ref/runner.html"> Runner</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../ref/hpo.html"> Hyper-parameter Optimization</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../ref/wrapper.html"> Torch Wrapper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../ref/wrapper.html"> Model Wrapper</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../ref/utils.html"> Utilities</a></li>
 </ul>
 
@@ -166,11 +166,14 @@ the <code class="docutils literal notranslate"><span class="pre">TPPDataLoader</
 </section>
 <section id="implemented-models">
 <h2>Implemented Models<a class="headerlink" href="#implemented-models" title="Link to this heading"></a></h2>
-<p>Version 0.2.4 provides the following registered model IDs. Their implementation
+<p>Version 0.3.0 provides the following registered model IDs. Their implementation
 classes are exported from <code class="docutils literal notranslate"><span class="pre">easy_tpp.model</span></code> under the plain model names.
-<code class="docutils literal notranslate"><span class="pre">BaseModel</span></code> is the common implementation base; the other eleven entries are
+<code class="docutils literal notranslate"><span class="pre">BaseModel</span></code> is the common implementation base; the twelve paper models below are
 trainable reference models. The former <code class="docutils literal notranslate"><span class="pre">Torch</span></code>-prefixed names remain aliases
-for backward compatibility.</p>
+for backward compatibility within <code class="docutils literal notranslate"><span class="pre">easy_tpp.model</span></code>. The removed
+<code class="docutils literal notranslate"><span class="pre">easy_tpp.model.torch_model</span></code> and <code class="docutils literal notranslate"><span class="pre">easy_tpp.torch_wrapper</span></code> import paths
+are no longer supported; use the flat <code class="docutils literal notranslate"><span class="pre">easy_tpp.model</span></code> package and
+<code class="docutils literal notranslate"><span class="pre">easy_tpp.model_wrapper.ModelWrapper</span></code>.</p>
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 18.0%" />
@@ -196,39 +199,43 @@ for backward compatibility.</p>
 <td><p><a class="reference external" href="https://arxiv.org/abs/1905.09690">Fully Neural Network based Model for General Temporal Point Processes</a></p></td>
 <td><p>NeurIPS 2019</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">IntensityFree</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ITHP</span></code> (iTHP)</p></td>
+<td><p><a class="reference external" href="https://arxiv.org/abs/2405.16059">Interpretable Transformer Hawkes Process</a></p></td>
+<td><p>KDD 2024</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">IntensityFree</span></code></p></td>
 <td><p><a class="reference external" href="https://arxiv.org/abs/1909.12127">Intensity-Free Learning of Temporal Point Processes</a></p></td>
 <td><p>ICLR 2020</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">NHP</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">NHP</span></code></p></td>
 <td><p><a class="reference external" href="https://arxiv.org/abs/1612.09328">The Neural Hawkes Process: A Neurally Self-Modulating Multivariate Point Process</a></p></td>
 <td><p>NeurIPS 2017</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ODETPP</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ODETPP</span></code></p></td>
 <td><p><a class="reference external" href="https://arxiv.org/abs/2011.04583">Neural Spatio-Temporal Point Processes</a> (simplified implementation)</p></td>
 <td><p>ICLR 2021</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">RMTPP</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">RMTPP</span></code></p></td>
 <td><p><a class="reference external" href="https://www.kdd.org/kdd2016/papers/files/rpp1081-duA.pdf">Recurrent Marked Temporal Point Processes: Embedding Event History to Vector</a></p></td>
 <td><p>KDD 2016</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">S2P2</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">S2P2</span></code></p></td>
 <td><p><a class="reference external" href="https://openreview.net/pdf?id=74SvE2GZwW">Deep Continuous-Time State-Space Models for Marked Event Sequences</a></p></td>
 <td><p>NeurIPS 2025</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">SAHP</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">SAHP</span></code></p></td>
 <td><p><a class="reference external" href="https://arxiv.org/abs/1907.07561">Self-Attentive Hawkes Process</a></p></td>
 <td><p>ICML 2020</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">THP</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">THP</span></code></p></td>
 <td><p><a class="reference external" href="https://arxiv.org/abs/2002.09291">Transformer Hawkes Process</a></p></td>
 <td><p>ICML 2020</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">WSMTHP</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">WSMTHP</span></code></p></td>
 <td><p><a class="reference external" href="https://arxiv.org/abs/2410.04037">Is Score Matching Suitable for Estimating Point Processes?</a></p></td>
 <td><p>NeurIPS 2024</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">BaseModel</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">BaseModel</span></code></p></td>
 <td><p>Common base class (not a paper model)</p></td>
 <td><p>–</p></td>
 </tr>

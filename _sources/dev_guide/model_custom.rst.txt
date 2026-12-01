@@ -18,27 +18,28 @@ alias for backward compatibility.
 
     from easy_tpp.model.basemodel import BaseModel
 
-    # Custom Torch TPP implementations need to
-    # inherit from the BaseModel interface
     class NewModel(BaseModel):
         def __init__(self, model_config):
-            super(NewModel, self).__init__(model_config)
+            super().__init__(model_config)
+            # Initialize the model's layers here.
 
-        # Forward along the sequence, output the states / intensities at the event times
-        def forward(self, batch):
-            ...
-            return states
+        def forward(self, time_seqs, time_delta_seqs, type_seqs, **kwargs):
+            # Return model-specific history states.
+            raise NotImplementedError
 
-        # Compute the loglikelihood loss
-        def loglike_loss(self, batch):
-            ....
-            return loglike
+        def loglike_loss(self, batch=None, **kwargs):
+            time_seqs, time_delta_seqs, type_seqs, seq_non_pad_mask, attention_mask = (
+                self.resolve_batch_inputs(batch, kwargs)
+            )
+            # Return (summed_loss, num_events), as required by ModelWrapper.
+            raise NotImplementedError
 
-        # Compute the intensities at given sampling times
-        # Used in the Thinning sampler
-        def compute_intensities_at_sample_times(self, batch, sample_times, **kwargs):
-            ...
-            return intensities
+        def compute_intensities_at_sample_times(
+            self, time_seqs, time_delta_seqs, type_seqs, sample_dtimes, **kwargs
+        ):
+            # Return [batch_size, seq_len, num_samples, num_event_types].
+            # Honor kwargs.get("compute_last_step_only", False) for generation.
+            raise NotImplementedError
 
 
 Rewrite Relevant Methods
@@ -47,5 +48,13 @@ Rewrite Relevant Methods
 There are three important functions needed to be implemented:
 
 - `forward`: the input is the batch data and the output is states at each step.
-- `loglike_loss`: it computes the loglikihood loss given the batch data.
+- ``loglike_loss``: accepts named batch inputs and returns the summed loss and
+  number of target events. The wrapper divides the loss by this count.
 - `compute_intensities_at_sample_times`: it computes the intensities at each sampling steps.
+
+
+Import your model class before constructing the runner so that
+``BaseModel.generate_model_from_config`` can find the subclass. Set
+``base_config.model_id`` to the exact class name (``NewModel`` here).
+See ``easy_tpp/model/nhp.py`` for a complete implementation; the skeleton
+above only documents the interfaces.
