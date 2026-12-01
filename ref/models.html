@@ -340,7 +340,11 @@ attention_mask as keyword inputs.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>tensors of dtime and type prediction, [batch_size, seq_len].</p>
+<dd class="field-even"><p><dl class="simple">
+<dt>predicted dtimes/types and label dtimes/types, each</dt><dd><p>[batch_size, num_step_gen], excluding the observed anchor.</p>
+</dd>
+</dl>
+</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>tuple</p>
@@ -1489,27 +1493,25 @@ keyword model inputs.</p></li>
 <p>The class name <code class="docutils literal notranslate"><span class="pre">WSMTHP</span></code> must match the <code class="docutils literal notranslate"><span class="pre">model_id</span></code> field in the YAML config.</p>
 <section id="yaml-model-config-parameters">
 <h2>YAML <code class="docutils literal notranslate"><span class="pre">model_config</span></code> parameters<a class="headerlink" href="#yaml-model-config-parameters" title="Link to this heading"></a></h2>
-<dl>
-<dt>Standard (top-level):</dt><dd><p>hidden_size            int    Transformer embedding / model dimension.
-num_layers             int    Number of Transformer encoder layers.
-num_heads              int    Number of attention heads.
-dropout_rate           float  Dropout probability.</p>
-</dd>
-<dt>WSM-specific (under <code class="docutils literal notranslate"><span class="pre">model_specs</span></code>):</dt><dd><p>d_inner          int    FFN inner dimension (default: hidden_size * 2).
+<p>Standard (top-level):</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">hidden_size</span>            <span class="nb">int</span>    <span class="n">Transformer</span> <span class="n">embedding</span> <span class="o">/</span> <span class="n">model</span> <span class="n">dimension</span><span class="o">.</span>
+<span class="n">num_layers</span>             <span class="nb">int</span>    <span class="n">Number</span> <span class="n">of</span> <span class="n">Transformer</span> <span class="n">encoder</span> <span class="n">layers</span><span class="o">.</span>
+<span class="n">num_heads</span>              <span class="nb">int</span>    <span class="n">Number</span> <span class="n">of</span> <span class="n">attention</span> <span class="n">heads</span><span class="o">.</span>
+<span class="n">dropout_rate</span>           <span class="nb">float</span>  <span class="n">Dropout</span> <span class="n">probability</span><span class="o">.</span>
+</pre></div>
+</div>
+<p>WSM-specific (under <code class="docutils literal notranslate"><span class="pre">model_specs</span></code>):</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>d_inner          int    FFN inner dimension (default: hidden_size * 2).
 CE_coef          float  Weight for the mark cross-entropy term (default: 10.0).
-h_type           str    Weight function selector; currently only</p>
-<blockquote>
-<div><p><code class="docutils literal notranslate"><span class="pre">'two_side_op'</span></code> is supported (default).</p>
-</div></blockquote>
-<dl class="simple">
-<dt>T_mode           str    How to obtain the observation window end T:</dt><dd><p><code class="docutils literal notranslate"><span class="pre">'manual'</span></code>, <code class="docutils literal notranslate"><span class="pre">'train_global'</span></code>, or <code class="docutils literal notranslate"><span class="pre">'batch'</span></code>.</p>
-</dd>
-<dt>max_observed_time float  Observation window end T used when <code class="docutils literal notranslate"><span class="pre">T_mode</span></code> is</dt><dd><p><code class="docutils literal notranslate"><span class="pre">'manual'</span></code>. When omitted under <code class="docutils literal notranslate"><span class="pre">'batch'</span></code>,
-T = max(time_seqs) inside each batch.</p>
-</dd>
-</dl>
-</dd>
-</dl>
+h_type           str    Weight function selector; currently only
+                        ``'two_side_op'`` is supported (default).
+T_mode           str    How to obtain the observation window end T:
+                        ``'manual'``, ``'train_global'``, or ``'batch'``.
+max_observed_time float  Observation window end T used when ``T_mode`` is
+                         ``'manual'``. When omitted under ``'batch'``,
+                         T = max(time_seqs) inside each batch.
+</pre></div>
+</div>
 <dl class="py method">
 <dt class="sig sig-object py" id="easy_tpp.model.WSMTHP.forward">
 <span class="sig-name descname"><span class="pre">forward</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">batch</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#easy_tpp.model.WSMTHP.forward" title="Link to this definition"></a></dt>
@@ -1591,7 +1593,7 @@ The Neural Hawkes Process: A Neurally Self-Modulating Multivariate Point Process
 <p>The implementation uses code from <a class="reference external" href="https://github.com/yangalan123/anhp-andtt/blob/master/anhp/esm/thinning.py">https://github.com/yangalan123/anhp-andtt/blob/master/anhp/esm/thinning.py</a>.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="easy_tpp.model.EventSampler.compute_intensity_upper_bound">
-<span class="sig-name descname"><span class="pre">compute_intensity_upper_bound</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">time_seq</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">time_delta_seq</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">event_seq</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">intensity_fn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">compute_last_step_only</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#easy_tpp.model.EventSampler.compute_intensity_upper_bound" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">compute_intensity_upper_bound</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">time_seq</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">time_delta_seq</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">event_seq</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">intensity_fn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">compute_last_step_only</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtime_boundary</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#easy_tpp.model.EventSampler.compute_intensity_upper_bound" title="Link to this definition"></a></dt>
 <dd><p>Compute the upper bound of intensity at each event timestamp.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -1600,7 +1602,8 @@ The Neural Hawkes Process: A Neurally Self-Modulating Multivariate Point Process
 <li><p><strong>time_delta_seq</strong> (<em>tensor</em>) – [batch_size, seq_len], time delta seqs.</p></li>
 <li><p><strong>event_seq</strong> (<em>tensor</em>) – [batch_size, seq_len], event type seqs.</p></li>
 <li><p><strong>intensity_fn</strong> (<em>fn</em>) – a function that computes the intensity.</p></li>
-<li><p><strong>compute_last_step_only</strong> (<em>bool</em>) – wheter to compute the last time step pnly.</p></li>
+<li><p><strong>compute_last_step_only</strong> (<em>bool</em>) – whether to compute the last time step only.</p></li>
+<li><p><strong>dtime_boundary</strong> (<em>tensor</em>) – future window end; defaults to dtime_max.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -1621,7 +1624,11 @@ The Neural Hawkes Process: A Neurally Self-Modulating Multivariate Point Process
 <dd class="field-odd"><p><strong>sample_rate</strong> (<em>tensor</em>) – [batch_size, seq_len], intensity rate.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>[batch_size, seq_len, num_exp], exp numbers at each event timestamp.</p>
+<dd class="field-even"><p><dl class="simple">
+<dt>[batch_size, seq_len, num_sample, num_exp], independent</dt><dd><p>exponential proposal streams for each requested draw.</p>
+</dd>
+</dl>
+</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>tensor</p>
@@ -1648,11 +1655,11 @@ The Neural Hawkes Process: A Neurally Self-Modulating Multivariate Point Process
 
 <dl class="py method">
 <dt class="sig sig-object py" id="easy_tpp.model.EventSampler.sample_accept">
-<span class="sig-name descname"><span class="pre">sample_accept</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">unif_numbers</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sample_rate</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">total_intensities</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">exp_numbers</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#easy_tpp.model.EventSampler.sample_accept" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">sample_accept</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">unif_numbers</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sample_rate</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">total_intensities</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">exp_numbers</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtime_boundary</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#easy_tpp.model.EventSampler.sample_accept" title="Link to this definition"></a></dt>
 <dd><p>Do the sample-accept process.</p>
 <p>For the accumulated exp (delta) samples drawn for each event timestamp, find (from left to right) the first
 that makes the criterion &lt; 1 and accept it as the sampled next-event time. If all exp samples are rejected
-(criterion &gt;= 1), then we set the sampled next-event time dtime_max.</p>
+(criterion &gt;= 1), then we use the window boundary (default dtime_max).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -1660,6 +1667,7 @@ that makes the criterion &lt; 1 and accept it as the sampled next-event time. If
 <li><p><strong>sample_rate</strong> (<em>tensor</em>) – [batch_size, max_len], sample rate (intensity).</p></li>
 <li><p><strong>total_intensities</strong> (<em>tensor</em>) – [batch_size, seq_len, num_sample, num_exp]</p></li>
 <li><p><strong>exp_numbers</strong> (<em>tensor</em>) – [batch_size, seq_len, num_sample, num_exp]: sampled exp numbers (delta in Algorithm 2).</p></li>
+<li><p><strong>dtime_boundary</strong> (<em>tensor</em>) – [batch_size, seq_len], optional window end.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -1674,7 +1682,13 @@ that makes the criterion &lt; 1 and accept it as the sampled next-event time. If
 <dl class="py method">
 <dt class="sig sig-object py" id="easy_tpp.model.EventSampler.draw_next_time_one_step">
 <span class="sig-name descname"><span class="pre">draw_next_time_one_step</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">time_seq</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">time_delta_seq</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">event_seq</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtime_boundary</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">intensity_fn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">compute_last_step_only</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#easy_tpp.model.EventSampler.draw_next_time_one_step" title="Link to this definition"></a></dt>
-<dd><p>Compute next event time based on Thinning algorithm.</p>
+<dd><p>Sample independent next-event times by adaptive thinning.</p>
+<p>Proposals and the bound grid use [0, dtime_boundary]. Samples without
+an event in this finite window are censored at its boundary. num_exp
+controls the proposal chunk size, not the number of attempts. If an
+in-window proposal exceeds the bound, restart that interval with an
+increased bound, at most patience_counter times; then raise rather
+than silently return samples from an invalid envelope.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
