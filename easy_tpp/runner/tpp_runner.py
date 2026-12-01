@@ -1,4 +1,6 @@
 from collections import OrderedDict
+import json
+from pathlib import Path
 
 from easy_tpp.runner.base_runner import Runner
 from easy_tpp.utils import RunnerPhase, logger, MetricsHelper, MetricsTracker, concat_element, save_pickle
@@ -68,6 +70,9 @@ class TPPRunner(Runner):
         if model_dir is None:
             model_dir = self.runner_config.base_config.specs['saved_model_dir']
         self.model_wrapper.save(model_dir)
+        time_scale = getattr(self._data_loader, 'time_scale', None) or 1.0
+        with open(str(model_dir) + '.preprocessing.json', 'w') as stream:
+            json.dump({'time_scale': time_scale}, stream)
         logger.critical(f'Save model to {model_dir}')
         return
 
@@ -78,6 +83,18 @@ class TPPRunner(Runner):
             model_dir (str): the dir for model to load.
         """
         self.model_wrapper.restore(model_dir)
+        model_config = self.runner_config.model_config
+        metadata_path = Path(str(model_dir) + '.preprocessing.json')
+        if metadata_path.exists():
+            with metadata_path.open() as stream:
+                time_scale = json.load(stream)['time_scale']
+            self._data_loader.time_scale = time_scale
+            model_config.set('time_scale', time_scale)
+        missing_stats = getattr(self.model, '_missing_inter_time_stats', ())
+        if any(model_config.get(name, None) is None for name in missing_stats):
+            self._compute_training_statistics()
+            for name in missing_stats:
+                getattr(self.model, name).fill_(model_config.get(name, None))
         logger.critical(f'Load model from {model_dir}')
         return
 
@@ -113,7 +130,7 @@ class TPPRunner(Runner):
 
                 if updated:
                     message_valid += f", best updated at this epoch"
-                    self.model_wrapper.save(self.runner_config.base_config.specs['saved_model_dir'])
+                    self._save_model(self.runner_config.base_config.specs['saved_model_dir'])
 
                 if test_loader is not None:
                     test_metrics = self.run_one_epoch(test_loader, RunnerPhase.VALIDATE)

@@ -38,7 +38,25 @@ class Runner(Registrable):
             **kwargs
         )
 
-        # Needed for Intensity Free model
+        model_config = runner_config.model_config
+        pretrain_dir = model_config.pretrained_model_dir
+        is_training = get_stage(runner_config.base_config.stage) == RunnerPhase.TRAIN
+        if not is_training and model_config.get('time_scale', None) is not None:
+            self._data_loader.time_scale = model_config.get('time_scale', None)
+
+        needs_statistics = (
+            runner_config.base_config.model_id == 'IntensityFree'
+            and any(model_config.get(key, None) is None for key in
+                    ('mean_log_inter_time', 'std_log_inter_time'))
+        )
+        # A pretrained IntensityFree can supply its statistics during restoration.
+        if is_training or (needs_statistics and pretrain_dir is None):
+            self._compute_training_statistics()
+        self.timer = Timer()
+
+    def _compute_training_statistics(self):
+        """Use the historical training calculation, only when statistics are needed."""
+        runner_config = self.runner_config
         mean_log_inter_time, std_log_inter_time, min_dt, max_dt = (
             self._data_loader.train_loader().dataset.get_dt_stats())
         runner_config.model_config.set("mean_log_inter_time", float(mean_log_inter_time))
@@ -50,7 +68,6 @@ class Runner(Registrable):
                 "Inter-event times are large; consider enabling data_specs.rescale_time "
                 "to improve training stability (see issue #55)."
             )
-        self.timer = Timer()
 
     @staticmethod
     def build_from_config(runner_config, unique_model_dir=False, **kwargs):
