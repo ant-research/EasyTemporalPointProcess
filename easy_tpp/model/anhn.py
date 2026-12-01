@@ -127,7 +127,7 @@ class ANHN(BaseModel):
         imply_lambdas, (intensity_base, intensity_alpha, intensity_delta), (base_dtime, target_cumsum_dtime) \
             = self.forward(time_delta_seqs[:, 1:],
                            type_seqs[:, :-1],
-                           attention_mask[:, 1:, :-1])
+                           attention_mask[:, :-1, :-1])
         lambda_at_event = self.layer_intensity(imply_lambdas)
 
         # Num of samples in each batch and num of event time point in the sequence
@@ -167,14 +167,13 @@ class ANHN(BaseModel):
         Returns:
             tensor: [batch_size, seq_len].
         """
-        # try to replicate tf.cumsum()
-        # [batch_size, seq_len, num_sample]
-        # [0, dt_1, dt_2] => [dt_1 + dt_2, dt_2, 0]
-        cum_dtimes = torch.cumsum(torch.flip(dtime_seqs, dims=[-1]), dim=1)
-        cum_dtimes = torch.concat([torch.zeros_like(cum_dtimes[:, :1]), cum_dtimes[:, 1:]], dim=1)
+        # Each delta is the interval following its history event.
+        # [dt_1, dt_2, dt_3] => history timestamps [0, dt_1, dt_1 + dt_2].
+        cum_dtimes = torch.cumsum(dtime_seqs, dim=1)
+        cum_dtimes = torch.concat([torch.zeros_like(cum_dtimes[:, :1]), cum_dtimes[:, :-1]], dim=1)
 
         # [batch_size, seq_len, seq_len, 1] (lower triangular: positive, upper: negative, diagonal: zero)
-        base_elapses = torch.unsqueeze(cum_dtimes[:, None, :] - cum_dtimes[:, :, None], dim=-1)
+        base_elapses = torch.unsqueeze(cum_dtimes[:, :, None] - cum_dtimes[:, None, :], dim=-1)
 
         # [batch_size, seq_len, seq_len， 1]
         target_cumsum = base_elapses + dtime_seqs[:, :, None, None]
@@ -252,20 +251,24 @@ class ANHN(BaseModel):
 
         if attention_mask is None:
             batch_size, seq_len = time_seqs.size()
-            attention_mask = torch.triu(torch.ones(seq_len, seq_len), diagonal=1).unsqueeze(0)
+            attention_mask = torch.triu(torch.ones(seq_len, seq_len, device=time_seqs.device), diagonal=1).unsqueeze(0)
             attention_mask = attention_mask.expand(batch_size, -1, -1).to(torch.bool)
 
         # [batch_size, seq_len, num_samples]
+        # forward expects intervals following the history events, whereas the
+        # prediction input contains intervals preceding them. The final interval
+        # is unused when computing states at sampled offsets.
+        next_dtimes = torch.cat([time_delta_seqs[:, 1:], torch.zeros_like(time_delta_seqs[:, :1])], dim=1)
         imply_lambdas, (intensity_base, intensity_alpha, intensity_delta), (base_dtime, target_cumsum_dtime) \
-            = self.forward(time_delta_seqs, type_seqs, attention_mask)
+            = self.forward(next_dtimes, type_seqs, attention_mask)
 
         # [batch_size, seq_len, num_samples, hidden_size]
         encoder_output = self.compute_states_at_sample_times(intensity_base, intensity_alpha, intensity_delta,
                                                              base_dtime, sample_dtimes)
 
         if compute_last_step_only:
-            lambdas = self.softplus(encoder_output[:, -1:, :, :])
+            lambdas = self.layer_intensity(encoder_output[:, -1:, :, :])
         else:
             # [batch_size, seq_len, num_samples, num_event_types]
-            lambdas = self.softplus(encoder_output)
+            lambdas = self.layer_intensity(encoder_output)
         return lambdas

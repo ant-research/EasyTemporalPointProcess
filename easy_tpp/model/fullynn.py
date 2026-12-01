@@ -16,7 +16,7 @@ class CumulHazardFunctionNetwork(nn.Module):
         self.hidden_size = model_config.hidden_size
         self.num_mlp_layers = model_config.model_specs['num_mlp_layers']
         self.num_event_types = model_config.num_event_types
-        self.proper_marked_intensities = model_config.model_specs["proper_marked_intensities"]
+        self.proper_marked_intensities = model_config.model_specs.get('proper_marked_intensities', False)
 
         # transform inter-event time embedding
         self.layer_dense_1 = nn.Linear(in_features=1, out_features=self.hidden_size)

@@ -1,3 +1,4 @@
+import pytest
 import torch
 
 from easy_tpp.config_factory import ModelConfig
@@ -60,7 +61,7 @@ def test_sample_states_shape():
     batch = make_batch()
     dtime_seqs = batch['time_delta_seqs'][:, 1:]
     type_seqs = batch['type_seqs'][:, :-1]
-    attention_mask = batch['attention_mask'][:, 1:, :-1]
+    attention_mask = batch['attention_mask'][:, :-1, :-1]
 
     _, (intensity_base, intensity_alpha, intensity_delta), (base_dtime, _) = model.forward(
         dtime_seqs, type_seqs, attention_mask
@@ -72,3 +73,104 @@ def test_sample_states_shape():
 
     assert states.ndim == 4
     assert states.shape == (2, 4, 5, 8)
+
+
+@pytest.mark.parametrize('changed_field', ['type_seqs', 'time_delta_seqs'])
+def test_future_event_does_not_change_earlier_intensities(monkeypatch, changed_field):
+    torch.manual_seed(7)
+    model = ANHN(make_model_config()).eval()
+    batch = make_batch()
+    captured = []
+    compute_loglikelihood = model.compute_loglikelihood
+
+    def capture_intensities(**kwargs):
+        captured.append(kwargs['lambda_at_event'].detach().clone())
+        return compute_loglikelihood(**kwargs)
+
+    monkeypatch.setattr(model, 'compute_loglikelihood', capture_intensities)
+    changed = {name: value.clone() for name, value in batch.items()}
+    if changed_field == 'type_seqs':
+        changed[changed_field][:, 2] = (changed[changed_field][:, 2] + 1) % model.num_event_types
+    else:
+        changed[changed_field][:, 3] += 10.0
+        changed['time_seqs'] = changed[changed_field].cumsum(dim=-1)
+
+    offsets = torch.full((2, 5, 2), 0.2)
+    sampled = []
+    with torch.no_grad():
+        for inputs in (batch, changed):
+            model.loglike_loss(**inputs)
+            sampled.append(model.compute_intensities_at_sample_times(
+                inputs['time_seqs'], inputs['time_delta_seqs'], inputs['type_seqs'], offsets,
+            ))
+
+    # Event intensities at positions 0 and 1 predict events 1 and 2;
+    # their history and evaluation timestamps are unchanged.
+    torch.testing.assert_close(captured[0][:, :2], captured[1][:, :2])
+    torch.testing.assert_close(sampled[0][:, :2], sampled[1][:, :2])
+
+
+def test_cumsum_uses_forward_history_timestamps():
+    model = ANHN(make_model_config())
+    base, target = model.compute_cumsum_dtime(torch.tensor([[1.0, 10.0, 100.0]]))
+
+    torch.testing.assert_close(base[..., 0], torch.tensor([
+        [[0.0, -1.0, -11.0], [1.0, 0.0, -10.0], [11.0, 10.0, 0.0]],
+    ]))
+    torch.testing.assert_close(target[..., 0], torch.tensor([
+        [[1.0, 0.0, -10.0], [11.0, 10.0, 0.0], [111.0, 110.0, 100.0]],
+    ]))
+    history_times = base[0, :, 0, 0]
+    assert (history_times[1:] >= history_times[:-1]).all()
+
+
+def test_sampled_interval_endpoint_matches_event_intensity():
+    torch.manual_seed(11)
+    model = ANHN(make_model_config()).eval()
+    batch = make_batch()
+    with torch.no_grad():
+        states, _, _ = model.forward(
+            batch['time_delta_seqs'][:, 1:], batch['type_seqs'][:, :-1],
+            batch['attention_mask'][:, :-1, :-1],
+        )
+        expected = model.layer_intensity(states)
+        actual = model.compute_intensities_at_sample_times(
+            batch['time_seqs'][:, :-1], batch['time_delta_seqs'][:, :-1],
+            batch['type_seqs'][:, :-1], batch['time_delta_seqs'][:, 1:, None],
+        )
+    torch.testing.assert_close(actual[:, :, 0], expected)
+
+
+def test_one_step_prediction_with_thinning():
+    torch.manual_seed(13)
+    config = make_model_config()
+    config = ModelConfig.parse_from_yaml_config({
+        **config.get_yaml_config(),
+        'thinning': {
+            'num_sample': 2,
+            'num_exp': 4,
+            'over_sample_rate': 2,
+            'num_samples_boundary': 3,
+            'dtime_max': 2,
+            'patience_counter': 2,
+        },
+    })
+    model = ANHN(config).eval()
+    batch = make_batch()
+    assert model.event_sampler is not None
+    with torch.no_grad():
+        dtimes, types = model.predict_one_step_at_every_event(**batch)
+        inputs = [batch[name][:, :-1] for name in ('time_seqs', 'time_delta_seqs', 'type_seqs')]
+        offsets = torch.full((2, 4, 2), 0.2)
+        full = model.compute_intensities_at_sample_times(*inputs, offsets)
+        last = model.compute_intensities_at_sample_times(*inputs, offsets, compute_last_step_only=True)
+
+    assert dtimes.shape == types.shape == (2, 4)
+    assert torch.isfinite(dtimes).all()
+    assert (dtimes >= 0).all()
+    assert ((types >= 0) & (types < model.num_event_types)).all()
+    assert full.shape == (2, 4, 2, 3)
+    assert last.shape == (2, 1, 2, 3)
+    assert torch.isfinite(full).all()
+    assert (full > 0).all()
+    torch.testing.assert_close(last, full[:, -1:])

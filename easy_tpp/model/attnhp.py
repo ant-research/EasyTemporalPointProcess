@@ -222,15 +222,12 @@ class AttNHP(BaseModel):
         # [batch_size, seq_len, num_sample]
         temp_time = self.make_dtime_loss_samples(time_delta_seqs[:, 1:])
 
-        # [batch_size, seq_len, num_sample]
-        sample_times = temp_time + time_seqs[:, :-1].unsqueeze(-1)
-
         # 2.2 compute intensities at sampled times
         # [batch_size, seq_len = max_len - 1, num_sample, event_num]
         lambda_t_sample = self.compute_intensities_at_sample_times(time_seqs[:, :-1],
                                                                    time_delta_seqs[:, :-1],  # not used
                                                                    type_seqs[:, :-1],
-                                                                   sample_times,
+                                                                   temp_time,
                                                                    attention_mask=attention_mask[:, :-1, :-1])
 
         event_ll, non_event_ll, num_events = self.compute_loglikelihood(lambda_at_event=lambda_at_event,
@@ -295,7 +292,7 @@ class AttNHP(BaseModel):
             time_seqs (tensor): [batch_size, seq_len], sequences of timestamps.
             time_delta_seqs (tensor): [batch_size, seq_len], sequences of delta times.
             type_seqs (tensor): [batch_size, seq_len], sequences of event types.
-            sampled_dtimes (tensor): [batch_size, seq_len, num_sample], sampled time delta sequence.
+            sample_dtimes (tensor): [batch_size, seq_len or 1, num_sample], offsets from history timestamps.
 
         Returns:
             tensor: intensities as sampled_dtimes, [batch_size, seq_len, num_samples, event_num].
@@ -308,14 +305,12 @@ class AttNHP(BaseModel):
             attention_mask = torch.triu(torch.ones(seq_len, seq_len), diagonal=1).unsqueeze(0).to(type_seqs.device)
             attention_mask = attention_mask.expand(batch_size, -1, -1).to(torch.bool)
 
-        if sample_dtimes.size()[1] < time_seqs.size()[1]:
-            # we pass sample_dtimes for last time step here
-            # we do a temp solution
-            # [batch_size, seq_len, num_samples]
-            sample_dtimes = time_seqs[:, :, None] + torch.tile(sample_dtimes, [1, time_seqs.size()[1], 1])
+        # Convert offsets to absolute times once; singleton offsets broadcast
+        # across the history for last-step prediction.
+        sample_times = time_seqs[:, :, None] + sample_dtimes
 
         # [batch_size, seq_len, num_samples, hidden_size]
-        encoder_output = self.compute_states_at_sample_times(time_seqs, type_seqs, attention_mask, sample_dtimes)
+        encoder_output = self.compute_states_at_sample_times(time_seqs, type_seqs, attention_mask, sample_times)
 
         if compute_last_step_only:
             lambdas = self.layer_intensity(encoder_output[:, -1:, :, :])
