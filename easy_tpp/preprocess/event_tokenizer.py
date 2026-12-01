@@ -145,9 +145,9 @@ class EventTokenizer:
 
         # Padding and truncation side are right by default and overridden in subclasses. If specified in the kwargs, it
         # is changed.
-        self.padding_side = config.pop("padding_side", self.padding_side)
-        self.truncation_side = config.pop("truncation_side", self.truncation_side)
-        self.model_input_names = config.pop("model_input_names", self.model_input_names)
+        self.padding_side = config.pop("padding_side", None) or self.padding_side
+        self.truncation_side = config.pop("truncation_side", None) or self.truncation_side
+        self.model_input_names = config.pop("model_input_names", None) or self.model_input_names
 
     def _get_padding_truncation_strategies(
             self, padding=False, truncation=None, max_length=None, verbose=False, **kwargs
@@ -321,6 +321,7 @@ class EventTokenizer:
                                         max_length=max_length,
                                         truncation_side=self.truncation_side)
 
+        required_input = encoded_inputs[self.model_input_names[0]]
         batch_size = len(required_input)
         assert all(
             len(v) == batch_size for v in encoded_inputs.values()
@@ -410,7 +411,10 @@ class EventTokenizer:
         # non_pad_mask; replaced the use of event types by using the original sequence length
         seq_pad_mask = np.full_like(batch_output[self.model_input_names[2]], fill_value=True, dtype=bool)
         for i, seq_len in enumerate(seq_lens):
-            seq_pad_mask[i, seq_len:] = False
+            if self.padding_side == "left":
+                seq_pad_mask[i, :seq_pad_mask.shape[1] - seq_len] = False
+            else:
+                seq_pad_mask[i, seq_len:] = False
         batch_output[self.model_input_names[3]] = seq_pad_mask
 
         if return_attention_mask:

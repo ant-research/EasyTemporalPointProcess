@@ -1,3 +1,5 @@
+from copy import deepcopy
+
 from easy_tpp.config_factory.config import Config
 
 
@@ -42,6 +44,7 @@ class DataSpecConfig(Config):
             'truncation_strategy': self.truncation_strategy,
             'max_len': self.max_len,
             'rescale_time': self.rescale_time,
+            'model_input_names': deepcopy(self.model_input_names),
             'time_scale': self.time_scale
         }
 
@@ -58,21 +61,7 @@ class DataSpecConfig(Config):
         return DataSpecConfig(**yaml_config)
 
     def copy(self):
-        """Copy the config.
-
-        Returns:
-            DataSpecConfig: a copy of current config.
-        """
-        return DataSpecConfig(num_event_types_pad=self.num_event_types_pad,
-                              num_event_types=self.num_event_types,
-                              event_pad_index=self.pad_token_id,
-                              padding_side=self.padding_side,
-                              truncation_side=self.truncation_side,
-                              padding_strategy=self.padding_strategy,
-                              truncation_strategy=self.truncation_strategy,
-                              max_len=self.max_len,
-                              rescale_time=self.rescale_time,
-                              time_scale=self.time_scale)
+        return DataSpecConfig.parse_from_yaml_config(deepcopy(self.get_yaml_config()))
 
 
 @Config.register('data_config')
@@ -125,15 +114,7 @@ class DataConfig(Config):
         )
 
     def copy(self):
-        """Copy the config.
-
-        Returns:
-            EasyTPP.DataConfig: a copy of current config.
-        """
-        return DataConfig(train_dir=self.train_dir,
-                          valid_dir=self.valid_dir,
-                          test_dir=self.test_dir,
-                          specs=self.data_specs)
+        return DataConfig.parse_from_yaml_config(deepcopy(self.get_yaml_config()))
 
     def get_data_dir(self, split):
         """Get the dir of the source raw data.
