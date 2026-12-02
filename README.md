@@ -85,7 +85,7 @@ We provide reference implementations of various state-of-the-art TPP papers:
 | 11  | IJCNN'21 | ANHN | [Attentive Neural Hawkes Network](https://arxiv.org/abs/2211.11758) | [PyTorch](easy_tpp/model/anhn.py) |
 | 12  | KDD'24 | ITHP (iTHP) | [Interpretable Transformer Hawkes Process](https://arxiv.org/abs/2405.16059) | [PyTorch](easy_tpp/model/ithp.py) |
 
-Version 0.4.0 exports these twelve model classes from `easy_tpp.model`,
+Version 0.5.0 exports these twelve model classes from `easy_tpp.model`,
 alongside `BaseModel` and the `EventSampler` utility. Models live directly
 under `easy_tpp/model/`; use `easy_tpp.model_wrapper.ModelWrapper` for the
 wrapper. The `Torch*` class aliases remain available, but the old
