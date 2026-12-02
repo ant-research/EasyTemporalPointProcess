@@ -142,13 +142,13 @@ class RunnerConfig(Config):
                       ValueError,
                       f'Torch cuda is not supported in the current environment yet!')
 
-        critical_msg = '{run} model {model_name} using {device} ' \
+        info_msg = '{run} model {model_name} using {device} ' \
                        'with {tf_torch} backend'.format(run=run,
                                                         model_name=model_id,
                                                         device=device,
                                                         tf_torch=self.base_config.backend)
 
-        logger.critical(critical_msg)
+        logger.info(info_msg)
 
         return
 

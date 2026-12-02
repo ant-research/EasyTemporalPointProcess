@@ -40,7 +40,7 @@ class Config(Registrable):
         config = OmegaConf.load(yaml_dir)
         pipeline_config = config.get('pipeline_config_id')
         config_cls = Config.by_name(pipeline_config.lower())
-        logger.critical(f'Load pipeline config class {config_cls.__name__}')
+        logger.info(f'Load pipeline config class {config_cls.__name__}')
         return config_cls.parse_from_yaml_config(config, **kwargs)
 
     @abstractmethod
@@ -89,7 +89,7 @@ class Config(Registrable):
         Returns:
             EasyTPP.Config: Config class for data.
         """
-        logger.critical(f'Update config class {self.__class__.__name__}')
+        logger.info(f'Update config class {self.__class__.__name__}')
         return self.parse_from_yaml_config(config)
 
     def pop(self, key: str, default_var: Any):
