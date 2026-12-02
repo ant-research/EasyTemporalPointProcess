@@ -7,6 +7,13 @@ from omegaconf import OmegaConf
 from easy_tpp.utils import save_yaml_config, Registrable, logger
 
 
+def validate_model_id(model_id):
+    """Reject retired model IDs with migration guidance."""
+    if model_id == 'ANHN':
+        raise ValueError(
+            'ANHN was removed in EasyTPP 0.6.0; use AttNHP or another supported model')
+
+
 class Config(Registrable):
 
     @staticmethod

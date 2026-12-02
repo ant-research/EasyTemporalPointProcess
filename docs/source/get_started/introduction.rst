@@ -72,9 +72,9 @@ Please see `Training Pipeline <../user_guide/run_train_pipeline.html>`_ and `Eva
 Implemented Models
 ==================
 
-Version 0.5.1 provides the following registered model IDs. Their implementation
+EasyTPP provides the following registered model IDs. Their implementation
 classes are exported from ``easy_tpp.model`` under the plain model names.
-``BaseModel`` is the common implementation base; the twelve paper models below are
+``BaseModel`` is the common implementation base; the eleven paper models below are
 trainable reference models. The former ``Torch``-prefixed names remain aliases
 for backward compatibility within ``easy_tpp.model``. The removed
 ``easy_tpp.model.torch_model`` and ``easy_tpp.torch_wrapper`` import paths
@@ -88,9 +88,6 @@ are no longer supported; use the flat ``easy_tpp.model`` package and
    * - Model
      - Paper title
      - Venue / year
-   * - ``ANHN``
-     - `Attentive Neural Hawkes Network <https://arxiv.org/abs/2211.11758>`_
-     - IJCNN 2021
    * - ``AttNHP``
      - `Transformer Embeddings of Irregularly Spaced Events and Their Participants <https://arxiv.org/abs/2201.00044>`_
      - ICLR 2022

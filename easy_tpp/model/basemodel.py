@@ -7,6 +7,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+from easy_tpp.config_factory.config import validate_model_id
 from easy_tpp.model.thinning import EventSampler
 from easy_tpp.utils import set_device
 
@@ -55,6 +56,7 @@ class BaseModel(nn.Module):
             model_config (EasyTPP.ModelConfig): config of model specs.
         """
         model_id = model_config.model_id
+        validate_model_id(model_id)
 
         for subclass in BaseModel.__subclasses__():
             if subclass.__name__ == model_id:

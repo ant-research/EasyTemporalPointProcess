@@ -8,7 +8,7 @@ runs:
       run: |
         python -m pip install --upgrade pip build twine
         python -m build
-        python -c "import glob, zipfile; wheel = glob.glob('dist/*.whl'); assert len(wheel) == 1, wheel; names = zipfile.ZipFile(wheel[0]).namelist(); configs = [n for n in names if n.startswith('easy_tpp/configs/') and n.endswith('.yaml')]; assert len(configs) == 18, configs"
+        python -c "import glob, zipfile; wheel = glob.glob('dist/*.whl'); assert len(wheel) == 1, wheel; names = zipfile.ZipFile(wheel[0]).namelist(); configs = [n for n in names if n.startswith('easy_tpp/configs/') and n.endswith('.yaml')]; assert len(configs) == 17, configs"
         python -m twine check --strict dist/*
     - name: Install the built wheel
       shell: bash
