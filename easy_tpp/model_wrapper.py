@@ -131,7 +131,11 @@ class ModelWrapper:
                 (loss / num_event).backward()
                 self.opt.step()
             else:  # by default we do not do evaluation on train set which may take a long time
-                if self.model.event_sampler:
+                needs_prediction = any(
+                    metric in ('rmse', 'acc')
+                    for metric in (self.trainer_config.metrics or [])
+                )
+                if self.model.event_sampler and needs_prediction:
                     self.model.eval()
                     with torch.no_grad():
                         if batch['time_delta_seqs'] is not None and batch['type_seqs'] is not None:
