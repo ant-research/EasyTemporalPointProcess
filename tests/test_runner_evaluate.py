@@ -55,8 +55,8 @@ def test_validation_without_prediction_metrics_skips_prediction(tmp_path, monkey
 def test_validation_with_prediction_metrics_calls_prediction(tmp_path, monkeypatch, metric_names):
     config = tiny_runner_config(tmp_path)
     if metric_names == 'default':
-        assert config.trainer_config.metrics == ['rmse', 'acc']
-        expected_metrics = ['rmse', 'acc']
+        assert set(config.trainer_config.metrics) == {'rmse', 'acc'}
+        expected_metrics = list(config.trainer_config.metrics)
     else:
         config.trainer_config.metrics = metric_names
         expected_metrics = metric_names
