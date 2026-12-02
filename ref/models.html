@@ -172,6 +172,7 @@
 </li>
 <li class="toctree-l2"><a class="reference internal" href="#easy_tpp.model.EventSampler"><code class="docutils literal notranslate"><span class="pre">EventSampler</span></code></a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#easy_tpp.model.EventSampler.compute_intensity_upper_bound"><code class="docutils literal notranslate"><span class="pre">EventSampler.compute_intensity_upper_bound()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#easy_tpp.model.EventSampler.compute_intensity_segment_bounds"><code class="docutils literal notranslate"><span class="pre">EventSampler.compute_intensity_segment_bounds()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#easy_tpp.model.EventSampler.sample_exp_distribution"><code class="docutils literal notranslate"><span class="pre">EventSampler.sample_exp_distribution()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#easy_tpp.model.EventSampler.sample_uniform_distribution"><code class="docutils literal notranslate"><span class="pre">EventSampler.sample_uniform_distribution()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#easy_tpp.model.EventSampler.sample_accept"><code class="docutils literal notranslate"><span class="pre">EventSampler.sample_accept()</span></code></a></li>
@@ -1585,7 +1586,7 @@ num_events: int, number of real (non-padded) events in the batch</p>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="easy_tpp.model.EventSampler">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">easy_tpp.model.</span></span><span class="sig-name descname"><span class="pre">EventSampler</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">num_sample</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">num_exp</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">over_sample_rate</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">num_samples_boundary</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtime_max</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">patience_counter</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#easy_tpp.model.EventSampler" title="Link to this definition"></a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">easy_tpp.model.</span></span><span class="sig-name descname"><span class="pre">EventSampler</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">num_sample</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">num_exp</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">over_sample_rate</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">num_samples_boundary</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtime_max</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">patience_counter</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_iterations</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">10000</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#easy_tpp.model.EventSampler" title="Link to this definition"></a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code></p>
 <p>Event Sequence Sampler based on thinning algorithm, which corresponds to Algorithm 2 of
 The Neural Hawkes Process: A Neurally Self-Modulating Multivariate Point Process,
@@ -1594,7 +1595,7 @@ The Neural Hawkes Process: A Neurally Self-Modulating Multivariate Point Process
 <dl class="py method">
 <dt class="sig sig-object py" id="easy_tpp.model.EventSampler.compute_intensity_upper_bound">
 <span class="sig-name descname"><span class="pre">compute_intensity_upper_bound</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">time_seq</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">time_delta_seq</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">event_seq</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">intensity_fn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">compute_last_step_only</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtime_boundary</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#easy_tpp.model.EventSampler.compute_intensity_upper_bound" title="Link to this definition"></a></dt>
-<dd><p>Compute the upper bound of intensity at each event timestamp.</p>
+<dd><p>Compute the maximum segment bound at each event timestamp.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -1616,12 +1617,24 @@ The Neural Hawkes Process: A Neurally Self-Modulating Multivariate Point Process
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="easy_tpp.model.EventSampler.compute_intensity_segment_bounds">
+<span class="sig-name descname"><span class="pre">compute_intensity_segment_bounds</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">time_seq</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">time_delta_seq</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">event_seq</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">intensity_fn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">compute_last_step_only</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtime_boundary</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#easy_tpp.model.EventSampler.compute_intensity_segment_bounds" title="Link to this definition"></a></dt>
+<dd><p>Return [batch, seq, G-1] local bounds from G equally spaced grid points.</p>
+<p>G is max(num_samples_boundary, MIN_BOUND_GRID_POINTS).
+Each segment uses the larger total intensity at its two endpoints,
+multiplied by over_sample_rate. For nonmonotone intensities this grid
+envelope can miss a peak; draw_next_time_one_step detects observed
+violations and retries the affected interval with corrected bounds.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="easy_tpp.model.EventSampler.sample_exp_distribution">
 <span class="sig-name descname"><span class="pre">sample_exp_distribution</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sample_rate</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#easy_tpp.model.EventSampler.sample_exp_distribution" title="Link to this definition"></a></dt>
 <dd><p>Sample an exponential distribution.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>sample_rate</strong> (<em>tensor</em>) – [batch_size, seq_len], intensity rate.</p>
+<dd class="field-odd"><p><strong>sample_rate</strong> (<em>tensor</em>) – [batch_size, seq_len], or per-stream
+[batch_size, seq_len, num_sample], intensity rate.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p><dl class="simple">
@@ -1664,7 +1677,8 @@ that makes the criterion &lt; 1 and accept it as the sampled next-event time. If
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>unif_numbers</strong> (<em>tensor</em>) – [batch_size, max_len, num_sample, num_exp], sampled uniform random number.</p></li>
-<li><p><strong>sample_rate</strong> (<em>tensor</em>) – [batch_size, max_len], sample rate (intensity).</p></li>
+<li><p><strong>sample_rate</strong> (<em>tensor</em>) – [batch_size, max_len], or per-stream
+[batch_size, max_len, num_sample], sample rate (intensity).</p></li>
 <li><p><strong>total_intensities</strong> (<em>tensor</em>) – [batch_size, seq_len, num_sample, num_exp]</p></li>
 <li><p><strong>exp_numbers</strong> (<em>tensor</em>) – [batch_size, seq_len, num_sample, num_exp]: sampled exp numbers (delta in Algorithm 2).</p></li>
 <li><p><strong>dtime_boundary</strong> (<em>tensor</em>) – [batch_size, seq_len], optional window end.</p></li>
@@ -1682,9 +1696,11 @@ that makes the criterion &lt; 1 and accept it as the sampled next-event time. If
 <dl class="py method">
 <dt class="sig sig-object py" id="easy_tpp.model.EventSampler.draw_next_time_one_step">
 <span class="sig-name descname"><span class="pre">draw_next_time_one_step</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">time_seq</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">time_delta_seq</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">event_seq</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtime_boundary</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">intensity_fn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">compute_last_step_only</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#easy_tpp.model.EventSampler.draw_next_time_one_step" title="Link to this definition"></a></dt>
-<dd><p>Sample independent next-event times by adaptive thinning.</p>
-<p>Proposals and the bound grid use [0, dtime_boundary]. Samples without
-an event in this finite window are censored at its boundary. num_exp
+<dd><p>Sample independent next-event times with piecewise-constant thinning.</p>
+<p>Thinning with a piecewise-constant dominating rate follows Lewis &amp;
+Shedler (1979) / Ogata (1981). Proposals and the bound grid use
+[0, dtime_boundary]. Samples without an event in this finite window
+are censored at its boundary. num_exp
 controls the proposal chunk size, not the number of attempts. If an
 in-window proposal exceeds the bound, restart that interval with an
 increased bound, at most patience_counter times; then raise rather
