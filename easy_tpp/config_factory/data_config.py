@@ -94,6 +94,7 @@ class DataConfig(Config):
             'valid_dir': self.valid_dir,
             'test_dir': self.test_dir,
             'data_format': self.data_format,
+            'source': self.source,
             'data_specs': self.data_specs.get_yaml_config(),
         }
 

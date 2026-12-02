@@ -42,6 +42,7 @@ class DataConfig:
     valid_dir: Optional[str] = None
     test_dir: Optional[str] = None
     data_format: Optional[str] = None
+    source: str = 'auto'  # auto | hub | json | jsonl | pkl
     data_specs: DataSpecs = field(default_factory=DataSpecs)
     specs: Optional[DataSpecs] = None  # public constructor alias
 
