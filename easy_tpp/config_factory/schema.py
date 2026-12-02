@@ -1,0 +1,143 @@
+"""Typed defaults and transitional validation for public config objects."""
+from collections.abc import Mapping
+from dataclasses import dataclass, field, fields
+from difflib import get_close_matches
+from typing import Any, Dict, List, Optional
+import warnings
+
+from omegaconf import OmegaConf
+from omegaconf.errors import OmegaConfBaseException
+
+
+@dataclass
+class BaseConfig:
+    stage: Optional[str] = None
+    backend: Optional[str] = None
+    dataset_id: Optional[str] = None
+    runner_id: Optional[str] = None
+    model_id: Optional[str] = None
+    exp_id: Optional[str] = None
+    base_dir: Optional[str] = None
+    specs: Dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class DataSpecs:
+    num_event_types: Optional[int] = None
+    pad_token_id: Optional[int] = None
+    padding_side: Optional[str] = None
+    truncation_side: Optional[str] = None
+    padding_strategy: Optional[str] = None
+    truncation_strategy: Optional[str] = None
+    max_len: Optional[int] = None
+    num_event_types_pad: Optional[int] = None
+    model_input_names: Optional[List[str]] = None
+    rescale_time: bool = False
+    time_scale: Optional[float] = None
+
+
+@dataclass
+class DataConfig:
+    train_dir: Optional[str] = None
+    valid_dir: Optional[str] = None
+    test_dir: Optional[str] = None
+    data_format: Optional[str] = None
+    data_specs: DataSpecs = field(default_factory=DataSpecs)
+    specs: Optional[DataSpecs] = None  # public constructor alias
+
+
+@dataclass
+class TrainerConfig:
+    seed: int = 9899
+    gpu: int = -1
+    batch_size: int = 256
+    max_epoch: int = 10
+    shuffle: bool = False
+    optimizer: str = 'adam'
+    learning_rate: float = 1.e-3
+    valid_freq: int = 1
+    use_tfb: bool = False
+    metrics: Optional[List[str]] = field(default_factory=lambda: ['acc', 'rmse'])
+
+
+@dataclass
+class ThinningConfig:
+    num_seq: int = 10
+    num_sample: int = 1
+    num_exp: int = 500
+    look_ahead_time: float = 10
+    patience_counter: int = 5
+    over_sample_rate: float = 5
+    num_samples_boundary: int = 21
+    dtime_max: float = 5
+    num_step_gen: int = 1
+
+
+@dataclass
+class ModelConfig:
+    rnn_type: str = 'LSTM'
+    hidden_size: int = 32
+    time_emb_size: int = 16
+    num_layers: int = 2
+    num_heads: int = 2
+    sharing_param_layer: bool = False
+    use_mc_samples: bool = True
+    loss_integral_num_sample_per_step: int = 20
+    dropout_rate: float = 0.0
+    dropout: Optional[float] = None
+    use_ln: bool = False
+    thinning: Optional[ThinningConfig] = None
+    training: Optional[bool] = False
+    is_training: Optional[bool] = None
+    num_event_types_pad: Optional[int] = None
+    num_event_types: Optional[int] = None
+    event_pad_index: Optional[int] = None
+    pad_token_id: Optional[int] = None
+    model_id: Optional[str] = None
+    pretrained_model_dir: Optional[str] = None
+    gpu: int = -1
+    seed: Optional[int] = None
+    model_specs: Optional[Dict[str, Any]] = field(default_factory=dict)
+    max_len: Optional[int] = None
+    mean_log_inter_time: Optional[float] = None
+    std_log_inter_time: Optional[float] = None
+    time_scale: Optional[float] = None
+
+
+@dataclass
+class HPOConfig:
+    framework_id: str = 'optuna'
+    storage_uri: Optional[str] = None
+    is_continuous: bool = True
+    num_trials: int = 50
+    num_jobs: int = 1
+
+
+def validate(schema, values, section):
+    """Warn and ignore unknown keys; coerce known values using OmegaConf.
+
+    Nested sections are validated here too, so errors always carry their full
+    public path. Free dictionaries (specs/model_specs) remain unrestricted.
+    """
+    if values is not None and not isinstance(values, Mapping):
+        raise ValueError(f'Invalid value for {section}: expected a mapping, got {type(values).__name__}')
+    values = {} if values is None else dict(values)
+    nested = {DataConfig: {'data_specs': DataSpecs, 'specs': DataSpecs},
+              ModelConfig: {'thinning': ThinningConfig}}.get(schema, {})
+    known = {item.name for item in fields(schema)}
+    result = OmegaConf.structured(schema)
+    for key, value in values.items():
+        if key not in known:
+            matches = get_close_matches(key, known, n=1, cutoff=0.5)
+            suggestion = f"; did you mean '{matches[0]}'?" if matches else ''
+            warnings.warn(
+                f"Unknown key '{section}.{key}'{suggestion}. Unknown keys become errors in 0.6.0.",
+                FutureWarning, stacklevel=3)
+            continue
+        if key in nested and value is not None:
+            value = validate(nested[key], value, f'{section}.{key}')
+        try:
+            result = OmegaConf.merge(result, {key: value})
+        except OmegaConfBaseException as exc:
+            raise ValueError(f'Invalid value for {section}.{key}: {exc}') from exc
+    return OmegaConf.to_container(result, resolve=True)

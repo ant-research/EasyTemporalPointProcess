@@ -1,0 +1,24 @@
+trainer_config:
+  batch_size: 256
+  max_epoch: 200
+  shuffle: False
+  optimizer: adam
+  learning_rate: 1.e-3
+  valid_freq: 1
+  use_tfb: False
+  metrics: [ 'acc', 'rmse' ]
+  seed: 2019
+  gpu: 0
+model_config:
+  rnn_type: LSTM
+  hidden_size: 32
+  time_emb_size: 4
+  num_layers: 2
+  num_heads: 2
+  sharing_param_layer: False
+  loss_integral_num_sample_per_step: 20
+  dropout_rate: 0.0
+  use_ln: False
+  model_specs:
+    num_mlp_layers: 3
+    proper_marked_intensities: False

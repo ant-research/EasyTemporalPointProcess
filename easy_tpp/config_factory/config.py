@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from abc import abstractmethod
 from typing import Any
 from omegaconf import OmegaConf
@@ -6,6 +8,13 @@ from easy_tpp.utils import save_yaml_config, Registrable, logger
 
 
 class Config(Registrable):
+
+    @staticmethod
+    def preset(model: str, dataset: str, stage='train',
+               overrides: dict | list[str] | None = None, base_dir='./checkpoints/'):
+        """Return a RunnerConfig composed from packaged data/model/trainer presets."""
+        from easy_tpp.config_factory.presets import preset
+        return preset(model, dataset, stage=stage, overrides=overrides, base_dir=base_dir)
 
     def save_to_yaml_file(self, config_dir):
         """Save the config into the yaml file 'config_dir'.

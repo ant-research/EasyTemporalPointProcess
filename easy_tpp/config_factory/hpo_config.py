@@ -1,10 +1,11 @@
 from easy_tpp.config_factory.config import Config
+from easy_tpp.config_factory import schema
 from easy_tpp.config_factory.runner_config import RunnerConfig
 from easy_tpp.utils import parse_uri_to_protocol_and_path, py_assert
 
 
 class HPOConfig(Config):
-    def __init__(self, framework_id, storage_uri, is_continuous, num_trials, num_jobs):
+    def __init__(self, framework_id=None, storage_uri=None, is_continuous=None, num_trials=None, num_jobs=None, **kwargs):
         """Initialize the HPO Config
 
         Args:
@@ -14,11 +15,11 @@ class HPOConfig(Config):
             num_trials (int): num of trails used in optimization.
             num_jobs (int): num of the jobs.
         """
-        self.framework_id = framework_id or 'optuna'
-        self.is_continuous = is_continuous if is_continuous is not None else True
-        self.num_trials = num_trials or 50
-        self.storage_uri = storage_uri
-        self.num_jobs = num_jobs if num_jobs is not None else 1
+        values = dict(kwargs, framework_id=framework_id, storage_uri=storage_uri,
+                      is_continuous=is_continuous, num_trials=num_trials, num_jobs=num_jobs)
+        values = {key: value for key, value in values.items()
+                  if value is not None or key in kwargs}
+        vars(self).update(schema.validate(schema.HPOConfig, values, 'hpo'))
 
     @property
     def storage_protocol(self):
@@ -67,13 +68,7 @@ class HPOConfig(Config):
         if yaml_config is None:
             return None
         else:
-            return HPOConfig(
-                framework_id=yaml_config.get('framework_id'),
-                storage_uri=yaml_config.get('storage_uri'),
-                is_continuous=yaml_config.get('is_continuous'),
-                num_trials=yaml_config.get('num_trials'),
-                num_jobs=yaml_config.get('num_jobs'),
-            )
+            return HPOConfig(**yaml_config)
 
     def copy(self):
         """Copy the config.

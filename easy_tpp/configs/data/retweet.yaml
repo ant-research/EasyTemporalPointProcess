@@ -1,0 +1,10 @@
+data_format: json
+train_dir: easytpp/retweet
+valid_dir: easytpp/retweet
+test_dir: easytpp/retweet
+data_specs:
+  num_event_types: 3
+  pad_token_id: 3
+  padding_side: right
+  truncation_side: right
+  rescale_time: true

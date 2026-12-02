@@ -1,5 +1,7 @@
 from copy import deepcopy
 
+from easy_tpp.config_factory import schema
+
 from easy_tpp.config_factory.config import Config
 
 
@@ -7,17 +9,9 @@ class DataSpecConfig(Config):
     def __init__(self, **kwargs):
         """Initialize the Config class.
         """
-        self.num_event_types = kwargs.get('num_event_types')
-        self.pad_token_id = kwargs.get('pad_token_id')
-        self.padding_side = kwargs.get('padding_side')
-        self.truncation_side = kwargs.get('truncation_side')
-        self.padding_strategy = kwargs.get('padding_strategy')
-        self.max_len = kwargs.get('max_len')
-        self.truncation_strategy = kwargs.get('truncation_strategy')
-        self.num_event_types_pad = self.num_event_types + 1
-        self.model_input_names = kwargs.get('model_input_names')
-        self.rescale_time = kwargs.get('rescale_time', False)
-        self.time_scale = kwargs.get('time_scale', None)
+        vars(self).update(schema.validate(schema.DataSpecs, kwargs, 'data_config.data_specs'))
+        if self.num_event_types is not None:
+            self.num_event_types_pad = self.num_event_types + 1
 
         if self.padding_side is not None and self.padding_side not in ["right", "left"]:
             raise ValueError(
@@ -43,6 +37,7 @@ class DataSpecConfig(Config):
             'padding_strategy': self.padding_strategy,
             'truncation_strategy': self.truncation_strategy,
             'max_len': self.max_len,
+            'num_event_types_pad': self.num_event_types_pad,
             'rescale_time': self.rescale_time,
             'model_input_names': deepcopy(self.model_input_names),
             'time_scale': self.time_scale
@@ -58,7 +53,7 @@ class DataSpecConfig(Config):
         Returns:
             DataSpecConfig: Config class for data specs.
         """
-        return DataSpecConfig(**yaml_config)
+        return DataSpecConfig(**(yaml_config or {}))
 
     def copy(self):
         return DataSpecConfig.parse_from_yaml_config(deepcopy(self.get_yaml_config()))
@@ -66,7 +61,7 @@ class DataSpecConfig(Config):
 
 @Config.register('data_config')
 class DataConfig(Config):
-    def __init__(self, train_dir, valid_dir, test_dir, data_format, specs=None, **kwargs):
+    def __init__(self, train_dir=None, valid_dir=None, test_dir=None, data_format=None, specs=None, **kwargs):
         """Initialize the DataConfig object.
 
         Args:
@@ -75,12 +70,18 @@ class DataConfig(Config):
             test_dir (str): dir of test set.
             specs (dict, optional): specs of dataset. Defaults to None.
         """
-        self.train_dir = train_dir
-        self.valid_dir = valid_dir
-        self.test_dir = test_dir
-        self.data_specs = specs or DataSpecConfig()
-        self.data_format = train_dir.split('.')[-1] if data_format is None else data_format
-        self.source = kwargs.get('source', 'auto')
+        raw_specs = specs if specs is not None else kwargs.pop('data_specs', None)
+        if isinstance(raw_specs, DataSpecConfig):
+            raw_specs = raw_specs.get_yaml_config()
+        values = schema.validate(schema.DataConfig, dict(
+            kwargs, train_dir=train_dir, valid_dir=valid_dir, test_dir=test_dir,
+            data_format=data_format,
+            data_specs={} if raw_specs is None else raw_specs), 'data_config')
+        values.pop('specs')
+        self.data_specs = DataSpecConfig(**values.pop('data_specs'))
+        vars(self).update(values)
+        if self.data_format is None and self.train_dir is not None:
+            self.data_format = self.train_dir.split('.')[-1]
 
     def get_yaml_config(self):
         """Return the config in dict (yaml compatible) format.
@@ -93,7 +94,6 @@ class DataConfig(Config):
             'valid_dir': self.valid_dir,
             'test_dir': self.test_dir,
             'data_format': self.data_format,
-            'source': self.source,
             'data_specs': self.data_specs.get_yaml_config(),
         }
 
@@ -107,14 +107,7 @@ class DataConfig(Config):
         Returns:
             EasyTPP.DataConfig: Config class for data.
         """
-        return DataConfig(
-            train_dir=yaml_config.get('train_dir'),
-            valid_dir=yaml_config.get('valid_dir'),
-            test_dir=yaml_config.get('test_dir'),
-            data_format=yaml_config.get('data_format'),
-            source=yaml_config.get('source', 'auto'),
-            specs=DataSpecConfig.parse_from_yaml_config(yaml_config.get('data_specs'))
-        )
+        return DataConfig(**(yaml_config or {}))
 
     def copy(self):
         return DataConfig.parse_from_yaml_config(deepcopy(self.get_yaml_config()))

@@ -1,1 +1,2 @@
 include requirements.txt
+recursive-include easy_tpp/configs *.yaml

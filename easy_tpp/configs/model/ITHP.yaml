@@ -1,0 +1,24 @@
+trainer_config:
+  batch_size: 16
+  max_epoch: 300
+  shuffle: False
+  optimizer: adam
+  learning_rate: 5.e-4
+  valid_freq: 1
+  use_tfb: False
+  metrics: null
+  seed: 2019
+  gpu: -1
+model_config:
+  hidden_size: 16
+  num_layers: 1
+  dropout_rate: 0.0
+  loss_integral_num_sample_per_step: 20
+  model_specs:
+    d_inner: 128
+    d_k: 16
+    d_v: 32
+    integration_method: mc
+    query_chunk_size: 256
+    use_type_loss: true
+    type_loss_weight: 0.5
