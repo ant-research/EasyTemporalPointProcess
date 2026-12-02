@@ -10,6 +10,7 @@ from omegaconf import OmegaConf
 from easy_tpp.config_factory import (Config, DataConfig, DataSpecConfig, ModelConfig,
                                      RunnerConfig, BaseConfig, HPOConfig, apply_overrides)
 from easy_tpp.config_factory.model_config import TrainerConfig, ThinningConfig
+from easy_tpp.config_factory.hpo_config import HPORunnerConfig
 
 
 CONFIG_WARNING_PREFIX = r"^Unknown key '"
@@ -59,7 +60,7 @@ def nondefault_configs():
                   is_continuous=False, num_trials=3, num_jobs=2),
         specs,
         DataConfig('train.pkl', 'valid.pkl', 'test.pkl', 'json', specs=specs),
-        TrainerConfig(seed=1, gpu=0, batch_size=3, max_epoch=2, shuffle=True,
+        TrainerConfig(seed=1, gpu=0, batch_size=3, max_epoch=2, early_stopping_patience=3, shuffle=True,
                       optimizer='sgd', learning_rate=0.2, valid_freq=3, use_tfb=True,
                       metrics=['rmse']),
         thinning,
@@ -166,11 +167,14 @@ def test_schema_unknown_key_suggestions(cls, values, path, suggestion):
 
 
 def test_schema_coercion():
-    trainer = TrainerConfig(learning_rate='1e-3', max_epoch='5', shuffle='true')
+    assert TrainerConfig().early_stopping_patience is None
+    trainer = TrainerConfig(learning_rate='1e-3', max_epoch='5', shuffle='true',
+                            early_stopping_patience='2')
     assert trainer.learning_rate == 0.001
     assert isinstance(trainer.learning_rate, float)
     assert trainer.max_epoch == 5
     assert trainer.shuffle is True
+    assert trainer.early_stopping_patience == 2
     assert ModelConfig(hidden_size='64', thinning={'num_sample': '3'}).thinning.num_sample == 3
     assert DataSpecConfig(num_event_types='10').num_event_types_pad == 11
 
@@ -210,16 +214,23 @@ def test_every_preset(model, dataset, tmp_path, runner_config_setup):
         assert config.data_config.data_specs.padding_side == 'right'
         assert config.data_config.data_specs.truncation_side == 'right'
         assert config.data_config.data_specs.rescale_time == (dataset == 'retweet')
-        if config.model_config.thinning is not None:
-            assert config.model_config.thinning.num_samples_boundary == 21
+        assert config.trainer_config.max_epoch == 100
+        assert config.trainer_config.early_stopping_patience == 10
+        assert config.trainer_config.gpu == -1
+        assert config.model_config.thinning is not None
+        assert config.model_config.thinning.num_samples_boundary == 21
         if f'{model}_train' in EXAMPLES:
             expected = EXAMPLES[f'{model}_train']
+            trainer_values = OmegaConf.to_container(expected.trainer_config, resolve=True)
+            trainer_values.update(max_epoch=100, early_stopping_patience=10, gpu=-1)
             assert config.trainer_config.get_yaml_config() == TrainerConfig(
-                **expected.trainer_config).get_yaml_config()
+                **trainer_values).get_yaml_config()
             values = OmegaConf.to_container(expected.model_config, resolve=True)
             # Presets use the new boundary default; legacy examples retain 5.
             if values.get('thinning') is not None:
                 values['thinning']['num_samples_boundary'] = 21
+            else:
+                values['thinning'] = ThinningConfig().get_yaml_config()
             expected_model = ModelConfig(**values).get_yaml_config()
             for key in ('training', 'event_pad_index', 'num_event_types',
                         'num_event_types_pad', 'model_id', 'gpu', 'max_len'):
@@ -347,3 +358,36 @@ def test_preset_override_validation(tmp_path, runner_config_setup):
     with pytest.raises(ValueError, match=r'trainer_config.max_epoch'):
         Config.preset('NHP', 'taxi', base_dir=str(tmp_path),
                       overrides={'trainer_config': {'max_epoch': 'invalid'}})
+
+
+@pytest.mark.parametrize('model', MODELS)
+def test_every_preset_on_cpu(model, tmp_path, monkeypatch):
+    import torch
+
+    monkeypatch.setattr(torch.cuda, 'is_available', lambda: False)
+    monkeypatch.setattr(torch.backends.mps, 'is_available', lambda: False)
+    monkeypatch.setattr(RunnerConfig, '_maybe_set_max_observed_time', lambda self: None)
+    config = Config.preset(model, 'taxi', base_dir=str(tmp_path))
+    assert config.trainer_config.gpu == -1
+    assert config.model_config.gpu == -1
+    assert config.trainer_config.max_epoch == 100
+    assert config.trainer_config.early_stopping_patience == 10
+    assert config.model_config.thinning is not None
+
+
+def test_hpo_resolves_plain_dict_interpolation(tmp_path, runner_config_setup):
+    raw = {
+        'data': {'taxi': {'data_specs': {'num_event_types': 10}}},
+        'experiment': {
+            'base_config': {'stage': 'train', 'backend': 'torch', 'model_id': 'NHP',
+                            'dataset_id': 'taxi', 'exp_id': 'hpo', 'base_dir': str(tmp_path)},
+            'model_config': {},
+            'trainer_config': {'max_epoch': 17},
+        },
+        'hpo': {'num_trials': '${experiment.trainer_config.max_epoch}'},
+    }
+    original = deepcopy(raw)
+    config = HPORunnerConfig.parse_from_yaml_config(raw, experiment_id='experiment')
+    assert config.hpo_config.num_trials == 17
+    assert config.runner_config.trainer_config.max_epoch == 17
+    assert raw == original

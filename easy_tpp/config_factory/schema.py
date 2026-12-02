@@ -53,6 +53,7 @@ class TrainerConfig:
     gpu: int = -1
     batch_size: int = 256
     max_epoch: int = 10
+    early_stopping_patience: Optional[int] = None
     shuffle: bool = False
     optimizer: str = 'adam'
     learning_rate: float = 1.e-3

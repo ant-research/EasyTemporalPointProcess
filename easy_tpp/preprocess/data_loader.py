@@ -1,6 +1,7 @@
 from collections import Counter
 from pathlib import Path
 import re
+from urllib.parse import urlsplit
 
 import numpy as np
 from easy_tpp.preprocess.dataset import TPPDataset
@@ -80,6 +81,14 @@ class TPPDataLoader:
         if source == 'hub':
             return str(source_dir), source
 
+        uri = urlsplit(str(source_dir))
+        if source in ('json', 'jsonl') and not Path(source_dir).is_dir():
+            return str(source_dir), source
+        if uri.scheme in ('http', 'https', 'hf', 's3', 'gs'):
+            suffix = Path(uri.path).suffix.lower()
+            if source == 'auto' and suffix in ('.json', '.jsonl'):
+                return str(source_dir), suffix[1:]
+
         path = Path(source_dir)
         suffixes = ('.json', '.jsonl', '.pkl') if source == 'auto' else ('.' + source,)
         if path.is_dir():
@@ -112,11 +121,13 @@ class TPPDataLoader:
 
     def _load_input(self, source_dir, data_format, split):
         """Load unscaled input while retaining the supported data_format values."""
-        if data_format == 'jsonl':  # inferred from a .jsonl train_dir when data_format is omitted
+        source_dir, source = self._resolve_source(source_dir, split)
+        if data_format is None:
+            data_format = 'pkl' if source == 'pkl' else 'json'
+        if data_format == 'jsonl':
             data_format = 'json'
         if data_format not in ('json', 'pkl'):
             raise ValueError(f"Unsupported file format: {data_format}")
-        source_dir, source = self._resolve_source(source_dir, split)
         if source == 'pkl':
             return self._build_input_from_pkl(source_dir, split)
         return self._build_input_from_json(source_dir, split, source=source)

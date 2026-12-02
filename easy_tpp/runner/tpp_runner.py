@@ -106,6 +106,8 @@ class TPPRunner(Runner):
             valid_loader (EasyTPP.DataLoader): data loader for the valid set.
         """
         test_loader = kwargs.get('test_loader')
+        patience = getattr(self.runner_config.trainer_config, 'early_stopping_patience', None)
+        validations_without_improvement = 0
         for i in range(self.runner_config.trainer_config.max_epoch):
             train_metrics = self.run_one_epoch(train_loader, RunnerPhase.TRAIN)
 
@@ -124,6 +126,7 @@ class TPPRunner(Runner):
                 logger.info(message)
 
                 updated = self.metrics_tracker.update_best("loglike", valid_metrics['loglike'], i)
+                validations_without_improvement = 0 if updated else validations_without_improvement + 1
 
                 message_valid = "current best loglike on valid set is {:.4f} (updated at epoch-{})".format(
                     self.metrics_tracker.current_best['loglike'], self.metrics_tracker.episode_best)
@@ -139,6 +142,12 @@ class TPPRunner(Runner):
                     logger.info(message)
 
                 logger.info(message_valid)
+                if patience is not None and validations_without_improvement >= patience and not updated:
+                    logger.info(
+                        f"Early stopping at epoch {i}: validation loglike has not improved "
+                        f"for {validations_without_improvement} consecutive validations."
+                    )
+                    break
 
         self.model_wrapper.close_summary()
 

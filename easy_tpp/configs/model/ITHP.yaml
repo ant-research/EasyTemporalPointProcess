@@ -1,6 +1,5 @@
 trainer_config:
   batch_size: 16
-  max_epoch: 300
   shuffle: False
   optimizer: adam
   learning_rate: 5.e-4
@@ -22,3 +21,13 @@ model_config:
     query_chunk_size: 256
     use_type_loss: true
     type_loss_weight: 0.5
+  thinning:
+    num_seq: 10
+    num_sample: 1
+    num_exp: 500
+    look_ahead_time: 10
+    patience_counter: 5
+    over_sample_rate: 5
+    num_samples_boundary: 21
+    dtime_max: 5
+    num_step_gen: 1

@@ -1,3 +1,5 @@
+from omegaconf import OmegaConf
+
 from easy_tpp.config_factory.config import Config
 from easy_tpp.config_factory import schema
 from easy_tpp.config_factory.runner_config import RunnerConfig
@@ -107,6 +109,7 @@ class HPORunnerConfig(Config):
         Returns:
             EasyTPP.HPORunnerConfig: Config class for HPO specs.
         """
+        yaml_config = OmegaConf.to_container(OmegaConf.create(yaml_config), resolve=True)
         runner_config = RunnerConfig.parse_from_yaml_config(yaml_config, **kwargs)
         hpo_config = HPOConfig.parse_from_yaml_config(yaml_config.get('hpo'), **kwargs)
         py_assert(hpo_config is not None, ValueError, 'No hpo configs is provided for HyperTuner')

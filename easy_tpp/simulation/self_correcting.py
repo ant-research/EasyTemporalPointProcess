@@ -50,7 +50,7 @@ class SelfCorrectingProcess(Process):
             # event of the superposition. This avoids scalar root finding.
             with np.errstate(over='ignore', divide='ignore'):
                 waits[positive] = np.logaddexp(
-                    0., np.log(self.mu[positive] * thresholds[positive])
+                    0., np.log(self.mu[positive]) + np.log(thresholds[positive])
                     - lograte[positive]) / self.mu[positive]
                 waits[~positive] = thresholds[~positive] * np.exp(-lograte[~positive])
             mark = int(np.argmin(waits))

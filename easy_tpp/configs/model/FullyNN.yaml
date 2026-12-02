@@ -1,6 +1,5 @@
 trainer_config:
   batch_size: 256
-  max_epoch: 200
   shuffle: False
   optimizer: adam
   learning_rate: 1.e-3
@@ -8,7 +7,7 @@ trainer_config:
   use_tfb: False
   metrics: [ 'acc', 'rmse' ]
   seed: 2019
-  gpu: 0
+  gpu: -1
 model_config:
   rnn_type: LSTM
   hidden_size: 32
@@ -22,3 +21,13 @@ model_config:
   model_specs:
     num_mlp_layers: 3
     proper_marked_intensities: False
+  thinning:
+    num_seq: 10
+    num_sample: 1
+    num_exp: 500
+    look_ahead_time: 10
+    patience_counter: 5
+    over_sample_rate: 5
+    num_samples_boundary: 21
+    dtime_max: 5
+    num_step_gen: 1
