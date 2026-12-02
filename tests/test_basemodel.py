@@ -29,8 +29,11 @@ def test_mc_samples_are_independent_uniform_ratios():
     dtimes = torch.tensor([[1.0, 2.0], [3.0, 0.0]])
     first = model.make_dtime_loss_samples(dtimes)
     second = model.make_dtime_loss_samples(dtimes)
+    assert first.shape == (2, 2, 64)
+    assert second.shape == (2, 2, 64)
     assert (first[dtimes > 0] > 0).all()
-    assert (first[dtimes > 0] < dtimes[dtimes > 0, None]).all()
+    # Apply the 2-D mask before adding the sample axis for broadcasting.
+    assert (first[dtimes > 0] < dtimes[dtimes > 0].unsqueeze(-1)).all()
     assert (first[1, 1] == 0).all()
     assert not torch.equal(first, second)
     assert not torch.equal(first[0, 0], first[0, 1] / 2)
