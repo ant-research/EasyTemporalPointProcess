@@ -1622,9 +1622,12 @@ The Neural Hawkes Process: A Neurally Self-Modulating Multivariate Point Process
 <dd><p>Return [batch, seq, G-1] local bounds from G equally spaced grid points.</p>
 <p>G is max(num_samples_boundary, MIN_BOUND_GRID_POINTS).
 Each segment uses the larger total intensity at its two endpoints,
-multiplied by over_sample_rate. For nonmonotone intensities this grid
-envelope can miss a peak; draw_next_time_one_step detects observed
-violations and retries the affected interval with corrected bounds.</p>
+multiplied by over_sample_rate. Sampling is exact when these bounds
+dominate the intensity throughout each segment. For general neural
+intensities the grid-derived bounds are an approximation: a narrow peak
+between grid points can be missed. Raise num_samples_boundary and/or
+over_sample_rate to improve coverage. Observed violations trigger
+retries of the affected interval, but cannot detect unobserved peaks.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1708,6 +1711,14 @@ controls the proposal chunk size, not the number of attempts. If an
 in-window proposal exceeds the bound, restart that interval with an
 increased bound, at most patience_counter times; then raise rather
 than silently return samples from an invalid envelope.</p>
+<p>The grid has max(num_samples_boundary, MIN_BOUND_GRID_POINTS) points
+(at least 21); each segment’s larger endpoint total intensity is
+multiplied by over_sample_rate. Sampling is exact when these bounds
+dominate the intensity. For general neural intensities they are an
+approximation: a narrow peak between grid points can be missed, even
+with violation retries. Raise num_samples_boundary and/or
+over_sample_rate to improve coverage. After max_iterations proposal
+passes per call, unfinished sampling raises RuntimeError.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
