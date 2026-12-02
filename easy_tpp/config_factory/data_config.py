@@ -80,8 +80,6 @@ class DataConfig(Config):
         values.pop('specs')
         self.data_specs = DataSpecConfig(**values.pop('data_specs'))
         vars(self).update(values)
-        if self.data_format is None and self.train_dir is not None:
-            self.data_format = self.train_dir.split('.')[-1]
 
     def get_yaml_config(self):
         """Return the config in dict (yaml compatible) format.

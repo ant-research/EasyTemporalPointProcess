@@ -1,6 +1,5 @@
 trainer_config:
   batch_size: 256
-  max_epoch: 20
   shuffle: False
   optimizer: adam
   learning_rate: 1.e-3

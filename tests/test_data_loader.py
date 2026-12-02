@@ -75,7 +75,7 @@ class TestDataSourceDetection(unittest.TestCase):
             'type_seqs': [record['type_event'] for record in self.records],
         }
 
-    def make_loader(self, path, source='auto', data_format='json', **specs):
+    def make_loader(self, path, source='auto', data_format=None, **specs):
         config = DataConfig(
             str(path), str(path), str(path), data_format,
             specs=DataSpecConfig(num_event_types=3, **specs), source=source,
@@ -177,8 +177,9 @@ class TestDataSourceDetection(unittest.TestCase):
             with path.open('wb') as stream:
                 pickle.dump({'dim_process': 3, split: [events, events]}, stream)
             for source_path in (path, self.root):
-                self.assertEqual(self.make_loader(source_path, data_format='pkl').build_input(
-                    source_path, 'pkl', split), self.expected)
+                for data_format in (None, 'pkl'):
+                    self.assertEqual(self.make_loader(source_path, data_format=data_format).build_input(
+                        source_path, data_format, split), self.expected)
 
     def test_source_config_round_trip(self):
         self.assertEqual(DataConfig('a.json', 'b.json', 'c.json', 'json',
@@ -214,3 +215,36 @@ class TestTimeRescaling(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_infer_reader_after_source_resolution(tmp_path):
+    records = [{'dim_process': 2, 'time_since_start': [0., 1.],
+                'time_since_last_event': [0., 1.], 'type_event': [0, 1]}]
+    (tmp_path / 'train.json').write_text(json.dumps(records), encoding='utf-8')
+    text_path = tmp_path / 'events.txt'
+    text_path.write_text(json.dumps(records[0]) + '\n', encoding='utf-8')
+    for path, source in ((tmp_path, 'auto'), (text_path, 'jsonl')):
+        config = DataConfig(train_dir=str(path), source=source,
+                            specs=DataSpecConfig(num_event_types=2))
+        assert config.data_format is None
+        data = TPPDataLoader(config).build_input(config.train_dir, config.data_format, 'train')
+        assert data['time_seqs'] == [[0., 1.]]
+
+
+class TestRemoteJsonSources(unittest.TestCase):
+    def test_remote_json_uses_data_files(self):
+        columns = {'dim_process': [2], 'time_since_start': [[0., 1.]],
+                   'time_since_last_event': [[0., 1.]], 'type_event': [[0, 1]]}
+        cases = [(f'{scheme}://bucket/events{suffix}', 'auto')
+                 for scheme in ('http', 'https', 'hf', 's3', 'gs')
+                 for suffix in ('.json', '.jsonl')]
+        cases += [('https://example.org/events.txt', 'jsonl'),
+                  ('remote/events.txt', 'json')]
+        for url, source in cases:
+            with self.subTest(url=url, source=source):
+                config = DataConfig(train_dir=url, source=source,
+                                    specs=DataSpecConfig(num_event_types=2))
+                with patch('datasets.load_dataset', return_value=columns) as load:
+                    data = TPPDataLoader(config).build_input(url, config.data_format, 'dev')
+                self.assertEqual(data['time_seqs'], [[0., 1.]])
+                load.assert_called_once_with('json', data_files={'validation': url}, split='validation')

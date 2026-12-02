@@ -218,3 +218,14 @@ def test_boundaries_and_reproducibility(tmp_path):
     assert [len(path.read_text().splitlines()) for path in paths.values()] == [4, 0, 1]
     with pytest.raises(ValueError):
         write_splits([{}], tmp_path, {'train': 2})
+
+
+def test_self_correcting_large_mu_finite_first_event():
+    process = SelfCorrectingProcess([1.e308], [0.])
+    # A deterministic threshold > 1 makes mu * threshold overflow.
+    rng = np.random.default_rng(4)
+    times, marks = process.simulate(1., 1, rng, max_events=1)[0]
+    assert len(times) == 1
+    assert np.isfinite(times[0])
+    assert times[0] > 0.
+    assert marks.tolist() == [0]

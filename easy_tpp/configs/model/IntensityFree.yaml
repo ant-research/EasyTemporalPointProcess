@@ -1,6 +1,5 @@
 trainer_config:
   batch_size: 256
-  max_epoch: 200
   shuffle: False
   optimizer: adam
   learning_rate: 1.e-3
@@ -8,7 +7,7 @@ trainer_config:
   use_tfb: False
   metrics: [ 'acc', 'rmse' ]
   seed: 2019
-  gpu: 0
+  gpu: -1
 model_config:
   hidden_size: 32
   time_emb_size: 16

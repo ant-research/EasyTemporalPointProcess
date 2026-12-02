@@ -1,6 +1,5 @@
 trainer_config:
   batch_size: 256
-  max_epoch: 300
   shuffle: True
   optimizer: adam
   learning_rate: 1.e-2
@@ -24,3 +23,13 @@ model_config:
     int_forward_variant: False  # Should be set to False. If True, uses u_{t_i} as the ZOH constant for u_t with t \in (t_i, t_{i+1}].
     int_backward_variant: True  # Should be set to True. If True, uses u_{t_{i+1}-} as the ZOH constant for u_t with t \in (t_i, t_{i+1}].
     relative_time: True  # If True, predicts the scaling factor to be applied to the dynamics between each pair of subsequent events. See Sec. 3.3 of the paper.
+  thinning:
+    num_seq: 10
+    num_sample: 1
+    num_exp: 500
+    look_ahead_time: 10
+    patience_counter: 5
+    over_sample_rate: 5
+    num_samples_boundary: 21
+    dtime_max: 5
+    num_step_gen: 1
