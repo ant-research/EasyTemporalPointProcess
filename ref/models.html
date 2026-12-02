@@ -1678,7 +1678,8 @@ that makes the criterion &lt; 1 and accept it as the sampled next-event time. If
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>unif_numbers</strong> (<em>tensor</em>) – [batch_size, max_len, num_sample, num_exp], sampled uniform random number.</p></li>
 <li><p><strong>sample_rate</strong> (<em>tensor</em>) – [batch_size, max_len], or per-stream
-[batch_size, max_len, num_sample], sample rate (intensity).</p></li>
+[batch_size, max_len, num_sample], or per-proposal
+[batch_size, max_len, num_sample, num_exp], sample rate (intensity).</p></li>
 <li><p><strong>total_intensities</strong> (<em>tensor</em>) – [batch_size, seq_len, num_sample, num_exp]</p></li>
 <li><p><strong>exp_numbers</strong> (<em>tensor</em>) – [batch_size, seq_len, num_sample, num_exp]: sampled exp numbers (delta in Algorithm 2).</p></li>
 <li><p><strong>dtime_boundary</strong> (<em>tensor</em>) – [batch_size, seq_len], optional window end.</p></li>
@@ -1700,7 +1701,9 @@ that makes the criterion &lt; 1 and accept it as the sampled next-event time. If
 <p>Thinning with a piecewise-constant dominating rate follows Lewis &amp;
 Shedler (1979) / Ogata (1981). Proposals and the bound grid use
 [0, dtime_boundary]. Samples without an event in this finite window
-are censored at its boundary. num_exp
+are censored at its boundary. Each chunk draws Exp(1) increments in
+cumulative-bound space and inverts the piecewise-linear integral,
+allowing proposals to cross any number of segments in one pass. num_exp
 controls the proposal chunk size, not the number of attempts. If an
 in-window proposal exceeds the bound, restart that interval with an
 increased bound, at most patience_counter times; then raise rather
