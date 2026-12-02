@@ -145,12 +145,6 @@ ODE-based Temporal Point Process (ODETPP)
 We implement a TPP with Neural ODE state evolution, which is a simplified version of `Neural Spatio-Temporal Point Processes <https://arxiv.org/abs/2011.04583>`_. The ODE implementation uses the code from the `blog <https://msurtsukov.github.io/Neural-ODE/>`_
 
 
-Attentive Neural Hawkes Network (ANHN)
-======================================
-
-We implement the model based on the author's paper: the attentive model without the graph regularizer is named ANHN.
-
-
 State-Space Point Process (S2P2)
 ================================
 

@@ -166,9 +166,9 @@ the <code class="docutils literal notranslate"><span class="pre">TPPDataLoader</
 </section>
 <section id="implemented-models">
 <h2>Implemented Models<a class="headerlink" href="#implemented-models" title="Link to this heading"></a></h2>
-<p>Version 0.5.1 provides the following registered model IDs. Their implementation
+<p>EasyTPP provides the following registered model IDs. Their implementation
 classes are exported from <code class="docutils literal notranslate"><span class="pre">easy_tpp.model</span></code> under the plain model names.
-<code class="docutils literal notranslate"><span class="pre">BaseModel</span></code> is the common implementation base; the twelve paper models below are
+<code class="docutils literal notranslate"><span class="pre">BaseModel</span></code> is the common implementation base; the eleven paper models below are
 trainable reference models. The former <code class="docutils literal notranslate"><span class="pre">Torch</span></code>-prefixed names remain aliases
 for backward compatibility within <code class="docutils literal notranslate"><span class="pre">easy_tpp.model</span></code>. The removed
 <code class="docutils literal notranslate"><span class="pre">easy_tpp.model.torch_model</span></code> and <code class="docutils literal notranslate"><span class="pre">easy_tpp.torch_wrapper</span></code> import paths
@@ -187,55 +187,51 @@ are no longer supported; use the flat <code class="docutils literal notranslate"
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ANHN</span></code></p></td>
-<td><p><a class="reference external" href="https://arxiv.org/abs/2211.11758">Attentive Neural Hawkes Network</a></p></td>
-<td><p>IJCNN 2021</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">AttNHP</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">AttNHP</span></code></p></td>
 <td><p><a class="reference external" href="https://arxiv.org/abs/2201.00044">Transformer Embeddings of Irregularly Spaced Events and Their Participants</a></p></td>
 <td><p>ICLR 2022</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">FullyNN</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">FullyNN</span></code></p></td>
 <td><p><a class="reference external" href="https://arxiv.org/abs/1905.09690">Fully Neural Network based Model for General Temporal Point Processes</a></p></td>
 <td><p>NeurIPS 2019</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ITHP</span></code> (iTHP)</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ITHP</span></code> (iTHP)</p></td>
 <td><p><a class="reference external" href="https://arxiv.org/abs/2405.16059">Interpretable Transformer Hawkes Process</a></p></td>
 <td><p>KDD 2024</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">IntensityFree</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">IntensityFree</span></code></p></td>
 <td><p><a class="reference external" href="https://arxiv.org/abs/1909.12127">Intensity-Free Learning of Temporal Point Processes</a></p></td>
 <td><p>ICLR 2020</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">NHP</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">NHP</span></code></p></td>
 <td><p><a class="reference external" href="https://arxiv.org/abs/1612.09328">The Neural Hawkes Process: A Neurally Self-Modulating Multivariate Point Process</a></p></td>
 <td><p>NeurIPS 2017</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ODETPP</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ODETPP</span></code></p></td>
 <td><p><a class="reference external" href="https://arxiv.org/abs/2011.04583">Neural Spatio-Temporal Point Processes</a> (simplified implementation)</p></td>
 <td><p>ICLR 2021</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">RMTPP</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">RMTPP</span></code></p></td>
 <td><p><a class="reference external" href="https://www.kdd.org/kdd2016/papers/files/rpp1081-duA.pdf">Recurrent Marked Temporal Point Processes: Embedding Event History to Vector</a></p></td>
 <td><p>KDD 2016</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">S2P2</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">S2P2</span></code></p></td>
 <td><p><a class="reference external" href="https://openreview.net/pdf?id=74SvE2GZwW">Deep Continuous-Time State-Space Models for Marked Event Sequences</a></p></td>
 <td><p>NeurIPS 2025</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">SAHP</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">SAHP</span></code></p></td>
 <td><p><a class="reference external" href="https://arxiv.org/abs/1907.07561">Self-Attentive Hawkes Process</a></p></td>
 <td><p>ICML 2020</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">THP</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">THP</span></code></p></td>
 <td><p><a class="reference external" href="https://arxiv.org/abs/2002.09291">Transformer Hawkes Process</a></p></td>
 <td><p>ICML 2020</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">WSMTHP</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">WSMTHP</span></code></p></td>
 <td><p><a class="reference external" href="https://arxiv.org/abs/2410.04037">Is Score Matching Suitable for Estimating Point Processes?</a></p></td>
 <td><p>NeurIPS 2024</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">BaseModel</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">BaseModel</span></code></p></td>
 <td><p>Common base class (not a paper model)</p></td>
 <td><p>–</p></td>
 </tr>
