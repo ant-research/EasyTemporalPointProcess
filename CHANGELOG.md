@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.5.0
+
+Faster and more reliable next-event prediction, validated configs with
+ready-made presets, and more flexible data loading.
+
+### Changed
+- Thinning uses a piecewise-constant intensity bound over the prediction
+  window and draws proposals across segments in one pass. RMTPP prediction no
+  longer hangs, and models need about one sampling pass per interval
+  (validation of ITHP, AttNHP and ANHN is about 4-6x faster) (#125, #130).
+- `thinning.num_samples_boundary` is a lower bound: the bound grid uses at
+  least 21 points (default 21). `max_iterations` (default 10000) raises a
+  clear error instead of looping forever (#125).
+- Validation runs next-event prediction only when `rmse` or `acc` is in
+  `trainer_config.metrics` (#128).
+- Routine runner and config messages are logged at INFO instead of CRITICAL,
+  so they can be silenced without hiding errors (#132).
+- Unknown config keys raise a `FutureWarning` with a suggestion; they become
+  errors in 0.6.0. Values are type-checked and coerced where possible (#126).
+
+### Added
+- Typed config schemas, packaged presets for the five Hub datasets and all 12
+  models, and `Config.preset(model, dataset, overrides=...)` with dict or
+  dotlist overrides (#126).
+- `data_config.source` (`auto`, `hub`, `json`, `jsonl`, `pkl`); local paths
+  are resolved before Hub ids, and `.jsonl` files and split directories are
+  accepted (#124).
+- `easy_tpp.simulation`: Poisson, multivariate Hawkes and self-correcting
+  processes with exact simulation and log-likelihoods, writing splits that
+  `TPPDataLoader` reads directly (#131).
+- Experiment notebooks in `notebooks/experiments/`: dataset validation and
+  model checks for all 12 models (#123, #129).
+
+### Fixed
+- NHP and ODETPP no longer crash on single-event histories (#122, thanks
+  @chenyangsu).
+- Removed the unused `mc_num_sample_per_step` key from the example config
+  (#126).
+- A test failed on torch 2.8 because of mask indexing (#127).
+
 ## 0.4.0
 
 A correctness release. A code review found likelihood, sampling and
