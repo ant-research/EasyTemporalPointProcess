@@ -13,6 +13,8 @@ protoc-3.4.0.tar.gz
 
 # misc
 experiments
+!notebooks/experiments/
+!notebooks/experiments/**
 log
 *.swp
 *.swo

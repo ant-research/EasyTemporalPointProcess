@@ -1,0 +1,16 @@
+# EasyTPP experiment notebooks
+
+Each notebook is a reproducible experiment to validate EasyTPP and compare models. Open it in Colab and run all
+cells on a CPU runtime. The first cell installs `easy-tpp==0.4.0`; datasets download from the Hugging Face Hub.
+
+Each notebook has two budgets, selected with the `EASYTPP_BUDGET` environment variable:
+
+- `colab` (default) finishes in a few minutes on a CPU runtime.
+- `full` runs all checks and produces the complete tables and figures.
+
+Where the budgets differ, the notebook says which steps are reduced. Outputs (JSON results, Markdown and LaTeX
+tables, PNG and PDF figures) are written to `easytpp_out/<name>/`.
+
+| Notebook | Experiment | Colab |
+| --- | --- | --- |
+| [1 · Datasets](01_datasets.ipynb) | Dataset table: integrity checks and statistics of the five Hub datasets | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/01_datasets.ipynb) |
