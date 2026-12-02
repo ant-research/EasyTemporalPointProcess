@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.5.1
+
+Fixes from a review of 0.5.0.
+
+### Fixed
+- Custom metrics registered with `MetricsHelper.register` are computed during
+  validation again; prediction runs whenever a registered metric is
+  configured (#136).
+- Thinning no longer fails with mixed precision when every proposal falls
+  outside the window, and `thinning.max_iterations` can be set in the config
+  (#134).
+- Presets run on CPU-only machines (three selected CUDA) (#135).
+- With `data_format` omitted, the reader follows the resolved data source, so
+  directory sources work; URLs ending in `.json`/`.jsonl` load again (#135).
+- HPO configs resolve interpolations over the full config (#135).
+- The self-correcting simulator avoids overflow for very large rates (#135).
+
+### Changed
+- Presets share one training budget: 100 epochs with early stopping after 10
+  validations without improvement (new `trainer_config.early_stopping_patience`,
+  off by default). ANHN has a full preset (#135).
+- Docs: thinning is exact when the per-segment bounds dominate the intensity;
+  for general neural intensities the grid-derived bounds are an approximation
+  (#134).
+- The experiment notebooks pin `easy-tpp==0.5.1`.
+
 ## 0.5.0
 
 Faster and more reliable next-event prediction, validated configs with
