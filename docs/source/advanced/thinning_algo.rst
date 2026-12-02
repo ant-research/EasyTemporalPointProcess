@@ -2,66 +2,106 @@
 Thinning Algorithm for Sampling Event Sequences
 ================================================
 
-EasyTPP's ``EventSampler`` implements the thinning procedure associated with
-Algorithm 2 of `The Neural Hawkes Process: A Neurally Self-Modulating
-Multivariate Point Process <https://arxiv.org/abs/1612.09328>`_. Its torch
-implementation is in ``easy_tpp/model/thinning.py``.
-
+EasyTPP's ``EventSampler`` in ``easy_tpp/model/thinning.py`` samples independent
+next-event times with piecewise-constant thinning. The construction follows
+Lewis and Shedler (1979) / Ogata (1981): propose events from a dominating rate
+and accept each proposal with probability equal to the total model intensity
+divided by that rate.
 
 Implementation
 ==============
 
-``draw_next_time_one_step`` performs these operations for every history:
+For every history interval, ``draw_next_time_one_step`` operates on the finite
+window ``[0, dtime_boundary]``:
 
-1. Evaluate total intensity at ``num_samples_boundary`` points and multiply
-   the maximum by ``over_sample_rate`` to obtain a proposal-rate bound.
-2. Draw ``num_exp`` exponential increments at that rate and apply
-   ``torch.cumsum``. The resulting values are accumulated proposal times, not
-   independent absolute times.
-3. Evaluate the model's marked intensities at the proposal times and sum over
-   marks.
-4. Draw uniforms and accept the first proposal satisfying the thinning
-   criterion.
-5. If no proposal is accepted, return ``dtime_max`` for that sample. Average
-   the ``num_sample`` draws with equal weights to predict the next interval.
+1. Evaluate total intensity (summed over event types) at
+   ``G = max(num_samples_boundary, 21)`` equally spaced grid points. Each of
+   the ``G - 1`` segments receives a constant bound equal to its larger
+   endpoint total intensity multiplied by ``over_sample_rate``. Bounds have
+   a positive numerical floor so zero-intensity segments can be traversed.
+2. Integrate these bounds to obtain a piecewise-linear cumulative-bound
+   function. Draw chunks of ``num_exp`` independent Exp(1) increments in
+   cumulative-bound space, accumulate them from the current cursor, and invert
+   that function. A proposal can cross any number of segments in one pass.
+3. Evaluate marked intensities only for active, in-window proposals, sum over
+   marks, and accept the first proposal whose uniform draw times its local
+   bound is less than the total intensity.
+4. Continue rejected streams from their cumulative-bound cursor. ``num_exp``
+   controls chunk size; exhausting a chunk does not end sampling.
+5. If an evaluated proposal exceeds its segment bound, enlarge the violated
+   segment's bound and restart all ``num_sample`` streams for that history
+   interval, discarding even previously accepted draws from that interval.
+   Other intervals retain their progress. ``patience_counter`` limits these
+   retries per interval; exceeding it raises ``RuntimeError``.
+6. If a stream crosses the window end without an accepted event, return the
+   window boundary. This is right censoring, with a point mass equal to the
+   probability of no event before the boundary. Reaching ``max_iterations``
+   proposal-loop passes per call with unfinished streams raises
+   ``RuntimeError``; its default is 10000.
 
-After a time is sampled, the marked intensities at that time are normalized
-over event types to predict the mark.
+The return value contains ``num_sample`` times per history and equal weights
+``1 / num_sample``. Prediction averages these times; marked intensities at the
+predicted time are normalized over event types for mark prediction.
 
-.. image:: ../../images/thinning_algo.jpg
-   :alt: Thinning algorithm
+Exactness and approximate grid bounds
+====================================
 
+Sampling is exact when every per-segment bound dominates the total intensity
+throughout its segment (with censoring at the window end). For a monotone or
+convex total intensity, its maximum on a segment is at an endpoint, so the
+endpoint construction is valid when ``over_sample_rate >= 1``.
 
-One-step and multi-step prediction
-==================================
+For general neural intensities, grid-derived bounds are an approximation.
+A narrow peak between grid points can be missed. Violation retries correct
+observed violations, but do not guarantee discovery of an unobserved peak or
+exact sampling. Raise ``num_samples_boundary`` and/or ``over_sample_rate`` to
+improve coverage; neither provides a universal guarantee for arbitrary
+intensities.
+
+The model formulas explain when endpoint bounds apply:
+
+* In ``easy_tpp/model/rmtpp.py``, ``RMTPP.evolve_and_get_intentsity`` implements
+  Eq. 11 as
+
+  .. math::
+
+     \lambda_k(u \mid h) =
+       \exp\!\left(\min\{a_k(h) + w_k u + b_k,\ \log(10^5)\}\right).
+
+  Each marked intensity is monotone in elapsed time ``u``, so its maximum
+  is at an endpoint. For a single mark, or time weights all of the same sign,
+  the total is also monotone and the sampler's endpoint bounds are valid,
+  giving exact sampling. Without active clamping the sum of exponentials is
+  convex, which also gives valid endpoint bounds. With mixed-sign weights
+  and active clamping, the total need not be monotone or convex: the maximum
+  of the endpoint totals used by this sampler need not dominate an interior
+  peak. Thus exactness for arbitrary marked RMTPP parameters cannot be
+  inferred solely from each mark's monotonicity. Summing the per-mark endpoint
+  maxima would be a valid alternative bound, but is not the current algorithm.
+
+* In ``easy_tpp/model/thp.py``, ``THP.compute_states_at_sample_times`` implements
+  Eq. 6, followed by ``self.softplus`` in
+  ``compute_intensities_at_sample_times``:
+
+  .. math::
+
+     z_k(u \mid h) &= \alpha_k u + [W h]_k + b_k, \\
+     \lambda_k(u \mid h) &= \operatorname{softplus}_{\beta_k}(z_k(u \mid h)).
+
+  Softplus of an affine function is convex, and summing over marks preserves
+  convexity, including when slopes have different signs. The total maximum
+  on each segment is therefore at an endpoint. Endpoint bounds with
+  ``over_sample_rate >= 1`` are valid and sampling is exact.
+
+Configuration and prediction
+============================
 
 With a ``thinning`` block in ``model_config``, intensity-based models use
 ``BaseModel.predict_one_step_at_every_event`` for next-event prediction.
-Set ``base_config.stage: gen`` to call
-``BaseModel.predict_multi_step_since_last_event``;
-``model_config.thinning.num_step_gen`` controls the generation horizon.
-
-As of 0.2.4, ``IntensityFree`` also provides the marked intensity required by
-the shared sampler. For its log-normal-mixture inter-event distribution,
-
-.. math::
-
-   \lambda_k(t \mid \mathcal{H}) =
-   \frac{f(t \mid \mathcal{H})}{S(t \mid \mathcal{H})}
-   p(k \mid \mathcal{H}),
-
-where ``f`` and ``S`` are the mixture density and survival function. This
-closed-form hazard resolves generation support tracked in issue #13. The
-model's optimized one-step override samples the mixture distribution directly;
-its recursive multi-step path uses the hazard through the thinning sampler.
-
-Multi-step generation supports right-padded batches with different sequence
-lengths. It computes each row's true length from the non-padding mask, groups
-rows by that length, and removes padding. By default (including the runner
-generation stage), it holds out the final ``num_step_gen`` real events and
-generates from the remaining prefix for comparison with those labels. Each
-sequence must contain more real events than ``num_step_gen``. Direct calls
-with ``forward=True`` instead generate beyond the last observed event.
+Set ``base_config.stage: gen`` for multi-step generation;
+``num_step_gen`` controls its horizon. The same sampler applies at each step.
+The caller supplies ``dtime_boundary``; ``dtime_max`` supplies the default
+window for bound computation when no boundary is provided.
 
 .. code-block:: yaml
 
@@ -69,7 +109,8 @@ with ``forward=True`` instead generate beyond the last observed event.
       num_sample: 1
       num_exp: 500
       over_sample_rate: 5
-      num_samples_boundary: 5
+      num_samples_boundary: 21
       dtime_max: 5
       patience_counter: 5
+      max_iterations: 10000
       num_step_gen: 5

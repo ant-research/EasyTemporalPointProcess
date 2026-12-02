@@ -44,6 +44,7 @@ class BaseModel(nn.Module):
                                               patience_counter=self.gen_config.patience_counter,
                                               num_samples_boundary=self.gen_config.num_samples_boundary,
                                               dtime_max=self.gen_config.dtime_max,
+                                              max_iterations=self.gen_config.max_iterations,
                                               device=self.device)
 
     @staticmethod
