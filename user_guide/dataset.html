@@ -154,10 +154,19 @@ provide the three fields read by the loader:</p>
 <p>JSON data represents each event sequence as one record. The loader reads four
 columns: <code class="docutils literal notranslate"><span class="pre">time_since_start</span></code>, <code class="docutils literal notranslate"><span class="pre">time_since_last_event</span></code>, <code class="docutils literal notranslate"><span class="pre">type_event</span></code>, and
 <code class="docutils literal notranslate"><span class="pre">dim_process</span></code>. The first three are equally sized arrays; <code class="docutils literal notranslate"><span class="pre">dim_process</span></code> is
-the same scalar number of unpadded event types for every record. Local JSON
-paths must end in <code class="docutils literal notranslate"><span class="pre">.json</span></code> and are loaded as the requested split. Hosted
-dataset identifiers must start with <code class="docutils literal notranslate"><span class="pre">easytpp</span></code>. For a Hugging Face dataset, <code class="docutils literal notranslate"><span class="pre">dev</span></code>
-is mapped to its <code class="docutils literal notranslate"><span class="pre">validation</span></code> split.</p>
+the same scalar number of unpadded event types for every record. Local <code class="docutils literal notranslate"><span class="pre">.json</span></code>
+and <code class="docutils literal notranslate"><span class="pre">.jsonl</span></code> files support both JSON arrays and JSON lines.</p>
+<p>The optional data config field <code class="docutils literal notranslate"><span class="pre">source</span></code> accepts <code class="docutils literal notranslate"><span class="pre">auto</span></code> (default), <code class="docutils literal notranslate"><span class="pre">hub</span></code>,
+<code class="docutils literal notranslate"><span class="pre">json</span></code>, <code class="docutils literal notranslate"><span class="pre">jsonl</span></code>, or <code class="docutils literal notranslate"><span class="pre">pkl</span></code>; <code class="docutils literal notranslate"><span class="pre">data_format</span></code> remains <code class="docutils literal notranslate"><span class="pre">json</span></code> or <code class="docutils literal notranslate"><span class="pre">pkl</span></code>.
+In auto mode, existing local paths take priority. A directory is searched for
+<code class="docutils literal notranslate"><span class="pre">&lt;split&gt;.json</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;split&gt;.jsonl</span></code>, or <code class="docutils literal notranslate"><span class="pre">&lt;split&gt;.pkl</span></code>; validation filenames may
+use <code class="docutils literal notranslate"><span class="pre">dev</span></code>, <code class="docutils literal notranslate"><span class="pre">validation</span></code>, or <code class="docutils literal notranslate"><span class="pre">valid</span></code>. Otherwise, an identifier of the form
+<code class="docutils literal notranslate"><span class="pre">owner/name</span></code> without a file suffix selects the Hugging Face Hub. Missing
+paths raise <code class="docutils literal notranslate"><span class="pre">FileNotFoundError</span></code> with the accepted forms (or directory contents).
+Explicit <code class="docutils literal notranslate"><span class="pre">source:</span> <span class="pre">hub</span></code> selects the Hub directly; <code class="docutils literal notranslate"><span class="pre">source:</span> <span class="pre">json</span></code>, <code class="docutils literal notranslate"><span class="pre">jsonl</span></code>,
+or <code class="docutils literal notranslate"><span class="pre">pkl</span></code> selects a local reader even when a file has a different extension.
+Per-split <code class="docutils literal notranslate"><span class="pre">train_dir</span></code>, <code class="docutils literal notranslate"><span class="pre">valid_dir</span></code>, and <code class="docutils literal notranslate"><span class="pre">test_dir</span></code> remain supported.
+For a Hugging Face dataset, <code class="docutils literal notranslate"><span class="pre">dev</span></code> is mapped to its <code class="docutils literal notranslate"><span class="pre">validation</span></code> split.</p>
 <p>All EasyTPP benchmark datasets are published under the <a class="reference external" href="https://huggingface.co/easytpp">EasyTPP Hugging Face
 organization</a>. Set all three paths to a
 dataset identifier such as <code class="docutils literal notranslate"><span class="pre">easytpp/taxi</span></code>; the loader selects <code class="docutils literal notranslate"><span class="pre">train</span></code>,
