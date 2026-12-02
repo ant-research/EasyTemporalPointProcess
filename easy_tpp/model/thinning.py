@@ -19,7 +19,7 @@ class EventSampler(nn.Module):
 
         Args:
             num_sample (int): number of sampled next event times via thinning algo for computing predictions.
-            num_exp (int): number of i.i.d. Exp(intensity_bound) draws at one time in thinning algorithm
+            num_exp (int): number of i.i.d. Exp(1) draws per proposal chunk in cumulative-bound space
             over_sample_rate (float): multiplier for the intensity up bound.
             num_samples_boundary (int): lower bound on the number of intensity-bound grid points
                 since 0.5.0; the effective count is max(num_samples_boundary, MIN_BOUND_GRID_POINTS).
@@ -148,7 +148,8 @@ class EventSampler(nn.Module):
         Args:
             unif_numbers (tensor): [batch_size, max_len, num_sample, num_exp], sampled uniform random number.
             sample_rate (tensor): [batch_size, max_len], or per-stream
-                [batch_size, max_len, num_sample], sample rate (intensity).
+                [batch_size, max_len, num_sample], or per-proposal
+                [batch_size, max_len, num_sample, num_exp], sample rate (intensity).
             total_intensities (tensor): [batch_size, seq_len, num_sample, num_exp]
             exp_numbers (tensor): [batch_size, seq_len, num_sample, num_exp]: sampled exp numbers (delta in Algorithm 2).
             dtime_boundary (tensor): [batch_size, seq_len], optional window end.
@@ -158,11 +159,11 @@ class EventSampler(nn.Module):
         """
 
         # [batch_size, max_len, num_sample, num_exp]
-        stream_rate = sample_rate[..., None] if sample_rate.dim() == 2 else sample_rate
-        criterion = unif_numbers * stream_rate[..., None] / total_intensities
-        
+        proposal_rate = sample_rate
+        while proposal_rate.dim() < total_intensities.dim():
+            proposal_rate = proposal_rate.unsqueeze(-1)
         # [batch_size, max_len, num_sample, num_exp]
-        masked_crit_less_than_1 = torch.where(criterion<1,1,0)
+        masked_crit_less_than_1 = (unif_numbers * proposal_rate < total_intensities).long()
         
         # [batch_size, max_len, num_sample]
         non_accepted_filter = (1-masked_crit_less_than_1).all(dim=3)
@@ -176,8 +177,8 @@ class EventSampler(nn.Module):
         
         # [batch_size, max_len, num_sample,1]
         if dtime_boundary is None:
-            dtime_boundary = torch.full_like(sample_rate[..., 0] if sample_rate.dim() == 3 else sample_rate,
-                                             self.dtime_max)
+            dtime_boundary = torch.full_like(sample_rate.reshape(*sample_rate.shape[:2], -1)[..., 0],
+                                            self.dtime_max)
         result = torch.where(non_accepted_filter.unsqueeze(3), dtime_boundary[:, :, None, None], result_non_accepted_unfiltered)
         
         # [batch_size, max_len, num_sample]
@@ -192,7 +193,9 @@ class EventSampler(nn.Module):
         Thinning with a piecewise-constant dominating rate follows Lewis &
         Shedler (1979) / Ogata (1981). Proposals and the bound grid use
         [0, dtime_boundary]. Samples without an event in this finite window
-        are censored at its boundary. num_exp
+        are censored at its boundary. Each chunk draws Exp(1) increments in
+        cumulative-bound space and inverts the piecewise-linear integral,
+        allowing proposals to cross any number of segments in one pass. num_exp
         controls the proposal chunk size, not the number of attempts. If an
         in-window proposal exceeds the bound, restart that interval with an
         increased bound, at most patience_counter times; then raise rather
@@ -219,11 +222,14 @@ class EventSampler(nn.Module):
 
         res = boundary[..., None].expand(*boundary.shape, self.num_sample).clone()
         finished = (res == 0)
-        cursor = torch.zeros_like(res)
-        segment = torch.zeros_like(res, dtype=torch.long)
+        # Store B(cursor) directly, avoiding a time-to-integral conversion on
+        # every pass. A bound violation resets it along with the interval.
+        cursor_mass = torch.zeros_like(res)
+        unit_rate = torch.ones_like(res)
         num_segments = bounds.size(-1)
-        segment_fractions = torch.linspace(0, 1, num_segments + 1,
-                                           device=time_seq.device, dtype=time_seq.dtype)[1:]
+        segment_width = boundary[..., None] / num_segments
+        cumulative_bound = torch.cat((torch.zeros_like(boundary[..., None]),
+                                      (bounds * segment_width).cumsum(-1)), dim=-1)
         retries = torch.zeros_like(boundary, dtype=torch.long)
         iterations = 0
         while not finished.all():
@@ -236,41 +242,46 @@ class EventSampler(nn.Module):
                     'Try more num_samples_boundary or a smaller dtime_max.'
                 )
 
-            # Streams in the same interval may be in different segments.
-            rate = bounds.gather(-1, segment)
-            segment_end = boundary[..., None] * segment_fractions[segment]
-            proposals = self.sample_exp_distribution(rate).cumsum(dim=-1) + cursor[..., None]
+            proposal_mass = (self.sample_exp_distribution(unit_rate).cumsum(dim=-1)
+                             + cursor_mass[..., None])
+            flat_mass = proposal_mass.flatten(2).contiguous()
+            # At a knot use the segment to its right. Extend the final segment
+            # for out-of-window proposals; they are masked before evaluation.
+            proposal_segment = (torch.searchsorted(cumulative_bound, flat_mass, right=True) - 1
+                                ).clamp(0, num_segments - 1)
+            flat_rate = bounds.gather(-1, proposal_segment)
+            proposals = (segment_width * proposal_segment
+                         + (flat_mass - cumulative_bound.gather(-1, proposal_segment)) / flat_rate
+                         ).reshape_as(proposal_mass)
+            rate = flat_rate.reshape_as(proposals)
             active = ~finished
-            within_segment = (proposals <= segment_end[..., None]) & active[..., None]
+            within_window = ((proposal_mass <= cumulative_bound[..., -1, None, None])
+                             & active[..., None])
             total = torch.zeros_like(proposals)
-            if within_segment.any():
+            if within_window.any():
                 # Model APIs require rectangular [batch, seq, samples] inputs.
-                # Replace out-of-segment proposals with dummy zeros, never
+                # Replace out-of-window proposals with dummy zeros, never
                 # evaluate those future times, and mask the dummy results.
-                eval_times = proposals.masked_fill(~within_segment, 0)
+                eval_times = proposals.masked_fill(~within_window, 0)
                 total = intensity_fn(
                     time_seq, time_delta_seq, event_seq, eval_times.flatten(2),
                     max_steps=time_seq.size(1), compute_last_step_only=compute_last_step_only,
-                ).sum(dim=-1).reshape_as(proposals).detach().masked_fill(~within_segment, 0)
+                ).sum(dim=-1).reshape_as(proposals).detach().masked_fill(~within_window, 0)
 
-            # Reduce over streams *within each segment*, so a violation cannot
+            # Reduce proposals and streams within each segment, so a violation cannot
             # inflate unrelated segment bounds. Retries still count per interval.
             observed_max = torch.zeros_like(bounds).scatter_reduce_(
-                -1, segment, total.amax(dim=-1), reduce='amax', include_self=True)
+                -1, proposal_segment, total.flatten(2), reduce='amax', include_self=True)
             violated_segments = observed_max > bounds
             violated = violated_segments.any(dim=-1)
-            uniforms = self.sample_uniform_distribution(rate)
-            accepted = (uniforms * rate[..., None] < total).any(dim=-1)
+            uniforms = self.sample_uniform_distribution(unit_rate)
+            accepted = (uniforms * rate < total).any(dim=-1)
             candidate = self.sample_accept(uniforms, rate, total, proposals, boundary)
             usable = active & ~violated[..., None]
             res = torch.where(usable & accepted, candidate, res)
-            crossed = proposals[..., -1] > segment_end
-            finished = finished | (usable & (accepted | (crossed & (segment == num_segments - 1))))
-            # By exponential memorylessness, discard proposals past this
-            # segment and draw afresh at its endpoint using the next rate.
-            cursor = torch.where(usable, torch.minimum(proposals[..., -1], segment_end), cursor)
-            segment = torch.where(usable & ~accepted & crossed,
-                                  (segment + 1).clamp_max(num_segments - 1), segment)
+            crossed = proposal_mass[..., -1] > cumulative_bound[..., -1, None]
+            finished = finished | (usable & (accepted | crossed))
+            cursor_mass = torch.where(usable, proposal_mass[..., -1], cursor_mass)
 
             if violated.any():
                 retries = retries + violated
@@ -278,10 +289,11 @@ class EventSampler(nn.Module):
                     raise RuntimeError('Thinning intensity bound exceeded after patience_counter retries.')
                 larger_bound = observed_max * max(self.over_sample_rate, 1.1)
                 bounds = torch.where(violated_segments, larger_bound, bounds)
+                cumulative_bound = torch.cat((torch.zeros_like(boundary[..., None]),
+                                              (bounds * segment_width).cumsum(-1)), dim=-1)
                 # Discard every draw from the invalid envelope for this interval.
                 res = torch.where(violated[..., None], boundary[..., None], res)
-                cursor = torch.where(violated[..., None], 0, cursor)
-                segment = torch.where(violated[..., None], 0, segment)
+                cursor_mass = torch.where(violated[..., None], 0, cursor_mass)
                 finished = finished & ~violated[..., None]
 
         return res, torch.ones_like(res) / self.num_sample
