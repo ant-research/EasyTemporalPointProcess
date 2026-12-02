@@ -1,7 +1,12 @@
 import os
+import json
+import pickle
+from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
 
-from easy_tpp.config_factory import DataSpecConfig
+from easy_tpp.config_factory import DataConfig, DataSpecConfig
 from easy_tpp.utils import load_json
 from easy_tpp.preprocess.data_loader import TPPDataLoader
 from easy_tpp.preprocess.dataset import TPPDataset, EventTokenizer, get_data_loader
@@ -51,6 +56,143 @@ class TestDataLoader(unittest.TestCase):
         for batch in self.data_loader:
             self.assertEqual(len(batch['time_seqs']), len(batch['time_delta_seqs']))
             self.assertEqual(len(batch['time_seqs']), len(batch['type_seqs']))
+
+
+class TestDataSourceDetection(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+        self.root = Path(self.temp_dir.name)
+        self.records = [{
+            'dim_process': 3,
+            'time_since_start': [0.0, 2.0],
+            'time_since_last_event': [0.0, 2.0],
+            'type_event': [0, 1],
+        }] * 2
+        self.expected = {
+            'time_seqs': [record['time_since_start'] for record in self.records],
+            'time_delta_seqs': [record['time_since_last_event'] for record in self.records],
+            'type_seqs': [record['type_event'] for record in self.records],
+        }
+
+    def make_loader(self, path, source='auto', data_format='json', **specs):
+        config = DataConfig(
+            str(path), str(path), str(path), data_format,
+            specs=DataSpecConfig(num_event_types=3, **specs), source=source,
+        )
+        return TPPDataLoader(config)
+
+    def write_json(self, path, lines=False):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        contents = '\n'.join(json.dumps(record) for record in self.records) if lines else json.dumps(self.records)
+        path.write_text(contents, encoding='utf-8')
+        return path
+
+    def test_local_json_formats(self):
+        for filename, lines in (('array.json', False), ('lines.jsonl', True), ('lines.json', True)):
+            with self.subTest(filename=filename):
+                path = self.write_json(self.root / filename, lines=lines)
+                self.assertEqual(self.make_loader(path).build_input(path, 'json', 'train'), self.expected)
+
+    def test_local_split_directories_and_validation_aliases(self):
+        self.write_json(self.root / 'train.json')
+        self.write_json(self.root / 'test.jsonl', lines=True)
+        loader = self.make_loader(self.root)
+        for dev_name in ('dev', 'validation', 'valid'):
+            with self.subTest(dev_name=dev_name):
+                dev_path = self.write_json(self.root / (dev_name + '.json'))
+                for split in ('train', 'dev', 'test'):
+                    self.assertEqual(loader.build_input(self.root, 'json', split), self.expected)
+                dev_path.unlink()
+
+    def test_easytpp_local_path_uses_json_builder(self):
+        from datasets import load_dataset
+
+        # The relative spelling reproduced the old startswith('easytpp') bug.
+        self.write_json(self.root / 'easytpp_x' / 'train.json')
+        self.write_json(self.root / 'easytpp' / 'train.json')
+        previous_dir = os.getcwd()
+        try:
+            os.chdir(self.root)
+            for spelling in ('easytpp_x/train.json', './easytpp/train.json'):
+                with self.subTest(path=spelling):
+                    with patch('datasets.load_dataset', wraps=load_dataset) as load:
+                        data = self.make_loader(spelling).build_input(spelling, 'json', 'train')
+                    self.assertEqual(data, self.expected)
+                    load.assert_called_once_with('json', data_files={'train': str(Path(spelling))}, split='train')
+        finally:
+            os.chdir(previous_dir)
+
+    def test_hub_id_detection_and_explicit_override(self):
+        columns = {key: [record[key] for record in self.records] for key in self.records[0]}
+        (self.root / 'easytpp' / 'taxi').mkdir(parents=True)
+        for source, dataset_id in (('auto', 'easytpp/taxi'), ('auto', 'another/dataset'),
+                                   ('hub', 'easytpp/taxi')):
+            with self.subTest(source=source, dataset_id=dataset_id):
+                with patch('datasets.load_dataset', return_value=columns) as load:
+                    loader = self.make_loader(dataset_id, source=source)
+                    self.assertEqual(loader.build_input(dataset_id, 'json', 'dev'), self.expected)
+                load.assert_called_once_with(dataset_id, split='validation')
+        with patch('datasets.load_dataset', return_value=columns) as load:
+            local_path = self.root / 'easytpp' / 'taxi'
+            with self.assertRaises(FileNotFoundError):
+                self.make_loader(local_path).build_input(local_path, 'json', 'train')
+            load.assert_not_called()
+            loader = self.make_loader(local_path, source='hub')
+            self.assertEqual(loader.build_input(local_path, 'json', 'train'), self.expected)
+            load.assert_called_once_with(str(local_path), split='train')
+
+    def test_missing_path(self):
+        path = self.root / 'missing.jsonl'
+        with patch('datasets.load_dataset') as load:
+            with self.assertRaises(FileNotFoundError) as error:
+                self.make_loader(path).build_input(path, 'json', 'train')
+            load.assert_not_called()
+        message = str(error.exception)
+        for text in (str(path), '.json', '.jsonl', '.pkl', 'directory', 'owner/name'):
+            self.assertIn(text, message)
+
+    def test_directory_error_lists_contents(self):
+        self.write_json(self.root / 'unexpected.json')
+        with self.assertRaises(FileNotFoundError) as error:
+            self.make_loader(self.root).build_input(self.root, 'json', 'dev')
+        for text in ('unexpected.json', 'dev.json', 'validation.jsonl', 'valid.pkl'):
+            self.assertIn(text, str(error.exception))
+
+    def test_explicit_jsonl_ignores_file_extension(self):
+        path = self.write_json(self.root / 'events.txt', lines=True)
+        self.assertEqual(self.make_loader(path, source='jsonl').build_input(path, 'json', 'train'), self.expected)
+
+    def test_invalid_source(self):
+        with self.assertRaisesRegex(ValueError, 'Unsupported data source'):
+            self.make_loader('owner/name', source='invalid').build_input('owner/name', 'json', 'train')
+
+    def test_pickle_file_and_directory(self):
+        events = [dict(time_since_start=time, time_since_last_event=delta, type_event=mark)
+                  for time, delta, mark in zip(self.records[0]['time_since_start'],
+                                               self.records[0]['time_since_last_event'],
+                                               self.records[0]['type_event'])]
+        for split, filename in (('train', 'train.pkl'), ('dev', 'valid.pkl')):
+            path = self.root / filename
+            with path.open('wb') as stream:
+                pickle.dump({'dim_process': 3, split: [events, events]}, stream)
+            for source_path in (path, self.root):
+                self.assertEqual(self.make_loader(source_path, data_format='pkl').build_input(
+                    source_path, 'pkl', split), self.expected)
+
+    def test_source_config_round_trip(self):
+        self.assertEqual(DataConfig('a.json', 'b.json', 'c.json', 'json',
+                                    specs=DataSpecConfig(num_event_types=3)).source, 'auto')
+        for source in ('auto', 'hub', 'json', 'jsonl', 'pkl'):
+            config = self.make_loader('owner/name', source=source).data_config
+            self.assertEqual(DataConfig.parse_from_yaml_config(config.get_yaml_config()).source, source)
+            self.assertEqual(config.copy().source, source)
+
+    def test_time_scale_uses_source_detection(self):
+        self.write_json(self.root / 'train.jsonl', lines=True)
+        loader = self.make_loader(self.root, rescale_time=True)
+        self.assertEqual(loader._resolve_time_scale(), 2.0)
+        self.assertEqual(loader.build_input(self.root, 'json', 'train')['time_seqs'], [[0.0, 1.0]] * 2)
 
 
 class TestTimeRescaling(unittest.TestCase):

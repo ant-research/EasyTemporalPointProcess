@@ -66,7 +66,7 @@ class DataSpecConfig(Config):
 
 @Config.register('data_config')
 class DataConfig(Config):
-    def __init__(self, train_dir, valid_dir, test_dir, data_format, specs=None):
+    def __init__(self, train_dir, valid_dir, test_dir, data_format, specs=None, **kwargs):
         """Initialize the DataConfig object.
 
         Args:
@@ -80,6 +80,7 @@ class DataConfig(Config):
         self.test_dir = test_dir
         self.data_specs = specs or DataSpecConfig()
         self.data_format = train_dir.split('.')[-1] if data_format is None else data_format
+        self.source = kwargs.get('source', 'auto')
 
     def get_yaml_config(self):
         """Return the config in dict (yaml compatible) format.
@@ -92,6 +93,7 @@ class DataConfig(Config):
             'valid_dir': self.valid_dir,
             'test_dir': self.test_dir,
             'data_format': self.data_format,
+            'source': self.source,
             'data_specs': self.data_specs.get_yaml_config(),
         }
 
@@ -110,6 +112,7 @@ class DataConfig(Config):
             valid_dir=yaml_config.get('valid_dir'),
             test_dir=yaml_config.get('test_dir'),
             data_format=yaml_config.get('data_format'),
+            source=yaml_config.get('source', 'auto'),
             specs=DataSpecConfig.parse_from_yaml_config(yaml_config.get('data_specs'))
         )
 

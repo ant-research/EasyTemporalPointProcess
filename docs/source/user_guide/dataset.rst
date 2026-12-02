@@ -45,10 +45,20 @@ JSON and Hugging Face datasets
 JSON data represents each event sequence as one record. The loader reads four
 columns: ``time_since_start``, ``time_since_last_event``, ``type_event``, and
 ``dim_process``. The first three are equally sized arrays; ``dim_process`` is
-the same scalar number of unpadded event types for every record. Local JSON
-paths must end in ``.json`` and are loaded as the requested split. Hosted
-dataset identifiers must start with ``easytpp``. For a Hugging Face dataset, ``dev``
-is mapped to its ``validation`` split.
+the same scalar number of unpadded event types for every record. Local ``.json``
+and ``.jsonl`` files support both JSON arrays and JSON lines.
+
+The optional data config field ``source`` accepts ``auto`` (default), ``hub``,
+``json``, ``jsonl``, or ``pkl``; ``data_format`` remains ``json`` or ``pkl``.
+In auto mode, existing local paths take priority. A directory is searched for
+``<split>.json``, ``<split>.jsonl``, or ``<split>.pkl``; validation filenames may
+use ``dev``, ``validation``, or ``valid``. Otherwise, an identifier of the form
+``owner/name`` without a file suffix selects the Hugging Face Hub. Missing
+paths raise ``FileNotFoundError`` with the accepted forms (or directory contents).
+Explicit ``source: hub`` selects the Hub directly; ``source: json``, ``jsonl``,
+or ``pkl`` selects a local reader even when a file has a different extension.
+Per-split ``train_dir``, ``valid_dir``, and ``test_dir`` remain supported.
+For a Hugging Face dataset, ``dev`` is mapped to its ``validation`` split.
 
 All EasyTPP benchmark datasets are published under the `EasyTPP Hugging Face
 organization <https://huggingface.co/easytpp>`_. Set all three paths to a

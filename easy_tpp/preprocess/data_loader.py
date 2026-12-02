@@ -1,5 +1,8 @@
-import numpy as np
 from collections import Counter
+from pathlib import Path
+import re
+
+import numpy as np
 from easy_tpp.preprocess.dataset import TPPDataset
 from easy_tpp.preprocess.dataset import get_data_loader
 from easy_tpp.preprocess.event_tokenizer import EventTokenizer
@@ -33,13 +36,7 @@ class TPPDataLoader:
                 "Set data_specs.time_scale explicitly."
             )
 
-        data_format = self.data_config.data_format
-        if data_format == 'pkl':
-            train_data = self._build_input_from_pkl(train_dir, 'train')
-        elif data_format == 'json':
-            train_data = self._build_input_from_json(train_dir, 'train')
-        else:
-            raise ValueError(f"Unsupported file format: {data_format}")
+        train_data = self._load_input(train_dir, self.data_config.data_format, 'train')
 
         time_deltas = [delta for seq in train_data['time_delta_seqs'] for delta in seq[1:]]
         scale = np.mean(time_deltas) if time_deltas else None
@@ -64,12 +61,7 @@ class TPPDataLoader:
             dict: Dictionary containing sequences of event times, types, and intervals.
         """
 
-        if data_format == 'pkl':
-            data = self._build_input_from_pkl(source_dir, split)
-        elif data_format == 'json':
-            data = self._build_input_from_json(source_dir, split)
-        else:
-            raise ValueError(f"Unsupported file format: {data_format}")
+        data = self._load_input(source_dir, data_format, split)
 
         if self.rescale_time:
             time_scale = self._resolve_time_scale()
@@ -79,6 +71,55 @@ class TPPDataLoader:
             ]
 
         return data
+
+    def _resolve_source(self, source_dir, split):
+        """Resolve local files before considering a Hugging Face dataset id."""
+        source = getattr(self.data_config, 'source', 'auto')
+        if source not in ('auto', 'hub', 'json', 'jsonl', 'pkl'):
+            raise ValueError(f"Unsupported data source: {source!r}. Expected auto, hub, json, jsonl, or pkl.")
+        if source == 'hub':
+            return str(source_dir), source
+
+        path = Path(source_dir)
+        suffixes = ('.json', '.jsonl', '.pkl') if source == 'auto' else ('.' + source,)
+        if path.is_dir():
+            split_names = (split,)
+            if split in ('dev', 'validation', 'valid'):
+                split_names = (split,) + tuple(name for name in ('dev', 'validation', 'valid') if name != split)
+            candidates = [path / (name + suffix) for name in split_names for suffix in suffixes]
+            for candidate in candidates:
+                if candidate.is_file():
+                    return str(candidate), candidate.suffix[1:]
+            found = ', '.join(sorted(entry.name for entry in path.iterdir())) or '(empty)'
+            expected = ', '.join(candidate.name for candidate in candidates)
+            raise FileNotFoundError(
+                f"No data for split {split!r} in {str(path)!r}. Expected: {expected}. Found: {found}."
+            )
+        if path.is_file():
+            if source != 'auto':
+                return str(path), source
+            if path.suffix.lower() in suffixes:
+                return str(path), path.suffix.lower()[1:]
+            raise ValueError(f"Unsupported local data file {str(path)!r}; expected .json, .jsonl, or .pkl.")
+        if (source == 'auto' and not path.suffix
+                and re.fullmatch(r'[\w-]+/[\w.-]+', str(source_dir))):
+            return str(source_dir), 'hub'
+        raise FileNotFoundError(
+            f"Data source {str(source_dir)!r} was not found. Expected an existing .json, .jsonl, or .pkl "
+            "file, a directory containing <split>.json/.jsonl/.pkl, or a Hub id 'owner/name' "
+            "without a file suffix. Use source='hub' to explicitly select the Hub."
+        )
+
+    def _load_input(self, source_dir, data_format, split):
+        """Load unscaled input while retaining the supported data_format values."""
+        if data_format == 'jsonl':  # inferred from a .jsonl train_dir when data_format is omitted
+            data_format = 'json'
+        if data_format not in ('json', 'pkl'):
+            raise ValueError(f"Unsupported file format: {data_format}")
+        source_dir, source = self._resolve_source(source_dir, split)
+        if source == 'pkl':
+            return self._build_input_from_pkl(source_dir, split)
+        return self._build_input_from_json(source_dir, split, source=source)
 
     def _build_input_from_pkl(self, source_dir, split):
         """Load and process data from a pickle file.
@@ -94,14 +135,17 @@ class TPPDataLoader:
         py_assert(data["dim_process"] == self.num_event_types,
                   ValueError, "Inconsistent dim_process in different splits.")
 
-        source_data = data[split]
+        split_key = split
+        if split in ('dev', 'validation', 'valid') and split not in data:
+            split_key = next((name for name in ('dev', 'validation', 'valid') if name in data), split)
+        source_data = data[split_key]
         return {
             'time_seqs': [[x["time_since_start"] for x in seq] for seq in source_data],
             'type_seqs': [[x["type_event"] for x in seq] for seq in source_data],
             'time_delta_seqs': [[x["time_since_last_event"] for x in seq] for seq in source_data]
         }
 
-    def _build_input_from_json(self, source_dir, split):
+    def _build_input_from_json(self, source_dir, split, source=None):
         """Load and process data from a JSON file.
 
         Args:
@@ -111,14 +155,17 @@ class TPPDataLoader:
         Returns:
             dict: Dictionary with processed event sequences.
         """
+        if source is None:
+            source_dir, source = self._resolve_source(source_dir, split)
+        if source == 'pkl':
+            return self._build_input_from_pkl(source_dir, split)
+
         from datasets import load_dataset
-        split_mapped = 'validation' if split == 'dev' else split
-        if source_dir.endswith('.json'):
+        split_mapped = 'validation' if split in ('dev', 'valid', 'validation') else split
+        if source in ('json', 'jsonl'):
             data = load_dataset('json', data_files={split_mapped: source_dir}, split=split_mapped)
-        elif source_dir.startswith('easytpp'):
-            data = load_dataset(source_dir, split=split_mapped)
         else:
-            raise ValueError("Unsupported source directory format for JSON.")
+            data = load_dataset(source_dir, split=split_mapped)
 
         py_assert(data['dim_process'][0] == self.num_event_types,
                   ValueError, "Inconsistent dim_process in different splits.")
