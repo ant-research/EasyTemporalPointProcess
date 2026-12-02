@@ -11,6 +11,11 @@ class MetricsHelper:
     _registry_center = defaultdict(tuple)
 
     @staticmethod
+    def is_registered_metric(name):
+        """Check registration without warning or changing the registry."""
+        return name in MetricsHelper._registry_center
+
+    @staticmethod
     def get_metric_function(name):
         if name in MetricsHelper._registry_center:
             return MetricsHelper._registry_center[name][0]

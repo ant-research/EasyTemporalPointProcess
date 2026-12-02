@@ -3,7 +3,7 @@
 import torch
 from torch.utils.tensorboard import SummaryWriter
 
-from easy_tpp.utils import RunnerPhase, set_optimizer, set_device
+from easy_tpp.utils import MetricsHelper, RunnerPhase, set_optimizer, set_device
 
 
 class ModelWrapper:
@@ -20,6 +20,10 @@ class ModelWrapper:
         self.base_config = base_config
         self.model_config = model_config
         self.trainer_config = trainer_config
+        self.needs_prediction = any(
+            MetricsHelper.is_registered_metric(name)
+            for name in (getattr(trainer_config, 'metrics', None) or [])
+        )
         
         self.model_id = self.base_config.model_id
         # Sometimes PyTorch may not switch the active device context for all operations
@@ -131,11 +135,7 @@ class ModelWrapper:
                 (loss / num_event).backward()
                 self.opt.step()
             else:  # by default we do not do evaluation on train set which may take a long time
-                needs_prediction = any(
-                    metric in ('rmse', 'acc')
-                    for metric in (self.trainer_config.metrics or [])
-                )
-                if self.model.event_sampler and needs_prediction:
+                if self.model.event_sampler and self.needs_prediction:
                     self.model.eval()
                     with torch.no_grad():
                         if batch['time_delta_seqs'] is not None and batch['type_seqs'] is not None:
