@@ -66,9 +66,12 @@ class EventSampler(nn.Module):
 
         G is max(num_samples_boundary, MIN_BOUND_GRID_POINTS).
         Each segment uses the larger total intensity at its two endpoints,
-        multiplied by over_sample_rate. For nonmonotone intensities this grid
-        envelope can miss a peak; draw_next_time_one_step detects observed
-        violations and retries the affected interval with corrected bounds.
+        multiplied by over_sample_rate. Sampling is exact when these bounds
+        dominate the intensity throughout each segment. For general neural
+        intensities the grid-derived bounds are an approximation: a narrow peak
+        between grid points can be missed. Raise num_samples_boundary and/or
+        over_sample_rate to improve coverage. Observed violations trigger
+        retries of the affected interval, but cannot detect unobserved peaks.
         """
         seq_len = time_seq.size(1)
 
@@ -201,6 +204,15 @@ class EventSampler(nn.Module):
         increased bound, at most patience_counter times; then raise rather
         than silently return samples from an invalid envelope.
 
+        The grid has max(num_samples_boundary, MIN_BOUND_GRID_POINTS) points
+        (at least 21); each segment's larger endpoint total intensity is
+        multiplied by over_sample_rate. Sampling is exact when these bounds
+        dominate the intensity. For general neural intensities they are an
+        approximation: a narrow peak between grid points can be missed, even
+        with violation retries. Raise num_samples_boundary and/or
+        over_sample_rate to improve coverage. After max_iterations proposal
+        passes per call, unfinished sampling raises RuntimeError.
+
         Args:
             time_seq (tensor): [batch_size, seq_len], timestamp seqs.
             time_delta_seq (tensor): [batch_size, seq_len], time delta seqs.
@@ -257,7 +269,7 @@ class EventSampler(nn.Module):
             active = ~finished
             within_window = ((proposal_mass <= cumulative_bound[..., -1, None, None])
                              & active[..., None])
-            total = torch.zeros_like(proposals)
+            total = bounds.new_zeros(proposals.shape)
             if within_window.any():
                 # Model APIs require rectangular [batch, seq, samples] inputs.
                 # Replace out-of-window proposals with dummy zeros, never
@@ -266,7 +278,7 @@ class EventSampler(nn.Module):
                 total = intensity_fn(
                     time_seq, time_delta_seq, event_seq, eval_times.flatten(2),
                     max_steps=time_seq.size(1), compute_last_step_only=compute_last_step_only,
-                ).sum(dim=-1).reshape_as(proposals).detach().masked_fill(~within_window, 0)
+                ).sum(dim=-1).reshape_as(proposals).detach().to(bounds.dtype).masked_fill(~within_window, 0)
 
             # Reduce proposals and streams within each segment, so a violation cannot
             # inflate unrelated segment bounds. Retries still count per interval.

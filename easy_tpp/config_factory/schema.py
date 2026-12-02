@@ -68,6 +68,7 @@ class ThinningConfig:
     num_exp: int = 500
     look_ahead_time: float = 10
     patience_counter: int = 5
+    max_iterations: int = 10000
     over_sample_rate: float = 5
     num_samples_boundary: int = 21
     dtime_max: float = 5

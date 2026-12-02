@@ -1,4 +1,5 @@
 import math
+import warnings
 
 import pytest
 import torch
@@ -93,6 +94,46 @@ def test_boundary_censors_samples_instead_of_dtime_max():
     sampler = make_sampler(num_sample=4)
     samples, _ = draw(sampler, intensity_function(torch.zeros_like), horizon=0.25)
     torch.testing.assert_close(samples, torch.full((1, 1, 4), 0.25))
+
+
+@pytest.mark.parametrize('in_window', [False, True])
+def test_float64_times_with_float32_intensity(monkeypatch, in_window):
+    sampler = make_sampler(num_sample=1, num_exp=1, max_iterations=1)
+    times = torch.zeros(1, 1, dtype=torch.float64)
+    boundary = torch.full_like(times, 1e-6)
+    calls = []
+
+    def intensity(times, dtimes, types, samples, **kwargs):
+        calls.append(samples.clone())
+        return torch.ones_like(samples, dtype=torch.float32)[..., None]
+
+    monkeypatch.setattr(sampler, 'sample_exp_distribution',
+                        lambda rate: rate.new_full((*rate.shape, 1), 1e-8 if in_window else 1.))
+    monkeypatch.setattr(sampler, 'sample_uniform_distribution',
+                        lambda rate: rate.new_zeros(*rate.shape, 1))
+    samples, _ = sampler.draw_next_time_one_step(
+        times, times.clone(), times.long(), boundary, intensity)
+    expected = torch.full_like(samples, 1e-8) if in_window else boundary[..., None]
+    torch.testing.assert_close(samples, expected, rtol=1e-6, atol=0)
+    assert samples.dtype == torch.float64
+    assert len(calls) == (2 if in_window else 1)
+
+
+def test_model_config_passes_max_iterations_without_unknown_key_warning():
+    from easy_tpp.config_factory.model_config import ModelConfig, ThinningConfig
+    from easy_tpp.model.basemodel import BaseModel
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        config = ModelConfig(
+            num_event_types=2, num_event_types_pad=3, pad_token_id=2,
+            thinning={'max_iterations': 7})
+        model = BaseModel(config)
+    assert not any('Unknown key' in str(warning.message) for warning in caught)
+    assert model.event_sampler.max_iterations == 7
+    assert config.get_yaml_config()['thinning']['max_iterations'] == 7
+    assert config.copy().thinning.max_iterations == 7
+    assert ThinningConfig().max_iterations == 10000
 
 
 def test_near_zero_intensity_censors_every_stream_in_one_pass(monkeypatch):
@@ -265,6 +306,35 @@ def test_exponential_intensity_matches_analytic_cdf(a, w, contract_cpu):
         # This case has a substantial atom at the boundary, too.
         assert (samples == 5).float().mean().item() == pytest.approx(
             math.exp(-hazard(torch.tensor(5.0)).item()), abs=0.02)
+
+
+def test_convex_intensity_matches_analytic_cdf_with_one_sample(contract_cpu):
+    torch.manual_seed(39)
+    sampler = make_sampler(num_sample=1, num_exp=4)
+    times = torch.zeros(1, 4000)
+    samples, weights = sampler.draw_next_time_one_step(
+        times, times.clone(), times.long(), torch.full_like(times, 4),
+        intensity_function(lambda t: 0.3 + 2 * (t - 1).square()))
+    hazard = lambda t: 0.3 * t + (2 / 3) * ((t - 1).pow(3) + 1)
+    assert samples.shape == (1, 4000, 1)
+    assert censored_ks(samples, hazard, 4) < 0.05
+    torch.testing.assert_close(weights, torch.ones_like(weights))
+
+
+@pytest.mark.xfail(strict=True, reason='grid-derived bounds are approximate; a peak between grid points can be missed')
+def test_missed_zero_baseline_peak_matches_analytic_cdf(contract_cpu):
+    torch.manual_seed(40)
+    sampler = make_sampler(num_sample=1, num_exp=4, num_samples_boundary=21)
+    times = torch.zeros(1, 4000)
+    # A compact pulse lies strictly between grid points 0 and 0.05. With
+    # zero baseline, the grid offers virtually no proposals to discover it.
+    start, end, height = 0.024, 0.026, 1000.
+    intensity = intensity_function(
+        lambda t: ((t >= start) & (t <= end)).to(t.dtype) * height)
+    samples, _ = sampler.draw_next_time_one_step(
+        times, times.clone(), times.long(), torch.ones_like(times), intensity)
+    hazard = lambda t: height * (t - start).clamp(min=0, max=end - start)
+    assert censored_ks(samples, hazard, 1) < 0.05
 
 
 def test_narrow_peak_retries_and_matches_analytic_cdf(monkeypatch, contract_cpu):
