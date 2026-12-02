@@ -2,7 +2,7 @@ from copy import deepcopy
 
 from easy_tpp.config_factory import schema
 
-from easy_tpp.config_factory.config import Config
+from easy_tpp.config_factory.config import Config, validate_model_id
 
 from easy_tpp.utils.const import Backend
 from easy_tpp.utils import logger
@@ -64,6 +64,7 @@ class BaseConfig(Config):
         """Initialize the Config class.
         """
         vars(self).update(schema.validate(schema.BaseConfig, kwargs, 'base_config'))
+        validate_model_id(self.model_id)
         self.backend = self.set_backend(self.backend)
 
     @staticmethod

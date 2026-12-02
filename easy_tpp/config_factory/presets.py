@@ -3,6 +3,8 @@ from importlib.resources import files
 
 from omegaconf import OmegaConf
 
+from easy_tpp.config_factory.config import validate_model_id
+
 
 def apply_overrides(config_dict, dotlist):
     """Return a fresh plain dictionary merged with OmegaConf CLI overrides."""
@@ -18,6 +20,7 @@ def preset(model, dataset, stage='train', overrides=None, base_dir='./checkpoint
     """
     from easy_tpp.config_factory.runner_config import RunnerConfig
 
+    validate_model_id(model)
     root = files('easy_tpp').joinpath('configs')
 
     def load(group, name):

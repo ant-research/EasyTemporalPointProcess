@@ -137,7 +137,7 @@ def test_thinning_boundary_default():
 
 
 MODELS = ('RMTPP', 'NHP', 'FullyNN', 'IntensityFree', 'ODETPP', 'SAHP',
-          'THP', 'AttNHP', 'ANHN', 'S2P2', 'ITHP', 'WSMTHP')
+          'THP', 'AttNHP', 'S2P2', 'ITHP', 'WSMTHP')
 DATASETS = {'taxi': 10, 'taobao': 17, 'amazon': 16, 'retweet': 3, 'stackoverflow': 22}
 EXAMPLE_PATH = Path(__file__).parents[1] / 'examples/configs/experiment_config.yaml'
 EXAMPLES = OmegaConf.load(EXAMPLE_PATH)
@@ -391,3 +391,18 @@ def test_hpo_resolves_plain_dict_interpolation(tmp_path, runner_config_setup):
     assert config.hpo_config.num_trials == 17
     assert config.runner_config.trainer_config.max_epoch == 17
     assert raw == original
+
+
+@pytest.mark.parametrize('source', ['preset', 'yaml', 'model_factory'])
+def test_removed_model_reports_alternatives(source):
+    message = 'ANHN was removed in EasyTPP 0.6.0; use AttNHP or another supported model'
+    with pytest.raises(ValueError) as caught:
+        if source == 'preset':
+            Config.preset('ANHN', 'taxi')
+        elif source == 'yaml':
+            BaseConfig.parse_from_yaml_config(
+                OmegaConf.create({'backend': 'torch', 'model_id': 'ANHN'}))
+        else:
+            from easy_tpp.model import BaseModel
+            BaseModel.generate_model_from_config(ModelConfig(model_id='ANHN'))
+    assert str(caught.value) == message

@@ -12,10 +12,6 @@ The public torch model classes are exported by ``easy_tpp.model``:
    :members:
    :show-inheritance:
 
-.. autoclass:: easy_tpp.model.ANHN
-   :members:
-   :show-inheritance:
-
 .. autoclass:: easy_tpp.model.AttNHP
    :members:
    :show-inheritance:

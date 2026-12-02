@@ -82,10 +82,9 @@ We provide reference implementations of various state-of-the-art TPP papers:
 |  8  |   ICLR'22   |    AttNHP     | [Transformer Embeddings of Irregularly Spaced Events and Their Participants](https://arxiv.org/abs/2201.00044)                           | [PyTorch](easy_tpp/model/attnhp.py)                                                                      |
 |  9  | NeurIPS'24  |    WSMTHP     | [Is Score Matching Suitable for Estimating Point Processes?](https://arxiv.org/abs/2410.04037)                                           | [PyTorch](easy_tpp/model/wsm_thp.py)                                                                     |
 | 10  | NeurIPS'25  |     S2P2      | [Deep Continuous-Time State-Space Models for Marked Event Sequences](https://openreview.net/pdf?id=74SvE2GZwW)                           | [PyTorch](easy_tpp/model/s2p2.py)                                                                        |
-| 11  | IJCNN'21 | ANHN | [Attentive Neural Hawkes Network](https://arxiv.org/abs/2211.11758) | [PyTorch](easy_tpp/model/anhn.py) |
-| 12  | KDD'24 | ITHP (iTHP) | [Interpretable Transformer Hawkes Process](https://arxiv.org/abs/2405.16059) | [PyTorch](easy_tpp/model/ithp.py) |
+| 11  | KDD'24 | ITHP (iTHP) | [Interpretable Transformer Hawkes Process](https://arxiv.org/abs/2405.16059) | [PyTorch](easy_tpp/model/ithp.py) |
 
-Version 0.5.1 exports these twelve model classes from `easy_tpp.model`,
+EasyTPP exports these eleven model classes from `easy_tpp.model`,
 alongside `BaseModel` and the `EventSampler` utility. Models live directly
 under `easy_tpp/model/`; use `easy_tpp.model_wrapper.ModelWrapper` for the
 wrapper. The `Torch*` class aliases remain available, but the old

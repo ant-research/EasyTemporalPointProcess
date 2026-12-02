@@ -1,6 +1,5 @@
 def test_flat_model_imports_and_aliases():
     from easy_tpp.model import (
-        ANHN,
         AttNHP,
         BaseModel,
         EventSampler,
@@ -12,7 +11,6 @@ def test_flat_model_imports_and_aliases():
         S2P2,
         SAHP,
         THP,
-        TorchANHN,
         TorchAttNHP,
         TorchBaseModel,
         TorchFullyNN,
@@ -29,7 +27,6 @@ def test_flat_model_imports_and_aliases():
     from easy_tpp.model.intensity_free import LogNormalMixtureDistribution
 
     alias_pairs = (
-        (ANHN, TorchANHN),
         (AttNHP, TorchAttNHP),
         (BaseModel, TorchBaseModel),
         (FullyNN, TorchFullyNN),

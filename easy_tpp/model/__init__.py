@@ -1,4 +1,3 @@
-from easy_tpp.model.anhn import ANHN
 from easy_tpp.model.attnhp import AttNHP
 from easy_tpp.model.basemodel import BaseModel, TorchBaseModel
 from easy_tpp.model.fullynn import FullyNN
@@ -13,7 +12,6 @@ from easy_tpp.model.thinning import EventSampler
 from easy_tpp.model.thp import THP
 from easy_tpp.model.wsm_thp import WSMTHP
 
-TorchANHN = ANHN
 TorchAttNHP = AttNHP
 TorchFullyNN = FullyNN
 TorchITHP = ITHP
@@ -27,7 +25,6 @@ TorchTHP = THP
 TorchWSMTHP = WSMTHP
 
 __all__ = [
-    'ANHN',
     'AttNHP',
     'FullyNN',
     'ITHP',
@@ -42,7 +39,6 @@ __all__ = [
     'BaseModel',
     'TorchBaseModel',
     'EventSampler',
-    'TorchANHN',
     'TorchAttNHP',
     'TorchFullyNN',
     'TorchITHP',

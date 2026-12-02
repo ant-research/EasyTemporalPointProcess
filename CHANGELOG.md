@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Removed
+- ANHN (attentive neural Hawkes network). Loading a config with model_id ANHN raises an error naming supported alternatives.
+
 ## 0.5.1
 
 Fixes from a review of 0.5.0.
