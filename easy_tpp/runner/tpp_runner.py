@@ -73,7 +73,7 @@ class TPPRunner(Runner):
         time_scale = getattr(self._data_loader, 'time_scale', None) or 1.0
         with open(str(model_dir) + '.preprocessing.json', 'w') as stream:
             json.dump({'time_scale': time_scale}, stream)
-        logger.critical(f'Save model to {model_dir}')
+        logger.info(f'Save model to {model_dir}')
         return
 
     def _load_model(self, model_dir, **kwargs):
@@ -95,7 +95,7 @@ class TPPRunner(Runner):
             self._compute_training_statistics()
             for name in missing_stats:
                 getattr(self.model, name).fill_(model_config.get(name, None))
-        logger.critical(f'Load model from {model_dir}')
+        logger.info(f'Load model from {model_dir}')
         return
 
     def _train_model(self, train_loader, valid_loader, **kwargs):
@@ -138,7 +138,7 @@ class TPPRunner(Runner):
                     message = f"[ Epoch {i} (test) ]: test " + MetricsHelper.metrics_dict_to_str(test_metrics)
                     logger.info(message)
 
-                logger.critical(message_valid)
+                logger.info(message_valid)
 
         self.model_wrapper.close_summary()
 
@@ -162,7 +162,7 @@ class TPPRunner(Runner):
 
         message = f"Evaluation result: " + MetricsHelper.metrics_dict_to_str(eval_metrics)
 
-        logger.critical(message)
+        logger.info(message)
 
         return eval_metrics
 
@@ -176,7 +176,7 @@ class TPPRunner(Runner):
 
         message = f'Save the prediction to pickle file pred.pkl'
 
-        logger.critical(message)
+        logger.info(message)
 
         save_pickle('pred.pkl', test_result)
 
