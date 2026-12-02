@@ -1,11 +1,35 @@
+import ast
 from copy import deepcopy
+from pathlib import Path
+import warnings
 from unittest.mock import patch
 
 import pytest
 from omegaconf import OmegaConf
 
-from easy_tpp.config_factory import Config, DataConfig, DataSpecConfig, ModelConfig
+from easy_tpp.config_factory import (Config, DataConfig, DataSpecConfig, ModelConfig,
+                                     RunnerConfig, BaseConfig, HPOConfig, apply_overrides)
 from easy_tpp.config_factory.model_config import TrainerConfig, ThinningConfig
+
+
+CONFIG_WARNING_PREFIX = r"^Unknown key '"
+
+
+def test_config_annotations_are_deferred():
+    """PEP 604 unions must not be evaluated when importing on older Python."""
+    factory = Path(__file__).parents[1] / 'easy_tpp/config_factory'
+    for path in factory.glob('*.py'):
+        tree = ast.parse(path.read_text(encoding='utf-8'))
+        annotations = [node.annotation for node in ast.walk(tree)
+                       if isinstance(node, (ast.arg, ast.AnnAssign)) and node.annotation is not None]
+        annotations.extend(node.returns for node in ast.walk(tree)
+                           if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                           and node.returns is not None)
+        if any(isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr)
+               for annotation in annotations for node in ast.walk(annotation)):
+            assert any(isinstance(node, ast.ImportFrom) and node.module == '__future__'
+                       and any(alias.name == 'annotations' for alias in node.names)
+                       for node in tree.body), path.name
 
 
 @pytest.mark.parametrize('value', [0, False, '', None])
@@ -28,6 +52,11 @@ def nondefault_configs():
                               patience_counter=8, over_sample_rate=9, num_samples_boundary=11,
                               dtime_max=12, num_step_gen=6)
     return [
+        BaseConfig(stage='train', backend='torch', dataset_id='taxi',
+                   runner_id='std_tpp', model_id='NHP', exp_id='test',
+                   base_dir='checkpoints', specs={'custom': [1, 2]}),
+        HPOConfig(framework_id='optuna', storage_uri='sqlite:///study.db',
+                  is_continuous=False, num_trials=3, num_jobs=2),
         specs,
         DataConfig('train.pkl', 'valid.pkl', 'test.pkl', 'json', specs=specs),
         TrainerConfig(seed=1, gpu=0, batch_size=3, max_epoch=2, shuffle=True,
@@ -71,11 +100,250 @@ def test_model_alias_and_unknown_keys():
     with patch('easy_tpp.config_factory.model_config.logger.warning') as warning:
         assert ModelConfig(dropout=0.4).dropout_rate == 0.4
         assert ModelConfig(dropout=0.4, dropout_rate=0.0).dropout_rate == 0.0
-        ModelConfig(typo=1)
+        with pytest.warns(FutureWarning, match=r'model_config.typo.*0.6.0'):
+            ModelConfig(typo=1)
     assert any('deprecated' in str(call) for call in warning.call_args_list)
-    assert any('typo' in str(call) for call in warning.call_args_list)
 
 
 def test_model_copy_with_thinning_object():
     config = ModelConfig(thinning=ThinningConfig(num_sample=3))
     assert config.copy().thinning.num_sample == 3
+
+
+def test_model_specs_none_roundtrip_and_copy():
+    config = ModelConfig(model_specs=None)
+    assert config.model_specs is None
+    assert config.get_yaml_config()['model_specs'] is None
+    assert config.copy().model_specs is None
+    assert ModelConfig.parse_from_yaml_config(
+        OmegaConf.create(config.get_yaml_config())).model_specs is None
+    assert ModelConfig().model_specs == {}
+
+
+@pytest.mark.parametrize('key', ['training', 'is_training'])
+@pytest.mark.parametrize('value', [None, False, True])
+def test_model_training_nullability_roundtrip_and_copy(key, value):
+    config = ModelConfig(**{key: value})
+    assert config.is_training is value
+    assert config.get_yaml_config()['training'] is value
+    assert config.copy().is_training is value
+    assert ModelConfig.parse_from_yaml_config(
+        OmegaConf.create(config.get_yaml_config())).is_training is value
+
+
+def test_thinning_boundary_default():
+    assert ThinningConfig().num_samples_boundary == 21
+
+
+MODELS = ('RMTPP', 'NHP', 'FullyNN', 'IntensityFree', 'ODETPP', 'SAHP',
+          'THP', 'AttNHP', 'ANHN', 'S2P2', 'ITHP', 'WSMTHP')
+DATASETS = {'taxi': 10, 'taobao': 17, 'amazon': 16, 'retweet': 3, 'stackoverflow': 22}
+EXAMPLE_PATH = Path(__file__).parents[1] / 'examples/configs/experiment_config.yaml'
+EXAMPLES = OmegaConf.load(EXAMPLE_PATH)
+EXPERIMENTS = [key for key in EXAMPLES if key.endswith(('_train', '_gen', '_eval'))]
+
+
+@pytest.mark.parametrize('cls,values,path,suggestion', [
+    (TrainerConfig, {'batch_szie': 2}, 'trainer_config.batch_szie', 'batch_size'),
+    (ThinningConfig, {'num_sampel': 2}, 'model_config.thinning.num_sampel', 'num_sample'),
+    (ModelConfig, {'hidden_szie': 2}, 'model_config.hidden_szie', 'hidden_size'),
+    (ModelConfig, {'thinning': {'num_sampel': 2}},
+     'model_config.thinning.num_sampel', 'num_sample'),
+    (DataConfig, {'data_specs': {'num_event_typs': 3}},
+     'data_config.data_specs.num_event_typs', 'num_event_types'),
+    (BaseConfig, {'backend': 'torch', 'datset_id': 'taxi'},
+     'base_config.datset_id', 'dataset_id'),
+    (HPOConfig, {'num_trals': 3}, 'hpo.num_trals', 'num_trials'),
+])
+def test_schema_unknown_key_suggestions(cls, values, path, suggestion):
+    with pytest.warns(FutureWarning) as caught:
+        cls(**values)
+    assert len(caught) == 1
+    message = str(caught[0].message)
+    assert path in message
+    assert f"did you mean '{suggestion}'" in message
+    assert 'errors in 0.6.0' in message
+
+
+def test_schema_coercion():
+    trainer = TrainerConfig(learning_rate='1e-3', max_epoch='5', shuffle='true')
+    assert trainer.learning_rate == 0.001
+    assert isinstance(trainer.learning_rate, float)
+    assert trainer.max_epoch == 5
+    assert trainer.shuffle is True
+    assert ModelConfig(hidden_size='64', thinning={'num_sample': '3'}).thinning.num_sample == 3
+    assert DataSpecConfig(num_event_types='10').num_event_types_pad == 11
+
+
+@pytest.mark.parametrize('cls,values,path', [
+    (TrainerConfig, {'learning_rate': 'abc'}, 'trainer_config.learning_rate'),
+    (ModelConfig, {'hidden_size': []}, 'model_config.hidden_size'),
+    (ModelConfig, {'thinning': 'invalid'}, 'model_config.thinning'),
+    (ModelConfig, {'thinning': {'num_sample': 'abc'}}, 'model_config.thinning.num_sample'),
+    (DataConfig, {'data_specs': {'time_scale': 'abc'}}, 'data_config.data_specs.time_scale'),
+])
+def test_schema_type_errors(cls, values, path):
+    with pytest.raises(ValueError, match=path.replace('.', r'\.')):
+        cls(**values)
+
+
+@pytest.fixture
+def runner_config_setup(monkeypatch):
+    """Exercise real config setup on CPU without fetching WSM training data."""
+    monkeypatch.setattr('easy_tpp.config_factory.runner_config.is_torch_gpu_available', lambda: True)
+    monkeypatch.setattr(RunnerConfig, '_maybe_set_max_observed_time', lambda self: None)
+
+
+@pytest.mark.parametrize('model', MODELS)
+@pytest.mark.parametrize('dataset', DATASETS)
+def test_every_preset(model, dataset, tmp_path, runner_config_setup):
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        warnings.filterwarnings('error', message=CONFIG_WARNING_PREFIX, category=FutureWarning)
+        config = Config.preset(model, dataset, base_dir=str(tmp_path))
+        assert isinstance(config, RunnerConfig)
+        assert config.base_config.model_id == model
+        assert config.base_config.dataset_id == dataset
+        assert config.model_config.num_event_types == DATASETS[dataset]
+        assert config.model_config.pad_token_id == DATASETS[dataset]
+        assert config.data_config.train_dir == f'easytpp/{dataset}'
+        assert config.data_config.data_specs.padding_side == 'right'
+        assert config.data_config.data_specs.truncation_side == 'right'
+        assert config.data_config.data_specs.rescale_time == (dataset == 'retweet')
+        if config.model_config.thinning is not None:
+            assert config.model_config.thinning.num_samples_boundary == 21
+        if f'{model}_train' in EXAMPLES:
+            expected = EXAMPLES[f'{model}_train']
+            assert config.trainer_config.get_yaml_config() == TrainerConfig(
+                **expected.trainer_config).get_yaml_config()
+            values = OmegaConf.to_container(expected.model_config, resolve=True)
+            # Presets use the new boundary default; legacy examples retain 5.
+            if values.get('thinning') is not None:
+                values['thinning']['num_samples_boundary'] = 21
+            expected_model = ModelConfig(**values).get_yaml_config()
+            for key in ('training', 'event_pad_index', 'num_event_types',
+                        'num_event_types_pad', 'model_id', 'gpu', 'max_len'):
+                expected_model.pop(key, None)
+            actual_model = config.model_config.get_yaml_config()
+            for key in set(actual_model) - set(expected_model):
+                actual_model.pop(key)
+            assert actual_model == expected_model
+
+
+@pytest.mark.parametrize('overrides', [
+    {'trainer_config': {'max_epoch': 5, 'gpu': -1},
+     'model_config': {'thinning': {'num_sample': 7}}},
+    ['trainer_config.max_epoch=5', 'trainer_config.gpu=-1',
+     'model_config.thinning.num_sample=7'],
+])
+def test_preset_overrides(overrides, tmp_path, runner_config_setup):
+    config = Config.preset('NHP', 'taxi', overrides=overrides, base_dir=str(tmp_path))
+    assert config.trainer_config.max_epoch == 5
+    assert config.model_config.thinning.num_sample == 7
+
+
+def test_apply_overrides_is_non_mutating():
+    raw = {'trainer_config': {'max_epoch': 10, 'metrics': ['acc', 'rmse']}}
+    expected = deepcopy(raw)
+    updated = apply_overrides(raw, ['trainer_config.max_epoch=5',
+                                    'trainer_config.metrics=[rmse]'])
+    assert updated['trainer_config'] == {'max_epoch': 5, 'metrics': ['rmse']}
+    assert raw == expected
+
+
+@pytest.mark.parametrize('experiment', EXPERIMENTS)
+def test_shipped_example_parses(experiment, tmp_path, runner_config_setup):
+    raw = deepcopy(EXAMPLES)
+    raw[experiment].base_config.base_dir = str(tmp_path)
+    original = OmegaConf.to_container(raw, resolve=True)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('ignore')
+        warnings.filterwarnings('always', message=CONFIG_WARNING_PREFIX, category=FutureWarning)
+        config = RunnerConfig.parse_from_yaml_config(raw, experiment_id=experiment)
+    assert isinstance(config, RunnerConfig)
+    assert not caught
+    assert OmegaConf.to_container(raw, resolve=True) == original
+    if experiment == 'NHP_gen':
+        assert config.model_config.hidden_size == 64
+        assert config.trainer_config.max_epoch == 20
+
+
+@pytest.mark.parametrize('direct_parse', [False, True])
+@pytest.mark.parametrize('as_omegaconf', [False, True])
+def test_runner_resolves_interpolations_before_splitting(
+        direct_parse, as_omegaconf, tmp_path, runner_config_setup):
+    runner = {
+        'base_config': {'stage': 'train', 'backend': 'torch', 'model_id': 'ITHP',
+                        'dataset_id': 'taxi', 'exp_id': 'interpolation',
+                        'base_dir': str(tmp_path)},
+        'data_config': {'data_specs': {'num_event_types': 10}},
+        'model_config': {'hidden_size': 48, 'model_specs': {}},
+        'trainer_config': {'batch_size': 7},
+    }
+    prefix = '' if direct_parse else 'experiment.'
+    runner['model_config']['model_specs'] = {
+        'd_inner': '${' + prefix + 'model_config.hidden_size}',
+        'nested': {'batch_size': '${' + prefix + 'trainer_config.batch_size}'},
+    }
+    if direct_parse:
+        raw = runner
+    else:
+        data = runner.pop('data_config')
+        raw = {'data': {'taxi': data}, 'experiment': runner}
+    if as_omegaconf:
+        raw = OmegaConf.create(raw)
+    original = deepcopy(raw)
+    config = RunnerConfig.parse_from_yaml_config(
+        raw, direct_parse=direct_parse, experiment_id='experiment')
+    assert config.model_config.model_specs == {'d_inner': 48, 'nested': {'batch_size': 7}}
+    assert raw == original
+
+
+def test_runner_roundtrip(tmp_path, runner_config_setup):
+    config = Config.preset('NHP', 'retweet', base_dir=str(tmp_path))
+    raw = config.get_yaml_config()
+    # Run paths intentionally get regenerated; stabilize the run ID to test
+    # exact YAML values while still exercising normal setup and serialization.
+    run_id = Path(raw['base_config']['specs']['log_folder']).name
+    with patch('easy_tpp.config_factory.runner_config.get_unique_id', return_value=run_id):
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            warnings.filterwarnings('error', message=CONFIG_WARNING_PREFIX, category=FutureWarning)
+            parsed = RunnerConfig.parse_from_yaml_config(OmegaConf.create(raw))
+    assert parsed.get_yaml_config() == raw
+
+
+def test_runtime_fields_and_free_model_specs():
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        warnings.filterwarnings('error', message=CONFIG_WARNING_PREFIX, category=FutureWarning)
+        config = ModelConfig(num_event_types=3, num_event_types_pad=4, pad_token_id=3,
+                             max_len=10, mean_log_inter_time=0.1, std_log_inter_time=0.2,
+                             time_scale=2., gpu=-1, seed=2019, model_id='NHP',
+                             pretrained_model_dir='model', training=True,
+                             model_specs={'custom_option': {'arbitrary': [1, 'x']}})
+        assert config.copy().get_yaml_config() == config.get_yaml_config()
+        base = BaseConfig(backend='torch', specs={'saved_model_dir': 'path'})
+        assert base.copy().get_yaml_config() == base.get_yaml_config()
+        assert HPOConfig(num_trials='3').copy().num_trials == 3
+
+
+@pytest.mark.parametrize('stage', ['train', 'eval', 'gen'])
+def test_preset_stage_and_model_specs_overrides(stage, tmp_path, runner_config_setup):
+    config = RunnerConfig.preset('ITHP', 'taobao', stage=stage, base_dir=str(tmp_path),
+                                 overrides=['model_config.model_specs.custom_option=hello',
+                                            'trainer_config.learning_rate=1e-3'])
+    assert config.base_config.stage == stage
+    assert config.model_config.is_training == (stage == 'train')
+    assert config.model_config.model_specs['custom_option'] == 'hello'
+    assert config.model_config.model_specs['d_inner'] == 128
+    assert config.trainer_config.learning_rate == 0.001
+
+
+def test_preset_override_validation(tmp_path, runner_config_setup):
+    with pytest.warns(FutureWarning, match=r'trainer_config.batch_szie.*batch_size'):
+        Config.preset('NHP', 'taxi', base_dir=str(tmp_path),
+                      overrides=['trainer_config.batch_szie=3'])
+    with pytest.raises(ValueError, match=r'trainer_config.max_epoch'):
+        Config.preset('NHP', 'taxi', base_dir=str(tmp_path),
+                      overrides={'trainer_config': {'max_epoch': 'invalid'}})

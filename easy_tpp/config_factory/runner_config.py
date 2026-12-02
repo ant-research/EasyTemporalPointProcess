@@ -1,6 +1,8 @@
 import copy
 import os
 
+from omegaconf import OmegaConf
+
 from easy_tpp.config_factory.config import Config
 from easy_tpp.config_factory.data_config import DataConfig
 from easy_tpp.config_factory.model_config import TrainerConfig, ModelConfig, BaseConfig
@@ -55,7 +57,9 @@ class RunnerConfig(Config):
         Returns:
             RunnerConfig: Config class for trainer specs.
         """
-        direct_parse = kwargs.get('direct_parse', False)
+        # Resolve references while all runner sections still share their root.
+        yaml_config = OmegaConf.to_container(OmegaConf.create(yaml_config), resolve=True)
+        direct_parse = kwargs.get('direct_parse', 'data_config' in yaml_config)
         if not direct_parse:
             exp_id = kwargs.get('experiment_id')
             yaml_exp_config = yaml_config[exp_id]
@@ -75,7 +79,13 @@ class RunnerConfig(Config):
             yaml_exp_config = yaml_config
             data_config = DataConfig.parse_from_yaml_config(yaml_exp_config.get('data_config'))
 
-        base_config = BaseConfig.parse_from_yaml_config(yaml_exp_config.get('base_config'))
+        # Accept legacy examples with trainer/model sections under base_config.
+        yaml_base = dict(yaml_exp_config.get('base_config') or {})
+        for section in ('model_config', 'trainer_config'):
+            nested = yaml_base.pop(section, None)
+            if section not in yaml_exp_config and nested is not None:
+                yaml_exp_config[section] = nested
+        base_config = BaseConfig.parse_from_yaml_config(yaml_base)
         model_config = ModelConfig.parse_from_yaml_config(yaml_exp_config.get('model_config'))
         trainer_config = TrainerConfig.parse_from_yaml_config(yaml_exp_config.get('trainer_config'))
 

@@ -104,7 +104,6 @@ RMTPP_train:
     time_emb_size: 16
     num_layers: 2
     num_heads: 2
-    mc_num_sample_per_step: 20
     sharing_param_layer: False
     loss_integral_num_sample_per_step: 20
     dropout_rate: 0.0
@@ -131,7 +130,6 @@ RMTPP_gen:
   model_config:
     hidden_size: 32
     time_emb_size: 16
-    mc_num_sample_per_step: 20
     sharing_param_layer: False
     loss_integral_num_sample_per_step: 20
     dropout_rate: 0.0
@@ -236,7 +234,6 @@ FullyNN_train:
     time_emb_size: 4
     num_layers: 2
     num_heads: 2
-    mc_num_sample_per_step: 20
     sharing_param_layer: False
     loss_integral_num_sample_per_step: 20
     dropout_rate: 0.0
@@ -281,7 +278,6 @@ IntensityFree_train:
     time_emb_size: 16
     num_layers: 2
     num_heads: 2
-    mc_num_sample_per_step: 20
     sharing_param_layer: False
     loss_integral_num_sample_per_step: 20
     dropout_rate: 0.0
@@ -315,7 +311,6 @@ IntensityFree_gen:
     time_emb_size: 16
     num_layers: 2
     num_heads: 2
-    mc_num_sample_per_step: 20
     sharing_param_layer: False
     loss_integral_num_sample_per_step: 20
     dropout_rate: 0.0
@@ -542,7 +537,6 @@ THP_train:
     time_emb_size: 16
     num_layers: 2
     num_heads: 2
-    mc_num_sample_per_step: 20
     loss_integral_num_sample_per_step: 20
     use_ln: False
     thinning:
@@ -573,7 +567,6 @@ THP_gen:
     time_emb_size: 16
     num_layers: 2
     num_heads: 2
-    mc_num_sample_per_step: 20
     loss_integral_num_sample_per_step: 20
     use_ln: False
 #    pretrained_model_dir: ./checkpoints/2694_4384867712_230603-160544/models/saved_model
@@ -642,7 +635,6 @@ AttNHP_gen:
     time_emb_size: 4
     num_layers: 2
     num_heads: 2
-    mc_num_sample_per_step: 20
     loss_integral_num_sample_per_step: 20
     use_ln: False
 #    pretrained_model_dir: ./checkpoints/6934_4375315840_230603-222826/models/saved_model

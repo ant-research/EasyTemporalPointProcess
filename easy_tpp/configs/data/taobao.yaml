@@ -1,0 +1,10 @@
+data_format: json
+train_dir: easytpp/taobao
+valid_dir: easytpp/taobao
+test_dir: easytpp/taobao
+data_specs:
+  num_event_types: 17
+  pad_token_id: 17
+  padding_side: right
+  truncation_side: right
+  rescale_time: false

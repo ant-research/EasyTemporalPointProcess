@@ -48,7 +48,7 @@ def get_unique_id():
     import os
     import threading
     pid = os.getpid()
-    tid = threading.currentThread().ident
+    tid = threading.current_thread().ident
     ts_id = get_now_timestamp_id()
 
     return '{}_{}_{}'.format(pid, tid, ts_id)
