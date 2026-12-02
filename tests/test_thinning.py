@@ -95,6 +95,64 @@ def test_boundary_censors_samples_instead_of_dtime_max():
     torch.testing.assert_close(samples, torch.full((1, 1, 4), 0.25))
 
 
+def test_near_zero_intensity_censors_every_stream_in_one_pass(monkeypatch):
+    sampler = make_sampler(num_sample=4, num_exp=2, over_sample_rate=2, max_iterations=1)
+    calls = []
+
+    def intensity(times, dtimes, types, samples, **kwargs):
+        calls.append(samples.clone())
+        return torch.full_like(samples, 1e-6)[..., None]
+
+    # One rejected in-window proposal ensures a model call is needed; the next
+    # crosses all 20 segments. Both increments are in cumulative-bound units.
+    monkeypatch.setattr(sampler, 'sample_exp_distribution',
+                        lambda rate: (rate.new_tensor([.25, 9.]) * 2e-6
+                                      ).expand(*rate.shape, 2))
+    monkeypatch.setattr(sampler, 'sample_uniform_distribution',
+                        lambda rate: rate.new_full((*rate.shape, 2), .75))
+    samples, _ = draw(sampler, intensity, horizon=8)
+    torch.testing.assert_close(samples, torch.full((1, 1, 4), 8.))
+    assert len(calls) == 2  # Bound grid + exactly one proposal pass.
+    torch.testing.assert_close(calls[1], torch.tensor([[[.25, 0.] * 4]]))
+
+
+@pytest.mark.parametrize('chunk_size', [3, 6])
+def test_inverse_cumulative_bound_map_is_exact(monkeypatch, chunk_size):
+    sampler = make_sampler(num_sample=1, num_exp=chunk_size, max_iterations=6 // chunk_size)
+    # Rates [2, 4, 1] on [0, 1], [1, 2], [2, 3] give B-knots [0, 2, 6, 7].
+    monkeypatch.setattr(sampler, 'compute_intensity_segment_bounds',
+                        lambda *args, **kwargs: torch.tensor([[[2., 4., 1.]]]))
+    increments = torch.tensor([1., 1., 2., 2., .5, 1.5]).split(chunk_size)
+    evaluations, rates, proposal_times = [], [], []
+
+    def proposals(rate):
+        return increments[len(evaluations)].reshape(1, 1, 1, chunk_size)
+
+    def intensity(times, dtimes, types, samples, **kwargs):
+        evaluations.append(samples.clone())
+        return torch.zeros_like(samples)[..., None]
+
+    original_accept = sampler.sample_accept
+
+    def accept(uniforms, rate, *args):
+        rates.append(rate.clone())
+        proposal_times.append(args[1].clone())
+        return original_accept(uniforms, rate, *args)
+
+    monkeypatch.setattr(sampler, 'sample_exp_distribution', proposals)
+    monkeypatch.setattr(sampler, 'sample_accept', accept)
+    samples, _ = draw(sampler, intensity, horizon=3)
+    # Cumulative E = [1, 2, 4, 6, 6.5, 8] maps to [.5, 1, 1.5, 2, 2.5, 4].
+    # The final out-of-window time is masked, and the stream is censored.
+    torch.testing.assert_close(torch.cat(proposal_times, -1),
+                               torch.tensor([[[[.5, 1., 1.5, 2., 2.5, 4.]]]]), rtol=0, atol=0)
+    torch.testing.assert_close(torch.cat(evaluations, -1),
+                               torch.tensor([[[.5, 1., 1.5, 2., 2.5, 0.]]]))
+    torch.testing.assert_close(torch.cat(rates, -1),
+                               torch.tensor([[[[2., 4., 4., 1., 1., 1.]]]]))
+    torch.testing.assert_close(samples, torch.full((1, 1, 1), 3.))
+
+
 def test_segment_bounds_sum_types_and_apply_oversampling():
     sampler = make_sampler(num_sample=1, num_samples_boundary=3, over_sample_rate=2)
     times = torch.zeros(1, 1)
@@ -136,12 +194,15 @@ def test_violated_bound_retries_with_larger_rate(monkeypatch):
     monkeypatch.setattr(sampler, 'compute_intensity_segment_bounds',
                         lambda *args, **kwargs: torch.ones(1, 1, sampler.num_samples_boundary - 1))
     rates = []
+    original_accept = sampler.sample_accept
 
-    def proposals(rate):
+    def accept(uniforms, rate, *args):
         rates.append(rate.clone())
-        return torch.full((1, 1, 4, 2), 0.1)
+        return original_accept(uniforms, rate, *args)
 
-    monkeypatch.setattr(sampler, 'sample_exp_distribution', proposals)
+    monkeypatch.setattr(sampler, 'sample_accept', accept)
+    monkeypatch.setattr(sampler, 'sample_exp_distribution',
+                        lambda rate: rate.new_full((*rate.shape, 2), 0.1))
     samples, _ = draw(sampler, intensity_function(lambda t: torch.full_like(t, 2)))
     assert len(rates) == 2
     assert (rates[1] >= 2).all()
@@ -156,11 +217,11 @@ def test_violated_bound_exhausts_patience(monkeypatch):
     attempts = []
 
     def proposals(rate):
-        attempts.append(rate.item())
+        attempts.append(rate.clone())
         return torch.full((1, 1, 1, 1), 0.1)
 
     def intensity(times, dtimes, types, samples, **kwargs):
-        return torch.full((*samples.shape, 1), 2 * attempts[-1])
+        return torch.full((*samples.shape, 1), 2. * len(attempts))
 
     monkeypatch.setattr(sampler, 'sample_exp_distribution', proposals)
     with pytest.raises(RuntimeError, match='patience_counter'):
@@ -214,13 +275,13 @@ def test_narrow_peak_retries_and_matches_analytic_cdf(monkeypatch, contract_cpu)
                            over_sample_rate=1.5, patience_counter=5)
     baseline, height, center, sigma = 0.5, 12.0, 0.75, 0.04
     rates = []
-    original_proposals = sampler.sample_exp_distribution
+    original_accept = sampler.sample_accept
 
-    def proposals(rate):
+    def accept(uniforms, rate, *args):
         rates.append(rate.max().item())
-        return original_proposals(rate)
+        return original_accept(uniforms, rate, *args)
 
-    monkeypatch.setattr(sampler, 'sample_exp_distribution', proposals)
+    monkeypatch.setattr(sampler, 'sample_accept', accept)
     intensity = intensity_function(
         lambda t: baseline + height * (-0.5 * ((t - center) / sigma).square()).exp())
     # The effective 21-point grid still leaves the peak between 0.5 and 1.0.
@@ -241,16 +302,19 @@ def test_violation_updates_only_its_segment_and_restarts_only_its_interval(monke
     monkeypatch.setattr(sampler, 'compute_intensity_segment_bounds',
                         lambda *args, **kwargs: torch.tensor([[[1., 3.]], [[1., 3.]]]))
     increments = [
-        [[[.1], [.6]], [[.2], [.6]]],
-        [[[.1], [.1]], [[.1], [.1]]],
-        [[[.15], [.6]], [[.1], [.1]]],
-        [[[.1], [.1]], [[.1], [.1]]],
+        [[[.1], [.8]], [[.2], [.8]]],
+        [[[.15], [1.16]], [[.1], [.1]]],
     ]
     rates, evaluations = [], []
 
     def proposals(rate):
+        return torch.tensor(increments[len(evaluations)])[:, None]
+
+    original_accept = sampler.sample_accept
+
+    def accept(uniforms, rate, *args):
         rates.append(rate.clone())
-        return torch.tensor(increments[len(rates) - 1])[:, None]
+        return original_accept(uniforms, rate, *args)
 
     def intensity(times, dtimes, types, samples, **kwargs):
         evaluations.append(samples.clone())
@@ -259,27 +323,33 @@ def test_violation_updates_only_its_segment_and_restarts_only_its_interval(monke
         return values[..., None]
 
     monkeypatch.setattr(sampler, 'sample_exp_distribution', proposals)
+    monkeypatch.setattr(sampler, 'sample_accept', accept)
     monkeypatch.setattr(sampler, 'sample_uniform_distribution',
                         lambda rate: rate.new_zeros(*rate.shape, 1))
     times = torch.zeros(2, 1)
     samples, _ = sampler.draw_next_time_one_step(
         times, times.clone(), times.long(), torch.ones_like(times), intensity)
-    assert len(rates) == 4
-    # Accepted .1 in interval 0 was discarded on the later segment's violation;
+    assert len(rates) == 2
+    # Accepted .1 in interval 0 was discarded on the other stream's violation;
     # interval 1's previously accepted .2 and .6 survived unchanged.
     torch.testing.assert_close(samples, torch.tensor([[[.15, .6]], [[.2, .6]]]))
-    torch.testing.assert_close(rates[3], torch.tensor([[[1., 6.6]], [[1., 3.]]]))
-    # The .6 proposals that crossed segment 0 were replaced with dummy zeros.
-    torch.testing.assert_close(evaluations[0], torch.tensor([[[.1, 0.]], [[.2, 0.]]]))
+    torch.testing.assert_close(rates[0], torch.tensor([[[[1.], [3.]]], [[[1.], [3.]]]]))
+    # Finished interval 1 keeps its mass cursors [.2, .8]. Adding [.1, .1]
+    # gives [.3, .9], still mapping to rates [1, 3]; only interval 0 restarts.
+    torch.testing.assert_close(rates[1], torch.tensor([[[[1.], [6.6]]], [[[1.], [3.]]]]))
+    # Segment-crossing proposals are evaluated immediately. The next pass masks
+    # the already-finished interval, whose samples survive the other's restart.
+    torch.testing.assert_close(evaluations[0], torch.tensor([[[.1, .6]], [[.2, .6]]]))
+    torch.testing.assert_close(evaluations[1], torch.tensor([[[.15, .6]], [[0., 0.]]]))
 
 
 def test_max_iterations_caps_unfinished_sampling(monkeypatch):
     torch.manual_seed(43)
     sampler = make_sampler(num_sample=1, num_exp=1, max_iterations=1)
-    # Zero intensity cannot accept; force a small step so one pass cannot
-    # finish even the first segment, without relying on random proposals.
+    # Zero intensity cannot accept; force a small cumulative-bound step so one
+    # pass cannot finish the window, without relying on random proposals.
     monkeypatch.setattr(sampler, 'sample_exp_distribution',
-                        lambda rate: rate.new_full((*rate.shape, 1), 0.01))
+                        lambda rate: rate.new_full((*rate.shape, 1), 0.01 * torch.finfo(rate.dtype).eps))
     with pytest.raises(RuntimeError, match='max_iterations') as error:
         draw(sampler, intensity_function(torch.zeros_like), horizon=5)
     message = str(error.value)
