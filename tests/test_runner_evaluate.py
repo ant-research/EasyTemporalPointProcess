@@ -1,5 +1,8 @@
 import pickle
 
+import pytest
+import torch
+
 from easy_tpp.config_factory import BaseConfig, DataConfig, DataSpecConfig, ModelConfig, RunnerConfig
 from easy_tpp.config_factory.model_config import TrainerConfig
 from easy_tpp.runner import Runner
@@ -27,3 +30,50 @@ def test_evaluate_without_thinning_returns_metrics(tmp_path):
     assert isinstance(metrics, dict)
     assert 'loglike' in metrics
     assert 'rmse' not in metrics
+
+
+@pytest.mark.parametrize('metric_names', [[], None, ['loglike']])
+def test_validation_without_prediction_metrics_skips_prediction(tmp_path, monkeypatch, metric_names):
+    config = tiny_runner_config(tmp_path)
+    config.trainer_config.metrics = metric_names
+    runner = Runner.build_from_config(config)
+    monkeypatch.setattr(runner.model, 'event_sampler', torch.nn.Identity())
+
+    def unexpected_prediction(**batch):
+        raise AssertionError('Validation must skip prediction without prediction metrics')
+
+    monkeypatch.setattr(runner.model, 'predict_one_step_at_every_event', unexpected_prediction)
+
+    metrics = runner.evaluate()
+
+    assert set(metrics) == {'loglike', 'num_events'}
+    assert torch.isfinite(torch.tensor(metrics['loglike']))
+    assert metrics['num_events'] == 6
+
+
+@pytest.mark.parametrize('metric_names', [['rmse'], ['acc'], 'default'])
+def test_validation_with_prediction_metrics_calls_prediction(tmp_path, monkeypatch, metric_names):
+    config = tiny_runner_config(tmp_path)
+    if metric_names == 'default':
+        assert set(config.trainer_config.metrics) == {'rmse', 'acc'}
+        expected_metrics = list(config.trainer_config.metrics)
+    else:
+        config.trainer_config.metrics = metric_names
+        expected_metrics = metric_names
+    runner = Runner.build_from_config(config)
+    monkeypatch.setattr(runner.model, 'event_sampler', torch.nn.Identity())
+    calls = []
+
+    def predict(**batch):
+        calls.append(True)
+        return batch['time_delta_seqs'][:, 1:], batch['type_seqs'][:, 1:]
+
+    monkeypatch.setattr(runner.model, 'predict_one_step_at_every_event', predict)
+
+    metrics = runner.evaluate()
+
+    assert len(calls) == 2
+    assert set(metrics) == {'loglike', 'num_events', *expected_metrics}
+    assert metrics['num_events'] == 6
+    for name in expected_metrics:
+        assert metrics[name] == (0. if name == 'rmse' else 1.)
