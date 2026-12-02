@@ -64,6 +64,7 @@
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="#preprocessed-datasets">Preprocessed Datasets</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#simulating-known-processes">Simulating known processes</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="run_train_pipeline.html">Model Training</a></li>
@@ -306,6 +307,60 @@ legacy Gatech-format pickle files remain available from <a class="reference exte
 <li><p>GDELT (<a class="reference external" href="https://arxiv.org/abs/2305.16646">Shi et al, 2023</a>). The GDELT Project monitors events all over the world, with live datasets updated every 15 minutes. We only focused on the political events that happened in G20 countries from 2022-01-01 to 2022-07-31, ending up with a corpus of 109000 time-stamped event tokens. The event type of each token has a structured name of the format subject-predicate-object. Each {predicate} is one of the twenty CAMEO codes such as {CONSULT} and {INVESTIGATE}; each {subject} or {object} is one of the 2279 political entities (individuals, groups, and states) such as {Tesla} and {Australia}. We split the dataset into disjoint train, dev, and test sets based on their dates: the 83100 events that happened before 2022-07-05 are training data; the 16650 events after 2022-07-19 are test data; the 9250 events between these dates are development data.</p></li>
 <li><p>Amazon-text-review (<a class="reference external" href="https://arxiv.org/abs/2305.16646">Shi et al, 2023</a>). This dataset contains user reviews on Amazon shopping website from 2014-01-04 to 2016-10-02. We focused on the most active 2500 users and each user has a sequence of product review events. The type is the category of the product: we selected the most frequently-reviewed 23 categories and grouped all the others into a special OTHER category, ending up with 24 categories in total. Each review event also has a mark which is the actual content of the review. Each of the 2500 sequences is cut into three segments: the events that happened before 2015-08-01 are training data; those after 2016-02-01 are test data; the events between these dates are dev data. Then we have 49,680 training tokens, 7,020 dev tokens, and 13,090 test tokens.</p></li>
 </ul>
+</section>
+<section id="simulating-known-processes">
+<h2>Simulating known processes<a class="headerlink" href="#simulating-known-processes" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">easy_tpp.simulation</span></code> provides numpy-only <code class="docutils literal notranslate"><span class="pre">PoissonProcess(rates)</span></code>,
+<code class="docutils literal notranslate"><span class="pre">HawkesProcess(mu,</span> <span class="pre">alpha,</span> <span class="pre">beta)</span></code>, and <code class="docutils literal notranslate"><span class="pre">SelfCorrectingProcess(mu,</span> <span class="pre">alpha)</span></code>.
+All parameters have K types. For Hawkes, rows of <code class="docutils literal notranslate"><span class="pre">alpha</span></code> are target types
+and columns are source types; kernels are
+<code class="docutils literal notranslate"><span class="pre">alpha[k,j]</span> <span class="pre">*</span> <span class="pre">beta[k,j]</span> <span class="pre">*</span> <span class="pre">exp(-beta[k,j]</span> <span class="pre">*</span> <span class="pre">dt)</span></code>. Thus <code class="docutils literal notranslate"><span class="pre">alpha</span></code> is the
+branching matrix and must have spectral radius strictly below one. <code class="docutils literal notranslate"><span class="pre">beta</span></code>
+is positive and either scalar or K-by-K. Self-correcting intensities are
+<code class="docutils literal notranslate"><span class="pre">exp(mu[k]</span> <span class="pre">*</span> <span class="pre">t</span> <span class="pre">-</span> <span class="pre">alpha[k]</span> <span class="pre">*</span> <span class="pre">N(t-))</span></code>, where N counts all types. Its <code class="docutils literal notranslate"><span class="pre">mu</span></code>
+and <code class="docutils literal notranslate"><span class="pre">alpha</span></code> are nonnegative K-vectors. All processes start with empty
+history at time zero; Hawkes does not start in its stationary distribution.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">easy_tpp.simulation</span><span class="w"> </span><span class="kn">import</span> <span class="n">HawkesProcess</span><span class="p">,</span> <span class="n">write_splits</span>
+
+<span class="n">process</span> <span class="o">=</span> <span class="n">HawkesProcess</span><span class="p">(</span>
+    <span class="n">mu</span><span class="o">=</span><span class="p">[</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.8</span><span class="p">],</span> <span class="n">alpha</span><span class="o">=</span><span class="p">[[</span><span class="mf">0.2</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.1</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">]],</span> <span class="n">beta</span><span class="o">=</span><span class="mf">1.5</span><span class="p">)</span>
+<span class="n">sequences</span> <span class="o">=</span> <span class="n">process</span><span class="o">.</span><span class="n">simulate</span><span class="p">(</span>
+    <span class="n">t_end</span><span class="o">=</span><span class="mf">100.</span><span class="p">,</span> <span class="n">num_sequences</span><span class="o">=</span><span class="mi">1000</span><span class="p">,</span> <span class="n">rng</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="mi">42</span><span class="p">))</span>
+<span class="n">times</span><span class="p">,</span> <span class="n">types</span> <span class="o">=</span> <span class="n">sequences</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>  <span class="c1"># numpy arrays, no dummy initial event</span>
+<span class="n">full_window_ll</span> <span class="o">=</span> <span class="n">process</span><span class="o">.</span><span class="n">loglik</span><span class="p">(</span><span class="n">times</span><span class="p">,</span> <span class="n">types</span><span class="p">,</span> <span class="n">t_end</span><span class="o">=</span><span class="mf">100.</span><span class="p">)</span>
+<span class="n">last_event_ll</span> <span class="o">=</span> <span class="n">process</span><span class="o">.</span><span class="n">loglik</span><span class="p">(</span><span class="n">times</span><span class="p">,</span> <span class="n">types</span><span class="p">)</span>  <span class="c1"># t_end=None</span>
+<span class="n">average_ll</span> <span class="o">=</span> <span class="n">process</span><span class="o">.</span><span class="n">loglik_per_event</span><span class="p">(</span><span class="n">times</span><span class="p">,</span> <span class="n">types</span><span class="p">)</span>
+<span class="n">records</span> <span class="o">=</span> <span class="n">process</span><span class="o">.</span><span class="n">to_records</span><span class="p">(</span><span class="n">sequences</span><span class="p">)</span>  <span class="c1"># preserves K even if types are absent</span>
+<span class="n">write_splits</span><span class="p">(</span><span class="n">records</span><span class="p">,</span> <span class="s1">'simulated'</span><span class="p">,</span> <span class="n">splits</span><span class="o">=</span><span class="p">{</span><span class="s1">'train'</span><span class="p">:</span> <span class="mf">.8</span><span class="p">,</span> <span class="s1">'dev'</span><span class="p">:</span> <span class="mf">.1</span><span class="p">,</span> <span class="s1">'test'</span><span class="p">:</span> <span class="mf">.1</span><span class="p">})</span>
+</pre></div>
+</div>
+<p>Point <code class="docutils literal notranslate"><span class="pre">train_dir</span></code>, <code class="docutils literal notranslate"><span class="pre">valid_dir</span></code>, and <code class="docutils literal notranslate"><span class="pre">test_dir</span></code> at <code class="docutils literal notranslate"><span class="pre">simulated/train.json</span></code>,
+<code class="docutils literal notranslate"><span class="pre">simulated/dev.json</span></code>, and <code class="docutils literal notranslate"><span class="pre">simulated/test.json</span></code> with <code class="docutils literal notranslate"><span class="pre">data_format:</span> <span class="pre">json</span></code>,
+<code class="docutils literal notranslate"><span class="pre">source:</span> <span class="pre">json</span></code>, and <code class="docutils literal notranslate"><span class="pre">num_event_types:</span> <span class="pre">2</span></code>. Each file is JSON lines, one
+sequence per line. Splits are consecutive without shuffling; integer counts
+summing to the record count are also supported. Fraction rounding remainder
+goes to the last split. Empty splits produce empty files, which should not be
+passed to the loader. Empty event sequences are retained by export.
+The standalone <code class="docutils literal notranslate"><span class="pre">to_records(sequences,</span> <span class="pre">dim_process=None)</span></code> can infer K from
+observed marks; use the process method or explicit K to retain absent types.</p>
+<p><code class="docutils literal notranslate"><span class="pre">simulate(t_end,</span> <span class="pre">num_sequences,</span> <span class="pre">rng,</span> <span class="pre">max_events=None)</span></code> accepts a numpy
+Generator or seed. <code class="docutils literal notranslate"><span class="pre">max_events</span></code> returns a capped prefix: do not treat its
+unobserved tail as a complete observation through the original <code class="docutils literal notranslate"><span class="pre">t_end</span></code>.
+<code class="docutils literal notranslate"><span class="pre">HawkesProcess.intensity(t,</span> <span class="pre">(times,</span> <span class="pre">types))</span></code> evaluates the left-limit
+intensity and excludes events exactly at t.</p>
+<p><code class="docutils literal notranslate"><span class="pre">loglik</span></code> returns the total marked point-process log likelihood, including
+the compensator from zero through <code class="docutils literal notranslate"><span class="pre">t_end</span></code>. Omitting <code class="docutils literal notranslate"><span class="pre">t_end</span></code> uses the last
+event time (zero for empty input), without a survival term after it.
+<code class="docutils literal notranslate"><span class="pre">loglik_per_event</span></code> divides this total by the supplied event count, without
+changing its sign, and raises for empty input. This follows the per-event
+averaging convention of EasyTPP’s reported loglike and its last-event window.
+It scores every supplied event from zero. EasyTPP model losses may instead
+condition on the first event and count only subsequent scored events; match
+the scored events and conditioning before comparing numerical values. In
+particular, BaseModel counts nonzero event log terms, so a zero log intensity
+can also affect that denominator. Exported records do not store <code class="docutils literal notranslate"><span class="pre">t_end</span></code>;
+keep it separately for full-window likelihood comparisons.</p>
 </section>
 </section>
 
