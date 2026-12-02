@@ -72,7 +72,7 @@ Please see `Training Pipeline <../user_guide/run_train_pipeline.html>`_ and `Eva
 Implemented Models
 ==================
 
-Version 0.5.0 provides the following registered model IDs. Their implementation
+Version 0.5.1 provides the following registered model IDs. Their implementation
 classes are exported from ``easy_tpp.model`` under the plain model names.
 ``BaseModel`` is the common implementation base; the twelve paper models below are
 trainable reference models. The former ``Torch``-prefixed names remain aliases
