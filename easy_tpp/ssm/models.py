@@ -237,9 +237,7 @@ class LLH(nn.Module):
         alpha_P = th.einsum(
             "ph,...h->...p",
             self.E_tilde_PH,
-            mark_embedding_H.type(th.complex64)
-            if self.complex_values
-            else mark_embedding_H,
+            mark_embedding_H.to(self.E_tilde_PH.dtype),
         )
         return alpha_P
 
@@ -344,6 +342,39 @@ class LLH(nn.Module):
                 next_layer_right_u_NH = self.norm(next_layer_right_u_NH)
         return right_x_NP, next_layer_left_u_NH, next_layer_right_u_NH
 
+    def _scan_states(self, lambda_dt_NP, impulse_NP, initial_state_P):
+        """Scan x_i = exp(lambda_i dt_i) x_{i-1} + impulse_i.
+
+        Compose affine maps directly: unlike the logarithmic scan, this accepts
+        zero/signed impulses and never subtracts large cumulative decay times.
+        Every intermediate is [..., N, P], including for complex states.
+        """
+        N = impulse_NP.size(-2)
+        if N == 0:
+            return impulse_NP.clone()
+        decay = lambda_dt_NP.exp()
+        if self.for_loop:
+            state = initial_state_P
+            states = []
+            for i in range(N):
+                state = decay[..., i, :] * state + impulse_NP[..., i, :]
+                states.append(state)
+            return th.stack(states, dim=-2)
+
+        states = impulse_NP
+        offset = 1
+        while offset < N:
+            states = th.cat((
+                states[..., :offset, :],
+                states[..., offset:, :] + decay[..., offset:, :] * states[..., :-offset, :],
+            ), dim=-2)
+            decay = th.cat((
+                decay[..., :offset, :],
+                decay[..., offset:, :] * decay[..., :-offset, :],
+            ), dim=-2)
+            offset *= 2
+        return states + decay * initial_state_P.unsqueeze(-2)
+
     def _ssm(
         self,
         left_u_NH: Optional[th.Tensor],  # Very first layer, should feed in `None`
@@ -358,7 +389,7 @@ class LLH(nn.Module):
             impulse_NP = impulse_NP + th.einsum(
                 "ph,...nh->...np",
                 self.B_tilde_PH,
-                u_NH.type(th.complex64) if self.complex_values else u_NH,
+                u_NH.to(self.B_tilde_PH.dtype),
             )
             y_u_res_NH = th.einsum(
                 "...nh,h->...nh", u_NH, self.D_HH
@@ -377,28 +408,7 @@ class LLH(nn.Module):
                 "...n,...np->...np", dt_N, lambda_res["lambda_rescaled_NP"]
             )
 
-        # The logarithmic scan requires complex values for signed impulses and
-        # initial states. Use the recurrence directly for real-valued states.
-        if self.for_loop or not self.complex_values:
-            right_x_P = initial_state_P
-            right_x_NP = []
-            for i in range(N):
-                right_x_P = (
-                    lambda_dt_NP[..., i, :].exp() * right_x_P + impulse_NP[..., i, :]
-                )
-                right_x_NP.append(right_x_P)
-            right_x_NP = th.stack(right_x_NP, dim=-2)
-        else:
-            # Trick inspired by: https://github.com/PeaBrane/mamba-tiny/blob/master/scans.py
-            # .unsqueeze(-2) to add sequence dimension to initial state
-            log_impulse_Np1_P = th.concat(
-                (initial_state_P.unsqueeze(-2), impulse_NP), dim=-2
-            ).log()
-            lamdba_dt_star = F.pad(lambda_dt_NP.cumsum(-2), (0, 0, 1, 0))
-            right_x_log_NP = (
-                th.logcumsumexp(log_impulse_Np1_P - lamdba_dt_star, -2) + lamdba_dt_star
-            )
-            right_x_NP = right_x_log_NP.exp()[..., 1:, :]
+        right_x_NP = self._scan_states(lambda_dt_NP, impulse_NP, initial_state_P)
 
         conj_sym_mult = 2 if self.conj_sym else 1
         y_NH = (
@@ -542,11 +552,9 @@ class Int_Forward_LLH(LLH):
 
         if right_u_NH is not None:
             right_u_NH = F.pad(right_u_NH[..., :-1, :], (0, 0, 1, 0))
-            right_Bu_NP = th.einsum(
-                "...np,ph,...nh->...np",
-                lambda_dt_NP.exp() - 1.0,  # dts: [0, t1-t0, t2-t1, ...]
-                self.B_tilde_PH,
-                right_u_NH.type(th.complex64) if self.complex_values else right_u_NH,
+            right_Bu_NP = (lambda_dt_NP.exp() - 1.0) * th.einsum(
+                "ph,...nh->...np", self.B_tilde_PH,
+                right_u_NH.to(self.B_tilde_PH.dtype),
             )
             right_Du_NH = th.einsum(
                 "...nh,h->...nh",
@@ -557,37 +565,11 @@ class Int_Forward_LLH(LLH):
             assert self.is_first_layer
             right_Bu_NP = right_Du_NH = 0.0
 
-        if self.for_loop:
-            right_x_P = initial_state_P
-            left_x_NP, right_x_NP = [], []
-            for i in range(N):
-                left_x_P = lambda_dt_NP[..., i, :].exp() * right_x_P + (
-                    right_Bu_NP[..., i, :] if left_u_NH is not None else 0.0
-                )
-                right_x_P = left_x_P + impulse_NP[..., i, :]
-                left_x_NP.append(left_x_P)
-                right_x_NP.append(right_x_P)
-            right_x_NP = th.stack(
-                right_x_NP, dim=-2
-            )  # discard initial_hidden_states, right_limit of xs for [t0, t1, ...]
-            left_x_NP = th.stack(
-                left_x_NP, dim=-2
-            )  # discard initial_hidden_states, left_limit of xs for [t0, t1, ...]
-        else:
-            # Trick inspired by: https://github.com/PeaBrane/mamba-tiny/blob/master/scans.py
-            # .unsqueeze(-2) to add sequence dimension to initial state
-            log_impulse_Np1_P = th.concat(
-                (initial_state_P.unsqueeze(-2), right_Bu_NP + impulse_NP), dim=-2
-            ).log()
-            lamdba_dt_star = F.pad(lambda_dt_NP.cumsum(-2), (0, 0, 1, 0))
-            right_x_log_NP = (
-                th.logcumsumexp(log_impulse_Np1_P - lamdba_dt_star, -2) + lamdba_dt_star
-            )
-            right_x_NP = right_x_log_NP.exp()  # Contains initial_state_P in index 0
-            left_x_NP = (
-                lambda_dt_NP.exp() * right_x_NP[..., :-1, :] + right_Bu_NP
-            )  # Evolves previous hidden state forward to compute left limit
-            right_x_NP = right_x_NP[..., 1:, :]
+        right_x_NP = self._scan_states(
+            lambda_dt_NP, right_Bu_NP + impulse_NP, initial_state_P
+        )
+        previous_x_NP = th.cat((initial_state_P.unsqueeze(-2), right_x_NP[..., :-1, :]), dim=-2)
+        left_x_NP = lambda_dt_NP.exp() * previous_x_NP + right_Bu_NP
 
         conj_sym_mult = 2 if self.conj_sym else 1
         left_y_NH = (
@@ -644,14 +626,12 @@ class Int_Forward_LLH(LLH):
             if self.pre_norm:
                 current_right_u_H = self.norm(current_right_u_H)
 
-            impulse_GP = th.einsum(
-                "...gp,ph,...h->...gp",
-                lambda_bar_GP - 1.0,
-                self.B_tilde_PH,
-                current_right_u_H.type(th.complex64)
-                if self.complex_values
-                else current_right_u_H,
+            # Contract H before broadcasting over G; never form [..., G, P, H].
+            Bu_P = th.einsum(
+                "ph,...h->...p", self.B_tilde_PH,
+                current_right_u_H.to(self.B_tilde_PH.dtype),
             )
+            impulse_GP = (lambda_bar_GP - 1.0) * Bu_P.unsqueeze(-2)
 
             return int_hidden_GP + impulse_GP
 
@@ -699,11 +679,9 @@ class Int_Backward_LLH(Int_Forward_LLH):
             )
 
         if left_u_NH is not None:
-            left_Bu_NP = th.einsum(
-                "...np,ph,...nh->...np",
-                lambda_dt_NP.exp() - 1.0,  # dts: [0, t1-t0, t2-t1, ...]
-                self.B_tilde_PH,
-                left_u_NH.type(th.complex64) if self.complex_values else left_u_NH,
+            left_Bu_NP = (lambda_dt_NP.exp() - 1.0) * th.einsum(
+                "ph,...nh->...np", self.B_tilde_PH,
+                left_u_NH.to(self.B_tilde_PH.dtype),
             )
             left_Du_NH = th.einsum(
                 "...nh,h->...nh",
@@ -724,37 +702,11 @@ class Int_Backward_LLH(Int_Forward_LLH):
             assert self.is_first_layer
             right_Du_NH = 0.0
 
-        if self.for_loop:
-            right_x_P = initial_state_P
-            left_x_NP, right_x_NP = [], []
-            for i in range(N):
-                left_x_P = lambda_dt_NP[..., i, :].exp() * right_x_P + (
-                    left_Bu_NP[..., i, :] if left_u_NH is not None else 0.0
-                )
-                right_x_P = left_x_P + impulse_NP[..., i, :]
-                left_x_NP.append(left_x_P)
-                right_x_NP.append(right_x_P)
-            right_x_NP = th.stack(
-                right_x_NP, dim=-2
-            )  # discard initial_hidden_states, right_limit of xs for [t0, t1, ...]
-            left_x_NP = th.stack(
-                left_x_NP, dim=-2
-            )  # discard initial_hidden_states, left_limit of xs for [t0, t1, ...]
-        else:
-            # Trick inspired by: https://github.com/PeaBrane/mamba-tiny/blob/master/scans.py
-            # .unsqueeze(-2) to add sequence dimension to initial state
-            log_impulse_Np1_P = th.concat(
-                (initial_state_P.unsqueeze(-2), left_Bu_NP + impulse_NP), dim=-2
-            ).log()
-            lamdba_dt_star = F.pad(lambda_dt_NP.cumsum(-2), (0, 0, 1, 0))
-            right_x_log_NP = (
-                th.logcumsumexp(log_impulse_Np1_P - lamdba_dt_star, -2) + lamdba_dt_star
-            )
-            right_x_NP = right_x_log_NP.exp()  # Contains initial_state_P in index 0
-            left_x_NP = (
-                lambda_dt_NP.exp() * right_x_NP[..., :-1, :] + left_Bu_NP
-            )  # Evolves previous hidden state forward to compute left limit
-            right_x_NP = right_x_NP[..., 1:, :]
+        right_x_NP = self._scan_states(
+            lambda_dt_NP, left_Bu_NP + impulse_NP, initial_state_P
+        )
+        previous_x_NP = th.cat((initial_state_P.unsqueeze(-2), right_x_NP[..., :-1, :]), dim=-2)
+        left_x_NP = lambda_dt_NP.exp() * previous_x_NP + left_Bu_NP
 
         conj_sym_mult = 2 if self.conj_sym else 1
         left_y_NH = (
@@ -810,13 +762,12 @@ class Int_Backward_LLH(Int_Forward_LLH):
             if self.pre_norm:
                 next_left_u_GH = self.norm(next_left_u_GH)
 
-            impulse_GP = th.einsum(
-                "...gp,ph,...gh->...gp",
-                lambda_bar_GP - 1.0,
-                self.B_tilde_PH,
-                next_left_u_GH.type(th.complex64)
-                if self.complex_values
-                else next_left_u_GH,
+            # A three-operand einsum can multiply decay and B first, allocating
+            # [..., G, P, H]. Project H -> P explicitly before applying decay.
+            Bu_GP = th.einsum(
+                "ph,...gh->...gp", self.B_tilde_PH,
+                next_left_u_GH.to(self.B_tilde_PH.dtype),
             )
+            impulse_GP = (lambda_bar_GP - 1.0) * Bu_GP
 
             return int_hidden_GP + impulse_GP

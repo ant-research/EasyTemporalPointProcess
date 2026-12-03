@@ -48,6 +48,9 @@ class S2P2(BaseModel):
         self.beta = model_config.model_specs.get("beta", 1.0)
         self.bias = model_config.model_specs.get("bias", True)
         self.simple_mark = model_config.model_specs.get("simple_mark", True)
+        self.sample_time_chunk_size = model_config.model_specs.get("sample_time_chunk_size", 64)
+        if not isinstance(self.sample_time_chunk_size, int) or self.sample_time_chunk_size < 1:
+            raise ValueError("S2P2 sample_time_chunk_size must be a positive integer.")
 
         layer_kwargs = dict(
             P=self.P,
@@ -122,6 +125,21 @@ class S2P2(BaseModel):
         return self.intensity_net(left_u_H)  # self.ScaledSoftplus(self.linear(left_u_H))
 
     def _evolve_and_get_intensity_at_sampled_dts(self, x_LP, dt_G, right_us_H):
+        # Thinning flattens num_sample * num_exp into G (e.g. 20 * 500).
+        # Bound hidden-state workspace across the entire depth pass, rather than
+        # retaining [B, N, G, P/H] for every layer during prediction (no_grad).
+        # Also cap each hidden tensor at ~4M elements for large batches/states.
+        positions = dt_G.numel() // max(1, dt_G.size(-1))
+        chunk_size = min(self.sample_time_chunk_size,
+                         max(1, (1 << 22) // max(1, positions * max(self.P, self.H))))
+        if dt_G.size(-1) <= chunk_size:
+            return self._intensity_at_sampled_dts_chunk(x_LP, dt_G, right_us_H)
+        return torch.cat([
+            self._intensity_at_sampled_dts_chunk(x_LP, chunk, right_us_H)
+            for chunk in dt_G.split(chunk_size, dim=-1)
+        ], dim=-2)
+
+    def _intensity_at_sampled_dts_chunk(self, x_LP, dt_G, right_us_H):
         left_u_GH = None
         for i, layer in enumerate(self.layers):
             x_GP = layer.get_left_limit(
@@ -144,6 +162,15 @@ class S2P2(BaseModel):
         Batch operations of self._forward
         """
         t_BN, dt_BN, marks_BN, batch_non_pad_mask, _ = batch
+        if marks_BN.size(1) == 0:
+            raise ValueError(
+                "S2P2 requires at least one history event; loss and one-step "
+                "prediction require an input sequence with at least two positions."
+            )
+        if batch_non_pad_mask is None:
+            batch_non_pad_mask = marks_BN.ne(self.pad_token_id)
+        # Ignore padded time sentinels when evolving states.
+        dt_BN = dt_BN.masked_fill(~batch_non_pad_mask.bool(), 0)
 
         right_xs_BNP = []  # including both t_0 and t_N
         left_xs_BNm1P = []
@@ -152,6 +179,7 @@ class S2P2(BaseModel):
         ]  # Start with None as this is the 'input' to the first layer
         left_u_BNH, right_u_BNH = None, None
         alpha_BNP = self.layers_mark_emb(marks_BN)
+        alpha_BNP = alpha_BNP.masked_fill(~batch_non_pad_mask.bool().unsqueeze(-1), 0)
 
         for l_i, layer in enumerate(self.layers):
             # for each event, compute the fixed impulse via alpha_m for event i of type m
@@ -214,6 +242,11 @@ class S2P2(BaseModel):
     def loglike_loss(self, batch=None, **kwargs):
         time_seqs, time_delta_seqs, type_seqs, seq_non_pad_mask, attention_mask = \
             self.resolve_batch_inputs(batch, kwargs)
+        if type_seqs.size(1) < 2:
+            raise ValueError("S2P2 loglike_loss requires at least two sequence positions.")
+        if seq_non_pad_mask is None:
+            seq_non_pad_mask = type_seqs.ne(self.pad_token_id)
+        time_delta_seqs = time_delta_seqs.masked_fill(~seq_non_pad_mask.bool(), 0)
         batch = (time_seqs, time_delta_seqs, type_seqs, seq_non_pad_mask, attention_mask)
         # hidden states at the left and right limits around event time; note for the shift by 1 in indices:
         # consider a sequence [t0, t1, ..., tN]
@@ -273,6 +306,14 @@ class S2P2(BaseModel):
 
         # compute loss to optimize
         loss = -(event_ll - non_event_ll).sum()
+        if not torch.isfinite(loss):
+            raise FloatingPointError(
+                "S2P2 loglike_loss is non-finite. Check that valid inter-event "
+                "times are finite and nonnegative, and model parameters are finite. "
+                f"Layer={type(self.layers[0]).__name__}, "
+                f"relative_time={self.layers[0].relative_time}, "
+                f"for_loop={self.layers[0].for_loop}."
+            )
 
         return loss, num_events
 
