@@ -1,15 +1,16 @@
 ===================================
-Launching the Tensorboard
+TensorBoard
 ===================================
 
 
-Here we present how to launch the tensorboard within the  ``EasyTPP`` framework.
+Enable TensorBoard summaries in the experiment configuration, then open
+the run's event files with the TensorBoard command.
 
 Step 1: Activate the usage of tensorboard in Config file
 ========================================================
 
 
-As shown in `Training Pipeline <../user_guide/run_train_pipeline.html>`_, enable
+As shown in `Training Pipeline <../user_manual/training.html>`_, enable
 TensorBoard in the experiment's ``trainer_config`` before training.
 
 Set ``trainer_config.use_tfb`` to ``true``. ``ModelWrapper`` initializes
@@ -41,8 +42,8 @@ summary writers for the training and validation metrics.
         loss_integral_num_sample_per_step: 20
         thinning:
           num_sample: 1
-          num_exp: 500 # number of i.i.d. Exp(intensity_bound) draws at one time in thinning algorithm
-          patience_counter: 5 # the maximum iteration used in adaptive thinning
+          num_exp: 500 # proposal chunk size in cumulative-bound space
+          patience_counter: 5 # per-interval bound-violation retry limit
           over_sample_rate: 5
           num_samples_boundary: 5
           dtime_max: 5

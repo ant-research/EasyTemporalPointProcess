@@ -1,9 +1,4 @@
-sphinx
-sphinx_rtd_theme
-myst_parser
-nbsphinx
-nbsphinx_link
-sphinx_fontawesome
-sphinx-autobuild
-recommonmark
-sphinx_markdown_tables
+sphinx>=8.1,<9
+pydata-sphinx-theme==0.16.1
+myst-parser>=4,<5
+sphinx-design>=0.6,<0.7

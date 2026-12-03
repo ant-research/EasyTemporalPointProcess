@@ -45,7 +45,7 @@
 <details>
   <summary>Click to see previous news</summary>
   <p>
-- [09-30-2023] We published two textual event sequence datasets [GDELT](https://drive.google.com/drive/folders/1Ms-ATMMFf6v4eesfJndyuPLGtX58fCnk) and [Amazon-text-review](https://drive.google.com/drive/folders/1-SLYyrl7ucEG7NpSIF0eSoG9zcbZagZw) that are used in our paper [LAMP](https://arxiv.org/abs/2305.16646), where LLM can be applied for event prediction! See [Documentation](https://ant-research.github.io/EasyTemporalPointProcess/user_guide/dataset.html#preprocessed-datasets) for more details.
+- [09-30-2023] We published two textual event sequence datasets [GDELT](https://drive.google.com/drive/folders/1Ms-ATMMFf6v4eesfJndyuPLGtX58fCnk) and [Amazon-text-review](https://drive.google.com/drive/folders/1-SLYyrl7ucEG7NpSIF0eSoG9zcbZagZw) that are used in our paper [LAMP](https://arxiv.org/abs/2305.16646), where LLM can be applied for event prediction! See [Documentation](https://ant-research.github.io/EasyTemporalPointProcess/technical/datasets.html) for more details.
 - [09-30-2023] Two of our papers [Language Model Can Improve Event Prediction by Few-Shot Abductive Reasoning](https://arxiv.org/abs/2305.16646) (LAMP) and [Prompt-augmented Temporal Point Process for Streaming Event Sequence](https://arxiv.org/abs/2310.04993) (PromptTPP) are accepted by NeurIPS'2023!
 - [09-02-2023] We published two non-anthropogenic datasets [earthquake](https://drive.google.com/drive/folders/1ubeIz_CCNjHyuu6-XXD0T-gdOLm12rf4) and [volcano eruption](https://drive.google.com/drive/folders/1KSWbNi8LUwC-dxz1T5sOnd9zwAot95Tp?usp=drive_link)! See <a href='#dataset'>Dataset</a> for details.
 - [05-29-2023] We released ``EasyTPP`` v0.0.1!
@@ -169,7 +169,7 @@ data:
 Set `data_specs.rescale_time: true` to divide times by the mean training
 inter-event interval, or supply `data_specs.time_scale` as an explicit
 divisor. Time prediction metrics use the original units. Local `.json` and
-legacy `.pkl` files are also supported; see [Datasets](https://ant-research.github.io/EasyTemporalPointProcess/user_guide/dataset.html).
+legacy `.pkl` files are also supported; see [Datasets](https://ant-research.github.io/EasyTemporalPointProcess/technical/datasets.html).
 
 ### Step 3. Train the model
 
@@ -204,7 +204,7 @@ python examples/train_nhp_hpo.py --config_dir examples/configs/hpo_config.yaml -
 Runner construction always initializes the data loader and reads training
 statistics; the `skip_data_loader` option has been removed.
 
-A more detailed example can be found at [OnlineDoc - QuickStart](https://ant-research.github.io/EasyTemporalPointProcess/get_started/quick_start.html).
+A more detailed example can be found at [OnlineDoc - QuickStart](https://ant-research.github.io/EasyTemporalPointProcess/user_manual/quick_start.html).
 
 
 ## Documentation <a href='#top'>[Back to Top]</a>

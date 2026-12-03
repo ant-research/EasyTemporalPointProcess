@@ -69,7 +69,7 @@ This complete example trains NHP on the hosted Taxi dataset:
           num_step_gen: 1
 
 ``data_format`` is either ``json`` or ``pkl``. See `Dataset
-<./dataset.html>`_ for local layouts, hosted datasets, and the optional
+<./data_loading.html>`_ for local layouts, hosted datasets, and the optional
 ``rescale_time`` / ``time_scale`` settings.
 
 The thinning keys above match ``ThinningConfig`` and the current generation
@@ -117,4 +117,4 @@ This is the same entry-point pattern used by `examples/train_nhp.py
 <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/examples/train_nhp.py>`_.
 The run directory below ``base_dir`` contains logs, the saved model, and the
 resolved output configuration. Set ``use_tfb: true`` to produce TensorBoard
-logs; see `Running TensorBoard <../advanced/tensorboard.html>`_.
+logs; see :doc:`tensorboard`.

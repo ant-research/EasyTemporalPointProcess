@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "status": "pending",
+  "message": "Benchmark results are coming with the next release.",
+  "datasets": [
+    {
+      "id": "taxi",
+      "label": "Taxi"
+    },
+    {
+      "id": "taobao",
+      "label": "Taobao"
+    },
+    {
+      "id": "amazon",
+      "label": "Amazon"
+    },
+    {
+      "id": "retweet",
+      "label": "Retweet"
+    },
+    {
+      "id": "stackoverflow",
+      "label": "StackOverflow"
+    }
+  ],
+  "metrics": [
+    {
+      "id": "loglike",
+      "label": "Test log-likelihood per event",
+      "direction": "higher",
+      "description": "Mean test log-likelihood per scored event. Higher is better. Match the scored-event count, conditioning window, time units, and integration settings across runs."
+    },
+    {
+      "id": "rmse",
+      "label": "RMSE of next-event time",
+      "direction": "lower",
+      "description": "Root mean squared error of predicted next-event time, in the original dataset time units after undoing rescaling. Lower is better."
+    },
+    {
+      "id": "acc",
+      "label": "Type accuracy",
+      "direction": "higher",
+      "description": "Fraction of scored next-event types predicted correctly, expressed on a 0–1 scale. Higher is better."
+    }
+  ],
+  "models": [
+    {
+      "id": "RMTPP",
+      "name": "RMTPP",
+      "doc": "technical/models/rmtpp.html"
+    },
+    {
+      "id": "NHP",
+      "name": "NHP",
+      "doc": "technical/models/nhp.html"
+    },
+    {
+      "id": "FullyNN",
+      "name": "FullyNN",
+      "doc": "technical/models/fullynn.html"
+    },
+    {
+      "id": "SAHP",
+      "name": "SAHP",
+      "doc": "technical/models/sahp.html"
+    },
+    {
+      "id": "THP",
+      "name": "THP",
+      "doc": "technical/models/thp.html"
+    },
+    {
+      "id": "IntensityFree",
+      "name": "IntensityFree",
+      "doc": "technical/models/intensityfree.html"
+    },
+    {
+      "id": "ODETPP",
+      "name": "ODETPP",
+      "doc": "technical/models/odetpp.html"
+    },
+    {
+      "id": "AttNHP",
+      "name": "AttNHP",
+      "doc": "technical/models/attnhp.html"
+    },
+    {
+      "id": "WSMTHP",
+      "name": "WSMTHP",
+      "doc": "technical/models/wsmthp.html"
+    },
+    {
+      "id": "S2P2",
+      "name": "S2P2",
+      "doc": "technical/models/s2p2.html"
+    },
+    {
+      "id": "ITHP",
+      "name": "iTHP",
+      "doc": "technical/models/ithp.html"
+    }
+  ],
+  "results": []
+}

@@ -11,7 +11,7 @@ Evaluation configuration
 ========================
 
 The following experiment can live beside the ``data.taxi`` entry shown in
-`Training a Model <./run_train_pipeline.html>`_:
+`Training a Model <./training.html>`_:
 
 .. code-block:: yaml
 
@@ -50,8 +50,9 @@ The following experiment can live beside the ``data.taxi`` entry shown in
           num_step_gen: 1
 
 The architecture and time-rescaling settings must match the checkpoint.
-Keep ``train_dir`` available because runner initialization reads training
-statistics. ``stage: eval`` uses ``valid_dir`` by default; to evaluate the
+Checkpoint statistics and the saved time scale allow evaluation without
+the training split; keep the checkpoint sidecar files together. See
+:doc:`data_loading` for cases that still require training statistics. ``stage: eval`` uses ``valid_dir`` by default; to evaluate the
 held-out test split from local files, point ``valid_dir`` at the test file.
 For a Hub dataset, explicitly pass a test loader as shown below. Thinning is used for next-event
 time prediction by intensity-based models. The supported thinning keys are
