@@ -44,7 +44,7 @@ The return value contains ``num_sample`` times per history and equal weights
 predicted time are normalized over event types for mark prediction.
 
 Exactness and approximate grid bounds
-====================================
+=====================================
 
 Sampling is exact when every per-segment bound dominates the total intensity
 throughout its segment (with censoring at the window end). For a monotone or

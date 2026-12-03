@@ -1,0 +1,22 @@
+User manual
+===========
+
+Start with a packaged preset, then adapt the data, training, and prediction
+pipeline to your experiment.
+
+.. toctree::
+   :maxdepth: 2
+
+   Introduction <introduction>
+   Installation <installation>
+   Quick start <quick_start>
+   Configuration and presets <configuration>
+   Data loading <data_loading>
+   Training <training>
+   Evaluation <evaluation>
+   Prediction and generation <prediction>
+   Hyperparameter optimization <hpo>
+   Simulation <simulation>
+   TensorBoard <tensorboard>
+   Writing a custom model <model_custom>
+   Colab notebooks <notebooks>

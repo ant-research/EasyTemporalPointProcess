@@ -1,0 +1,15 @@
+Technical details
+=================
+
+Understand the implemented objectives, numerical choices, and dataset
+conventions behind EasyTPP experiments. Each model page pairs a description
+of the code with its original reference and the packaged YAML preset.
+
+.. toctree::
+   :maxdepth: 2
+
+   Models <models/index>
+   Likelihood integration <likelihood_integration>
+   Thinning algorithm <thinning_algo>
+   Datasets <datasets>
+   Leaderboard data contract <leaderboard_schema>

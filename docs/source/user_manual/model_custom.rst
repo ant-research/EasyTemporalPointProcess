@@ -11,7 +11,7 @@ Create a new TPP Model Class
 =============================
 
 New models inherit from
-`easy_tpp.model.BaseModel <../ref/models.html>`_. ``TorchBaseModel`` remains an
+`easy_tpp.model.BaseModel <../api/models.html>`_. ``TorchBaseModel`` remains an
 alias for backward compatibility.
 
 .. code-block:: python
