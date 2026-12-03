@@ -18,7 +18,31 @@ extensions = [
     "sphinx.ext.mathjax",
     "myst_parser",
     "sphinx_design",
+    "sphinx_reredirects",
 ]
+
+# Targets are relative to each legacy HTML page, preserving project-site prefixes.
+redirects = {
+    "get_started/introduction": "../user_manual/introduction.html",
+    "get_started/install": "../user_manual/installation.html",
+    "get_started/quick_start": "../user_manual/quick_start.html",
+    "user_guide/dataset": "../technical/datasets.html",
+    "user_guide/run_train_pipeline": "../user_manual/training.html",
+    "user_guide/run_eval": "../user_manual/evaluation.html",
+    "dev_guide/model_custom": "../user_manual/model_custom.html",
+    "advanced/tensorboard": "../user_manual/tensorboard.html",
+    "advanced/implementation": "../technical/likelihood_integration.html",
+    "advanced/thinning_algo": "../technical/thinning_algo.html",
+    "advanced/performance_valid": "../technical/index.html",
+    "ref/config": "../api/config.html",
+    "ref/hpo": "../api/hpo.html",
+    "ref/models": "../api/models.html",
+    "ref/preprocess": "../api/preprocess.html",
+    "ref/runner": "../api/runner.html",
+    "ref/utils": "../api/utils.html",
+    "ref/wrapper": "../api/wrapper.html",
+}
+
 napoleon_google_docstring = True
 napoleon_numpy_docstring = False
 autodoc_member_order = "bysource"
