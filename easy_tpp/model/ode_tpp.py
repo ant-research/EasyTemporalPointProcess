@@ -24,7 +24,7 @@ class NeuralODE(nn.Module):
         self.device = device
 
     def forward(self, input_state, delta_time):
-        """Evolve [batch_size, hidden_size] states by each example's delta_time."""
+        """Evolve broadcastable [..., hidden_size] states by [..., 1] durations."""
         # Differentiate the solver steps directly so each example's duration
         # weights its parameter gradients before the batch is reduced.
         state = input_state
@@ -125,7 +125,7 @@ class ODETPP(BaseModel):
 
         # Lambda(t) right before each event time point
         # lambda_at_event - [batch_size, num_times=max_len-1, num_event_types]
-        # Here we drop the last event because it has no delta_time label (can not decay)
+        # Score events 1..N from the left limits evolved from right limits 0..N-1.
         lambda_at_event = self.layer_intensity(left_limits)
 
         # interval_t_sample - [batch_size, num_times=max_len-1, num_mc_sample]
@@ -160,14 +160,12 @@ class ODETPP(BaseModel):
             tensor: hiddens states at sampling times.
         """
 
-        # Use broadcasting to compute the decays at all time steps
-        # at all sample points
-        # h_ts shape (batch_size, seq_len, num_samples, hidden_dim)
-        state = self.solver(diff_func=self.event_model,
-                            dt=sample_dtimes[..., None],  # [batch_size, seq_len, num_samples, 1]
-                            z0=state_ti_plus[..., None, :])  # [batch_size, seq_len, 1, hidden_size]
-
-        return state
+        # Use the same substeps as forward's event-time left limits. A single
+        # full-duration RK4 step here defines a different intensity once the
+        # learned dynamics are strong. Each query evolves independently from
+        # its post-event state, so adding/reordering samples cannot change it.
+        # [batch_size, seq_len, num_samples, hidden_size]
+        return self.layer_neural_ode(state_ti_plus[..., None, :], sample_dtimes[..., None])
 
     def compute_intensities_at_sample_times(self, time_seqs, time_delta_seqs, type_seqs, sample_dtimes, **kwargs):
         """Compute the intensity at sampled times, not only event times.
