@@ -1,0 +1,686 @@
+
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Changelog &#8212; EasyTPP</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/sphinx-design.min.css?v=95c83b7e" />
+    <link rel="stylesheet" type="text/css" href="_static/custom.css?v=576bd027" />
+  
+  <!-- So that users can add custom icons -->
+  <script src="_static/scripts/fontawesome.js?digest=8878045cc6db502f8baf"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=8878045cc6db502f8baf" />
+
+    <script src="_static/documentation_options.js?v=b9afe91b"></script>
+    <script src="_static/doctools.js?v=9bcbadda"></script>
+    <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+    <script src="_static/design-tabs.js?v=f930bc37"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'changelog';</script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="prev" title="Simulation API" href="api/simulation.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.5.1" />
+  </head>
+  
+  
+  <body data-bs-spy="scroll" data-bs-target=".bd-toc-nav" data-offset="180" data-bs-root-margin="0px 0px -60%" data-default-mode="">
+
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">EasyTPP</p>
+  
+</a></div>
+    
+      <div class="navbar-item"><span class="site-version" aria-label="Documentation version">v0.5.1</span></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="index.html">
+    Home
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="technical/index.html">
+    Technical details
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="user_manual/index.html">
+    User manual
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="api/index.html">
+    API reference
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="#">
+    Changelog
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button class="btn btn-sm pst-navbar-icon search-button search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+    <i class="fa-solid fa-magnifying-glass fa-lg"></i>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+
+<button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button pst-js-only" aria-label="Color mode" data-bs-title="Color mode"  data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <i class="theme-switch fa-solid fa-sun                fa-lg" data-mode="light" title="Light"></i>
+  <i class="theme-switch fa-solid fa-moon               fa-lg" data-mode="dark"  title="Dark"></i>
+  <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto"  title="System Settings"></i>
+</button></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/ant-research/EasyTemporalPointProcess" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-github fa-lg" aria-hidden="true"></i>
+            <span class="sr-only">GitHub</span></a>
+        </li>
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://pypi.org/project/easy-tpp/" title="PyPI" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-solid fa-box fa-lg" aria-hidden="true"></i>
+            <span class="sr-only">PyPI</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button class="btn btn-sm pst-navbar-icon search-button search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+    <i class="fa-solid fa-magnifying-glass fa-lg"></i>
+</button>
+    </div>
+  
+
+  
+    <button class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="index.html">
+    Home
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="technical/index.html">
+    Technical details
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="user_manual/index.html">
+    User manual
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="api/index.html">
+    API reference
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="#">
+    Changelog
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+
+<button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button pst-js-only" aria-label="Color mode" data-bs-title="Color mode"  data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <i class="theme-switch fa-solid fa-sun                fa-lg" data-mode="light" title="Light"></i>
+  <i class="theme-switch fa-solid fa-moon               fa-lg" data-mode="dark"  title="Dark"></i>
+  <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto"  title="System Settings"></i>
+</button></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/ant-research/EasyTemporalPointProcess" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-github fa-lg" aria-hidden="true"></i>
+            <span class="sr-only">GitHub</span></a>
+        </li>
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://pypi.org/project/easy-tpp/" title="PyPI" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-solid fa-box fa-lg" aria-hidden="true"></i>
+            <span class="sr-only">PyPI</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item">
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"></div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-home"></i>
+      </a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Changelog</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="changelog">
+<h1>Changelog<a class="headerlink" href="#changelog" title="Link to this heading">#</a></h1>
+<section id="unreleased">
+<h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
+<section id="removed">
+<h3>Removed<a class="headerlink" href="#removed" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p>ANHN (attentive neural Hawkes network). Loading a config with model_id ANHN raises an error naming supported alternatives.</p></li>
+</ul>
+</section>
+</section>
+<section id="id1">
+<h2>0.5.1<a class="headerlink" href="#id1" title="Link to this heading">#</a></h2>
+<p>Fixes from a review of 0.5.0.</p>
+<section id="fixed">
+<h3>Fixed<a class="headerlink" href="#fixed" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p>Custom metrics registered with <code class="docutils literal notranslate"><span class="pre">MetricsHelper.register</span></code> are computed during
+validation again; prediction runs whenever a registered metric is
+configured (#136).</p></li>
+<li><p>Thinning no longer fails with mixed precision when every proposal falls
+outside the window, and <code class="docutils literal notranslate"><span class="pre">thinning.max_iterations</span></code> can be set in the config
+(#134).</p></li>
+<li><p>Presets run on CPU-only machines (three selected CUDA) (#135).</p></li>
+<li><p>With <code class="docutils literal notranslate"><span class="pre">data_format</span></code> omitted, the reader follows the resolved data source, so
+directory sources work; URLs ending in <code class="docutils literal notranslate"><span class="pre">.json</span></code>/<code class="docutils literal notranslate"><span class="pre">.jsonl</span></code> load again (#135).</p></li>
+<li><p>HPO configs resolve interpolations over the full config (#135).</p></li>
+<li><p>The self-correcting simulator avoids overflow for very large rates (#135).</p></li>
+</ul>
+</section>
+<section id="changed">
+<h3>Changed<a class="headerlink" href="#changed" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p>Presets share one training budget: 100 epochs with early stopping after 10
+validations without improvement (new <code class="docutils literal notranslate"><span class="pre">trainer_config.early_stopping_patience</span></code>,
+off by default). ANHN has a full preset (#135).</p></li>
+<li><p>Docs: thinning is exact when the per-segment bounds dominate the intensity;
+for general neural intensities the grid-derived bounds are an approximation
+(#134).</p></li>
+<li><p>The experiment notebooks pin <code class="docutils literal notranslate"><span class="pre">easy-tpp==0.5.1</span></code>.</p></li>
+</ul>
+</section>
+</section>
+<section id="id2">
+<h2>0.5.0<a class="headerlink" href="#id2" title="Link to this heading">#</a></h2>
+<p>Faster and more reliable next-event prediction, validated configs with
+ready-made presets, and more flexible data loading.</p>
+<section id="id3">
+<h3>Changed<a class="headerlink" href="#id3" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p>Thinning uses a piecewise-constant intensity bound over the prediction
+window and draws proposals across segments in one pass. RMTPP prediction no
+longer hangs, and models need about one sampling pass per interval
+(validation of ITHP, AttNHP and ANHN is about 4-6x faster) (#125, #130).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">thinning.num_samples_boundary</span></code> is a lower bound: the bound grid uses at
+least 21 points (default 21). <code class="docutils literal notranslate"><span class="pre">max_iterations</span></code> (default 10000) raises a
+clear error instead of looping forever (#125).</p></li>
+<li><p>Validation runs next-event prediction only when <code class="docutils literal notranslate"><span class="pre">rmse</span></code> or <code class="docutils literal notranslate"><span class="pre">acc</span></code> is in
+<code class="docutils literal notranslate"><span class="pre">trainer_config.metrics</span></code> (#128).</p></li>
+<li><p>Routine runner and config messages are logged at INFO instead of CRITICAL,
+so they can be silenced without hiding errors (#132).</p></li>
+<li><p>Unknown config keys raise a <code class="docutils literal notranslate"><span class="pre">FutureWarning</span></code> with a suggestion; they become
+errors in 0.6.0. Values are type-checked and coerced where possible (#126).</p></li>
+</ul>
+</section>
+<section id="added">
+<h3>Added<a class="headerlink" href="#added" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p>Typed config schemas, packaged presets for the five Hub datasets and all 12
+models, and <code class="docutils literal notranslate"><span class="pre">Config.preset(model,</span> <span class="pre">dataset,</span> <span class="pre">overrides=...)</span></code> with dict or
+dotlist overrides (#126).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">data_config.source</span></code> (<code class="docutils literal notranslate"><span class="pre">auto</span></code>, <code class="docutils literal notranslate"><span class="pre">hub</span></code>, <code class="docutils literal notranslate"><span class="pre">json</span></code>, <code class="docutils literal notranslate"><span class="pre">jsonl</span></code>, <code class="docutils literal notranslate"><span class="pre">pkl</span></code>); local paths
+are resolved before Hub ids, and <code class="docutils literal notranslate"><span class="pre">.jsonl</span></code> files and split directories are
+accepted (#124).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">easy_tpp.simulation</span></code>: Poisson, multivariate Hawkes and self-correcting
+processes with exact simulation and log-likelihoods, writing splits that
+<code class="docutils literal notranslate"><span class="pre">TPPDataLoader</span></code> reads directly (#131).</p></li>
+<li><p>Experiment notebooks in <code class="docutils literal notranslate"><span class="pre">notebooks/experiments/</span></code>: dataset validation and
+model checks for all 12 models (#123, #129).</p></li>
+</ul>
+</section>
+<section id="id4">
+<h3>Fixed<a class="headerlink" href="#id4" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p>NHP and ODETPP no longer crash on single-event histories (#122, thanks
+&#64;chenyangsu).</p></li>
+<li><p>Removed the unused <code class="docutils literal notranslate"><span class="pre">mc_num_sample_per_step</span></code> key from the example config
+(#126).</p></li>
+<li><p>A test failed on torch 2.8 because of mask indexing (#127).</p></li>
+</ul>
+</section>
+</section>
+<section id="id5">
+<h2>0.4.0<a class="headerlink" href="#id5" title="Link to this heading">#</a></h2>
+<p>A correctness release. A code review found likelihood, sampling and
+prediction bugs in several models; they are fixed here, each with
+regression tests, and a shared contract test suite now runs on every model.</p>
+<section id="breaking-changes">
+<h3>Breaking changes<a class="headerlink" href="#breaking-changes" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p>Python 3.10 or newer is required (3.9 is end-of-life).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Runner.evaluate()</span></code>, and <code class="docutils literal notranslate"><span class="pre">Runner.run()</span></code> in evaluation mode, return the
+metrics dict instead of the RMSE value (#101).</p></li>
+<li><p>Multi-step prediction returns <code class="docutils literal notranslate"><span class="pre">[batch,</span> <span class="pre">num_step_gen]</span></code> arrays; the copied
+last observed event is no longer included (#100).</p></li>
+<li><p>IntensityFree’s mark head no longer has an output for the PAD token, so
+checkpoints saved by 0.3.x do not load (#107).</p></li>
+<li><p>FullyNN’s likelihood subtracts H(0) from the integral. Set
+<code class="docutils literal notranslate"><span class="pre">model_specs.subtract_zero_hazard:</span> <span class="pre">false</span></code> for the previous behaviour (#96).</p></li>
+<li><p>With <code class="docutils literal notranslate"><span class="pre">use_mc_samples:</span> <span class="pre">true</span></code> the log-likelihood integral uses random sample
+times, so values vary between runs unless seeded (#108).</p></li>
+<li><p>Optuna is an optional extra: <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">'easy_tpp[hpo]'</span></code> (#109).</p></li>
+</ul>
+</section>
+<section id="id6">
+<h3>Fixed<a class="headerlink" href="#id6" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p>ANHN: the likelihood no longer sees future events, and prediction no
+longer crashes (#93).</p></li>
+<li><p>AttNHP: one-step prediction no longer treats time offsets as absolute
+timestamps (#94).</p></li>
+<li><p>FullyNN: the shipped config no longer crashes (#95), and prediction works
+under <code class="docutils literal notranslate"><span class="pre">no_grad</span></code> (#103).</p></li>
+<li><p>iTHP: multi-step prediction no longer crashes, and events are counted
+correctly (#92).</p></li>
+<li><p>ODETPP: parameter gradients are correct when time steps differ within a
+batch (#97).</p></li>
+<li><p>Thinning sampler: the intensity bound covers the sampled window, samples
+are independent, and a bound violation triggers a retry (#98).</p></li>
+<li><p>ScaledSoftplus no longer has a flat, zero-gradient region (#99).</p></li>
+<li><p>S2P2: no NaN with <code class="docutils literal notranslate"><span class="pre">complex_values:</span> <span class="pre">false</span></code> (#105).</p></li>
+<li><p>Generation runs in eval mode without gradients (#103).</p></li>
+<li><p>Config: <code class="docutils literal notranslate"><span class="pre">get</span></code>/<code class="docutils literal notranslate"><span class="pre">pop</span></code> defaults, saving and reloading, and <code class="docutils literal notranslate"><span class="pre">copy()</span></code> keep every
+field. <code class="docutils literal notranslate"><span class="pre">dropout</span></code> is accepted as an alias of <code class="docutils literal notranslate"><span class="pre">dropout_rate</span></code> (#102).</p></li>
+<li><p>Tokenizer: masks respect left padding, and truncation shortens padded
+length (#104).</p></li>
+<li><p>HPO: trials use their own data loaders, so a tuned batch size takes
+effect (#109). Fixed crashes in <code class="docutils literal notranslate"><span class="pre">OptunaTuner</span></code> (#91).</p></li>
+<li><p>Evaluation and generation from a checkpoint no longer need the training
+set; IntensityFree statistics and <code class="docutils literal notranslate"><span class="pre">time_scale</span></code> are saved with the
+checkpoint (#110).</p></li>
+</ul>
+</section>
+<section id="id7">
+<h3>Added<a class="headerlink" href="#id7" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p>Interpretable Transformer Hawkes Process (iTHP) (#88).</p></li>
+<li><p>Model contract tests for all 12 models, plus data pipeline and end-to-end
+runner tests (#119).</p></li>
+<li><p>CI tests Python 3.10–3.12, and builds and tests the installed wheel
+before every PyPI upload (#112, #117).</p></li>
+<li><p>README and Sphinx docs updated for the current API (#113).</p></li>
+</ul>
+</section>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="api/simulation.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Simulation API</p>
+      </div>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav class="bd-toc-nav page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="visible nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#unreleased">Unreleased</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#removed">Removed</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id1">0.5.1</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#fixed">Fixed</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#changed">Changed</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id2">0.5.0</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id3">Changed</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#added">Added</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id4">Fixed</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id5">0.4.0</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#breaking-changes">Breaking changes</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id6">Fixed</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id7">Added</a></li>
+</ul>
+</li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+  <div role="note" aria-label="source link">
+    <h3>This Page</h3>
+    <ul class="this-page-menu">
+      <li><a href="_sources/changelog.md.txt"
+            rel="nofollow">Show Source</a></li>
+    </ul>
+   </div></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=8878045cc6db502f8baf"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Machine Intelligence, Alipay.
+      <br/>
+    
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 8.2.3.
+    <br/>
+  </p>
+</div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

@@ -1,0 +1,615 @@
+
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Likelihood integration &#8212; EasyTPP</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=95c83b7e" />
+    <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=576bd027" />
+  
+  <!-- So that users can add custom icons -->
+  <script src="../_static/scripts/fontawesome.js?digest=8878045cc6db502f8baf"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=8878045cc6db502f8baf" />
+
+    <script src="../_static/documentation_options.js?v=b9afe91b"></script>
+    <script src="../_static/doctools.js?v=9bcbadda"></script>
+    <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+    <script src="../_static/design-tabs.js?v=f930bc37"></script>
+    <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'technical/likelihood_integration';</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Thinning Algorithm for Sampling Event Sequences" href="thinning_algo.html" />
+    <link rel="prev" title="iTHP" href="models/ithp.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.5.1" />
+  </head>
+  
+  
+  <body data-bs-spy="scroll" data-bs-target=".bd-toc-nav" data-offset="180" data-bs-root-margin="0px 0px -60%" data-default-mode="">
+
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">EasyTPP</p>
+  
+</a></div>
+    
+      <div class="navbar-item"><span class="site-version" aria-label="Documentation version">v0.5.1</span></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../index.html">
+    Home
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Technical details
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../user_manual/index.html">
+    User manual
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../api/index.html">
+    API reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../changelog.html">
+    Changelog
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button class="btn btn-sm pst-navbar-icon search-button search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+    <i class="fa-solid fa-magnifying-glass fa-lg"></i>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+
+<button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button pst-js-only" aria-label="Color mode" data-bs-title="Color mode"  data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <i class="theme-switch fa-solid fa-sun                fa-lg" data-mode="light" title="Light"></i>
+  <i class="theme-switch fa-solid fa-moon               fa-lg" data-mode="dark"  title="Dark"></i>
+  <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto"  title="System Settings"></i>
+</button></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/ant-research/EasyTemporalPointProcess" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-github fa-lg" aria-hidden="true"></i>
+            <span class="sr-only">GitHub</span></a>
+        </li>
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://pypi.org/project/easy-tpp/" title="PyPI" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-solid fa-box fa-lg" aria-hidden="true"></i>
+            <span class="sr-only">PyPI</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button class="btn btn-sm pst-navbar-icon search-button search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+    <i class="fa-solid fa-magnifying-glass fa-lg"></i>
+</button>
+    </div>
+  
+
+  
+    <button class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../index.html">
+    Home
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Technical details
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../user_manual/index.html">
+    User manual
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../api/index.html">
+    API reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../changelog.html">
+    Changelog
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+
+<button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button pst-js-only" aria-label="Color mode" data-bs-title="Color mode"  data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <i class="theme-switch fa-solid fa-sun                fa-lg" data-mode="light" title="Light"></i>
+  <i class="theme-switch fa-solid fa-moon               fa-lg" data-mode="dark"  title="Dark"></i>
+  <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto"  title="System Settings"></i>
+</button></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/ant-research/EasyTemporalPointProcess" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-github fa-lg" aria-hidden="true"></i>
+            <span class="sr-only">GitHub</span></a>
+        </li>
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://pypi.org/project/easy-tpp/" title="PyPI" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-solid fa-box fa-lg" aria-hidden="true"></i>
+            <span class="sr-only">PyPI</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item">
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1 has-children"><a class="reference internal" href="models/index.html">Models</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="models/rmtpp.html">RMTPP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="models/nhp.html">NHP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="models/fullynn.html">FullyNN</a></li>
+<li class="toctree-l2"><a class="reference internal" href="models/sahp.html">SAHP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="models/thp.html">THP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="models/intensityfree.html">IntensityFree</a></li>
+<li class="toctree-l2"><a class="reference internal" href="models/odetpp.html">ODETPP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="models/attnhp.html">AttNHP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="models/wsmthp.html">WSMTHP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="models/s2p2.html">S2P2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="models/ithp.html">iTHP</a></li>
+</ul>
+</details></li>
+<li class="toctree-l1 current active"><a class="current reference internal" href="#">Likelihood integration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="thinning_algo.html">Thinning algorithm</a></li>
+<li class="toctree-l1"><a class="reference internal" href="datasets.html">Datasets</a></li>
+<li class="toctree-l1"><a class="reference internal" href="leaderboard_schema.html">Leaderboard data contract</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-home"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="index.html" class="nav-link">Technical details</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Likelihood integration</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="likelihood-integration">
+<h1>Likelihood integration<a class="headerlink" href="#likelihood-integration" title="Link to this heading">#</a></h1>
+<section id="shared-objective">
+<h2>Shared objective<a class="headerlink" href="#shared-objective" title="Link to this heading">#</a></h2>
+<p>Concrete models inherit likelihood, sampling, and generation utilities from
+<code class="docutils literal notranslate"><span class="pre">BaseModel</span></code> and override them when their objectives differ. The shared
+<code class="docutils literal notranslate"><span class="pre">compute_loglikelihood</span></code> follows Equation 8 of <a class="reference external" href="https://arxiv.org/abs/1612.09328">The Neural Hawkes Process</a>. For scored events after the first
+observed event, the marked log-likelihood has an event term and an
+integrated total-intensity term:</p>
+<div class="math notranslate nohighlight">
+\[\ell = \sum_{i=1}^{n}\log\lambda_{k_i}(t_i\mid\mathcal H_{t_i})
+    - \int_{t_0}^{t_n}\sum_k\lambda_k(t\mid\mathcal H_t)\,dt.\]</div>
+<p>Here the first observed event is indexed by zero. Intensity at a target
+event is evaluated using its preceding history. The loss minimizes the
+negative of this expression. <code class="docutils literal notranslate"><span class="pre">compute_loglikelihood</span></code> returns event log
+terms, positive integral terms, and the helper’s event count.</p>
+</section>
+<section id="aligning-histories-and-targets">
+<h2>Aligning histories and targets<a class="headerlink" href="#aligning-histories-and-targets" title="Link to this heading">#</a></h2>
+<p>The history at each position predicts the next event. Most model paths use
+<code class="docutils literal notranslate"><span class="pre">time_seqs[:,</span> <span class="pre">:-1]</span></code> and <code class="docutils literal notranslate"><span class="pre">type_seqs[:,</span> <span class="pre">:-1]</span></code> as history inputs, with
+<code class="docutils literal notranslate"><span class="pre">time_delta_seqs[:,</span> <span class="pre">1:]</span></code> for the intervals being scored.</p>
+<p>For four observed events followed by padding, <a class="reference internal" href="../user_manual/data_loading.html"><span class="doc">Data loading</span></a>
+produces an alignment like this:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>index:         0       1          2          3          4
+dtimes:        0       t_1-t_0    t_2-t_1    t_3-t_2    pad
+types:         e_0     e_1        e_2        e_3        pad
+non_pad_mask:  True    True       True       True       False
+</pre></div>
+</div>
+<p>For event <code class="docutils literal notranslate"><span class="pre">i</span></code>, its own delta advances the state to that event; delta
+<code class="docutils literal notranslate"><span class="pre">i</span> <span class="pre">+</span> <span class="pre">1</span></code> advances from it to the next target. Slice the target mask in the
+same way so padding contributes neither an event nor an integral term:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">event_ll</span><span class="p">,</span> <span class="n">non_event_ll</span><span class="p">,</span> <span class="n">num_events</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">compute_loglikelihood</span><span class="p">(</span>
+    <span class="n">lambda_at_event</span><span class="o">=</span><span class="n">lambda_at_event</span><span class="p">,</span>
+    <span class="n">lambdas_loss_samples</span><span class="o">=</span><span class="n">lambda_t_sample</span><span class="p">,</span>
+    <span class="n">time_delta_seq</span><span class="o">=</span><span class="n">time_delta_seqs</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">:],</span>
+    <span class="n">seq_mask</span><span class="o">=</span><span class="n">batch_non_pad_mask</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">:],</span>
+    <span class="n">type_seq</span><span class="o">=</span><span class="n">type_seqs</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">:],</span>
+<span class="p">)</span>
+</pre></div>
+</div>
+</section>
+<section id="integration-choices">
+<h2>Integration choices<a class="headerlink" href="#integration-choices" title="Link to this heading">#</a></h2>
+<p>In <a class="reference internal" href="../api/models.html#easy_tpp.model.BaseModel.make_dtime_loss_samples" title="easy_tpp.model.BaseModel.make_dtime_loss_samples"><code class="xref py py-meth docutils literal notranslate"><span class="pre">make_dtime_loss_samples()</span></code></a>,
+<code class="docutils literal notranslate"><span class="pre">use_mc_samples:</span> <span class="pre">true</span></code> draws independent uniform samples in each interval.
+The integral is the interval length times the sample mean of total intensity.
+With <code class="docutils literal notranslate"><span class="pre">use_mc_samples:</span> <span class="pre">false</span></code>, fixed, evenly spaced nodes include both
+endpoints and the shared likelihood applies the trapezoidal rule.
+<code class="docutils literal notranslate"><span class="pre">loss_integral_num_sample_per_step</span></code> sets the number of nodes or draws; use
+at least two nodes for the trapezoidal rule. The helper adds a numerical
+epsilon to intensities before taking logs and integrating.</p>
+<p>FullyNN uses differences of its cumulative-hazard network; IntensityFree
+evaluates an inter-event-time density and a categorical mark probability.
+ITHP selects its own integration method. WSMTHP trains with score matching
+and uses approximate likelihood for evaluation. See the <a class="reference internal" href="models/index.html"><span class="doc">model pages</span></a> for these distinctions.</p>
+</section>
+<section id="comparing-evaluations">
+<h2>Comparing evaluations<a class="headerlink" href="#comparing-evaluations" title="Link to this heading">#</a></h2>
+<p>Likelihoods are conditional on the first observed event in these model
+paths; padding and unscored events must be excluded consistently. The shared
+helper counts nonzero event log terms, while some models explicitly count
+valid target events. Match conditioning, time units, integration settings,
+and event-count conventions before comparing evaluations. The
+<a class="reference internal" href="leaderboard_schema.html"><span class="doc">Leaderboard data contract</span></a> describes how to aggregate test metrics over seeds.</p>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="models/ithp.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">iTHP</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="thinning_algo.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Thinning Algorithm for Sampling Event Sequences</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav class="bd-toc-nav page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="visible nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#shared-objective">Shared objective</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#aligning-histories-and-targets">Aligning histories and targets</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#integration-choices">Integration choices</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#comparing-evaluations">Comparing evaluations</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+  <div role="note" aria-label="source link">
+    <h3>This Page</h3>
+    <ul class="this-page-menu">
+      <li><a href="../_sources/technical/likelihood_integration.rst.txt"
+            rel="nofollow">Show Source</a></li>
+    </ul>
+   </div></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=8878045cc6db502f8baf"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Machine Intelligence, Alipay.
+      <br/>
+    
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 8.2.3.
+    <br/>
+  </p>
+</div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

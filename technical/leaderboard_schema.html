@@ -1,0 +1,640 @@
+
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Leaderboard data contract &#8212; EasyTPP</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=95c83b7e" />
+    <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=576bd027" />
+  
+  <!-- So that users can add custom icons -->
+  <script src="../_static/scripts/fontawesome.js?digest=8878045cc6db502f8baf"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=8878045cc6db502f8baf" />
+
+    <script src="../_static/documentation_options.js?v=b9afe91b"></script>
+    <script src="../_static/doctools.js?v=9bcbadda"></script>
+    <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+    <script src="../_static/design-tabs.js?v=f930bc37"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'technical/leaderboard_schema';</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="User manual" href="../user_manual/index.html" />
+    <link rel="prev" title="Datasets" href="datasets.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.5.1" />
+  </head>
+  
+  
+  <body data-bs-spy="scroll" data-bs-target=".bd-toc-nav" data-offset="180" data-bs-root-margin="0px 0px -60%" data-default-mode="">
+
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">EasyTPP</p>
+  
+</a></div>
+    
+      <div class="navbar-item"><span class="site-version" aria-label="Documentation version">v0.5.1</span></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../index.html">
+    Home
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Technical details
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../user_manual/index.html">
+    User manual
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../api/index.html">
+    API reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../changelog.html">
+    Changelog
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button class="btn btn-sm pst-navbar-icon search-button search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+    <i class="fa-solid fa-magnifying-glass fa-lg"></i>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+
+<button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button pst-js-only" aria-label="Color mode" data-bs-title="Color mode"  data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <i class="theme-switch fa-solid fa-sun                fa-lg" data-mode="light" title="Light"></i>
+  <i class="theme-switch fa-solid fa-moon               fa-lg" data-mode="dark"  title="Dark"></i>
+  <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto"  title="System Settings"></i>
+</button></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/ant-research/EasyTemporalPointProcess" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-github fa-lg" aria-hidden="true"></i>
+            <span class="sr-only">GitHub</span></a>
+        </li>
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://pypi.org/project/easy-tpp/" title="PyPI" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-solid fa-box fa-lg" aria-hidden="true"></i>
+            <span class="sr-only">PyPI</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button class="btn btn-sm pst-navbar-icon search-button search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+    <i class="fa-solid fa-magnifying-glass fa-lg"></i>
+</button>
+    </div>
+  
+
+  
+    <button class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../index.html">
+    Home
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Technical details
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../user_manual/index.html">
+    User manual
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../api/index.html">
+    API reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../changelog.html">
+    Changelog
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+
+<button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button pst-js-only" aria-label="Color mode" data-bs-title="Color mode"  data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <i class="theme-switch fa-solid fa-sun                fa-lg" data-mode="light" title="Light"></i>
+  <i class="theme-switch fa-solid fa-moon               fa-lg" data-mode="dark"  title="Dark"></i>
+  <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto"  title="System Settings"></i>
+</button></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/ant-research/EasyTemporalPointProcess" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-github fa-lg" aria-hidden="true"></i>
+            <span class="sr-only">GitHub</span></a>
+        </li>
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://pypi.org/project/easy-tpp/" title="PyPI" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-solid fa-box fa-lg" aria-hidden="true"></i>
+            <span class="sr-only">PyPI</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item">
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1 has-children"><a class="reference internal" href="models/index.html">Models</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="models/rmtpp.html">RMTPP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="models/nhp.html">NHP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="models/fullynn.html">FullyNN</a></li>
+<li class="toctree-l2"><a class="reference internal" href="models/sahp.html">SAHP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="models/thp.html">THP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="models/intensityfree.html">IntensityFree</a></li>
+<li class="toctree-l2"><a class="reference internal" href="models/odetpp.html">ODETPP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="models/attnhp.html">AttNHP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="models/wsmthp.html">WSMTHP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="models/s2p2.html">S2P2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="models/ithp.html">iTHP</a></li>
+</ul>
+</details></li>
+<li class="toctree-l1"><a class="reference internal" href="likelihood_integration.html">Likelihood integration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="thinning_algo.html">Thinning algorithm</a></li>
+<li class="toctree-l1"><a class="reference internal" href="datasets.html">Datasets</a></li>
+<li class="toctree-l1 current active"><a class="current reference internal" href="#">Leaderboard data contract</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-home"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="index.html" class="nav-link">Technical details</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Leaderboard data contract</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="leaderboard-data-contract">
+<h1>Leaderboard data contract<a class="headerlink" href="#leaderboard-data-contract" title="Link to this heading">#</a></h1>
+<p>The home page fetches <code class="docutils literal notranslate"><span class="pre">_static/leaderboard.json</span></code>. Replace that file when
+reviewed results are ready; no JavaScript changes or generated HTML edits
+are needed. Sphinx copies the JSON into the built site’s static directory.</p>
+<p><a class="reference download internal" download="" href="../_downloads/b686d338565e696032f058b049f06908/leaderboard.json"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">the</span> <span class="pre">current</span> <span class="pre">JSON</span></code></a>.</p>
+<section id="release-state">
+<h2>Release state<a class="headerlink" href="#release-state" title="Link to this heading">#</a></h2>
+<p>The shipped payload deliberately contains no scores:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"schema_version"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"pending"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"message"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Benchmark results are coming with the next release."</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"datasets"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
+<span class="w">  </span><span class="nt">"metrics"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
+<span class="w">  </span><span class="nt">"models"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
+<span class="w">  </span><span class="nt">"results"</span><span class="p">:</span><span class="w"> </span><span class="p">[]</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>The empty catalog arrays above are placeholders for this structural example;
+the shipped file contains all five datasets, three metrics, and eleven
+models. Keep those catalog entries when publishing results. <code class="docutils literal notranslate"><span class="pre">status</span></code> is
+<code class="docutils literal notranslate"><span class="pre">pending</span></code> or <code class="docutils literal notranslate"><span class="pre">ready</span></code>. While status is <code class="docutils literal notranslate"><span class="pre">pending</span></code> <strong>or</strong> results is empty,
+the component shows the message rather than a table. To publish results,
+set status to <code class="docutils literal notranslate"><span class="pre">ready</span></code> and supply a nonempty results array. A dataset/metric
+combination with no entries has its own empty state and disabled CSV button.</p>
+</section>
+<section id="catalogs">
+<h2>Catalogs<a class="headerlink" href="#catalogs" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">datasets</span></code>: objects with unique string <code class="docutils literal notranslate"><span class="pre">id</span></code> and human-readable <code class="docutils literal notranslate"><span class="pre">label</span></code>.
+The release IDs are <code class="docutils literal notranslate"><span class="pre">taxi</span></code>, <code class="docutils literal notranslate"><span class="pre">taobao</span></code>, <code class="docutils literal notranslate"><span class="pre">amazon</span></code>, <code class="docutils literal notranslate"><span class="pre">retweet</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">stackoverflow</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">metrics</span></code>: objects with unique <code class="docutils literal notranslate"><span class="pre">id</span></code>, <code class="docutils literal notranslate"><span class="pre">label</span></code>, <code class="docutils literal notranslate"><span class="pre">description</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">direction</span></code> (<code class="docutils literal notranslate"><span class="pre">higher</span></code> or <code class="docutils literal notranslate"><span class="pre">lower</span></code>). The IDs are <code class="docutils literal notranslate"><span class="pre">loglike</span></code>, <code class="docutils literal notranslate"><span class="pre">rmse</span></code>,
+and <code class="docutils literal notranslate"><span class="pre">acc</span></code>. Descriptions supply the accessible metric explanation and
+the score-column tooltip. Accuracy is a fraction, not a percentage.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">models</span></code>: objects with unique <code class="docutils literal notranslate"><span class="pre">id</span></code>, display <code class="docutils literal notranslate"><span class="pre">name</span></code>, and <code class="docutils literal notranslate"><span class="pre">doc</span></code>.
+The latter is a site-root-relative HTML path, for example
+<code class="docutils literal notranslate"><span class="pre">technical/models/nhp.html</span></code>. The IDs match the packaged model presets.</p></li>
+</ul>
+</section>
+<section id="result-entries">
+<h2>Result entries<a class="headerlink" href="#result-entries" title="Link to this heading">#</a></h2>
+<p>Each object in <code class="docutils literal notranslate"><span class="pre">results</span></code> represents one aggregated dataset/model/metric
+combination. There must be at most one entry for that triple. The following
+is a field template, not a result or valid JSON payload:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>{
+  "dataset": &lt;dataset id&gt;,
+  "model": &lt;model id&gt;,
+  "metric": &lt;metric id&gt;,
+  "mean": &lt;finite number: mean of per-seed test metrics&gt;,
+  "std": &lt;finite nonnegative number: sample standard deviation&gt;,
+  "n_seeds": &lt;positive integer: number of independent seeds&gt;,
+  "epochs": &lt;positive integer: configured maximum training epochs&gt;,
+  "easy_tpp_version": &lt;nonempty string: package version&gt;,
+  "config_hash": &lt;nonempty string: SHA-256 digest of canonical config&gt;
+}
+</pre></div>
+</div>
+<p>Use JSON numbers, never formatted strings, <code class="docutils literal notranslate"><span class="pre">NaN</span></code>, infinity, or null.
+For a single seed use <code class="docutils literal notranslate"><span class="pre">std:</span> <span class="pre">0</span></code>; for multiple seeds use the sample standard
+deviation (denominator <code class="docutils literal notranslate"><span class="pre">n_seeds</span> <span class="pre">-</span> <span class="pre">1</span></code>). Aggregate each metric across seeds,
+not across pooled event arrays. The table displays mean ± standard deviation,
+seed count, and epoch budget. Early stopping can end a seed before the
+configured budget; preserve actual stopping epochs in the run artifacts.</p>
+<p><code class="docutils literal notranslate"><span class="pre">config_hash</span></code> identifies the shared experiment settings: hash the UTF-8
+canonical JSON of the fully resolved configuration, with sorted keys,
+compact separators, and per-seed/output fields removed. Exclude
+<code class="docutils literal notranslate"><span class="pre">trainer_config.seed</span></code>, <code class="docutils literal notranslate"><span class="pre">base_config.base_dir</span></code>, <code class="docutils literal notranslate"><span class="pre">base_config.exp_id</span></code>,
+and generated <code class="docutils literal notranslate"><span class="pre">base_config.specs</span></code> paths. Record the exact seeds and
+full per-seed configs beside the released run artifacts. Keep dataset
+revision/splits, preprocessing, architecture, optimizer, integration,
+prediction settings, and epoch budget identical across the aggregate.
+Use a single EasyTPP version per entry.</p>
+</section>
+<section id="rank-and-export-behavior">
+<h2>Rank and export behavior<a class="headerlink" href="#rank-and-export-behavior" title="Link to this heading">#</a></h2>
+<p>Rows sort numerically by the unrounded <code class="docutils literal notranslate"><span class="pre">mean</span></code>: descending for <code class="docutils literal notranslate"><span class="pre">higher</span></code>,
+ascending for <code class="docutils literal notranslate"><span class="pre">lower</span></code>. Tied means share competition rank (the next rank
+skips the tied places); model ID breaks display-order ties. Changing the
+metric recalculates ranks and direction. Column headers retain this ordering
+so ranks always refer to the selected metric.</p>
+<p>CSV downloads include the selected dataset and metric, rank, model ID,
+unrounded mean and standard deviation, seed count, epoch budget, package
+version, and config hash. There is no CSV download for a pending or empty
+selection. Unknown references, duplicate triples, invalid counts, and
+non-finite values produce a visible data error instead of a misleading table.</p>
+<p>Before publishing, check held-out test splits, training-only checkpoint
+selection, event-count conventions, original time units, and version/config
+provenance. See <a class="reference internal" href="likelihood_integration.html"><span class="doc">Likelihood integration</span></a> for the scoring details.</p>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="datasets.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Datasets</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="../user_manual/index.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">User manual</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav class="bd-toc-nav page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="visible nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#release-state">Release state</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#catalogs">Catalogs</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#result-entries">Result entries</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#rank-and-export-behavior">Rank and export behavior</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+  <div role="note" aria-label="source link">
+    <h3>This Page</h3>
+    <ul class="this-page-menu">
+      <li><a href="../_sources/technical/leaderboard_schema.rst.txt"
+            rel="nofollow">Show Source</a></li>
+    </ul>
+   </div></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=8878045cc6db502f8baf"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Machine Intelligence, Alipay.
+      <br/>
+    
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 8.2.3.
+    <br/>
+  </p>
+</div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

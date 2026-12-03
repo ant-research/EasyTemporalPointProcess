@@ -1,295 +1,558 @@
 
-
 <!DOCTYPE html>
-<html class="writer-html5" lang="en" data-content_root="./">
-<head>
-  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>EasyTPP Documentation &mdash; EasyTPP 0.5.1 documentation</title>
-      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
-      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
 
+<html lang="en" data-content_root="./" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Home &#8212; EasyTPP</title>
   
-      <script src="_static/jquery.js?v=5d32c60e"></script>
-      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="_static/documentation_options.js?v=b9afe91b"></script>
-      <script src="_static/doctools.js?v=fd6eb6e6"></script>
-      <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
-    <script src="_static/js/theme.js"></script>
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/npm/tabulator-tables@6.3.1/dist/css/tabulator.min.css" />
+    <link rel="stylesheet" type="text/css" href="_static/sphinx-design.min.css?v=95c83b7e" />
+    <link rel="stylesheet" type="text/css" href="_static/custom.css?v=576bd027" />
+  
+  <!-- So that users can add custom icons -->
+  <script src="_static/scripts/fontawesome.js?digest=8878045cc6db502f8baf"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=8878045cc6db502f8baf" />
+
+    <script src="_static/documentation_options.js?v=b9afe91b"></script>
+    <script src="_static/doctools.js?v=9bcbadda"></script>
+    <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+    <script src="_static/design-tabs.js?v=f930bc37"></script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'index';</script>
+    <script defer="defer" src="_static/leaderboard.js?v=a0d88816"></script>
     <link rel="index" title="Index" href="genindex.html" />
     <link rel="search" title="Search" href="search.html" />
-    <link rel="next" title="Introduction" href="get_started/introduction.html" /> 
-</head>
+    <link rel="next" title="Technical details" href="technical/index.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.5.1" />
+  </head>
+  
+  
+  <body data-bs-spy="scroll" data-bs-target=".bd-toc-nav" data-offset="180" data-bs-root-margin="0px 0px -60%" data-default-mode="">
 
-<body class="wy-body-for-nav"> 
-  <div class="wy-grid-for-nav">
-    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
-      <div class="wy-side-scroll">
-        <div class="wy-side-nav-search" >
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
 
-          
-          
-          <a href="#" class="icon icon-home">
-            EasyTPP
-          </a>
-<div role="search">
-  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
-    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
-    <input type="hidden" name="check_keywords" value="yes" />
-    <input type="hidden" name="area" value="default" />
-  </form>
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
 </div>
-        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
-              <p class="caption" role="heading"><span class="caption-text">GETTING STARTED</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="get_started/introduction.html">Introduction</a></li>
-<li class="toctree-l1"><a class="reference internal" href="get_started/install.html">Installation</a></li>
-<li class="toctree-l1"><a class="reference internal" href="get_started/quick_start.html">Quick Start</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">USER GUIDE</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="user_guide/dataset.html">Dataset</a></li>
-<li class="toctree-l1"><a class="reference internal" href="user_guide/run_train_pipeline.html">Model Training</a></li>
-<li class="toctree-l1"><a class="reference internal" href="user_guide/run_eval.html">Model Prediction</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">DEVELOPER GUIDE</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="dev_guide/model_custom.html">Model Customization</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">ADVANCED TOPICS</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="advanced/thinning_algo.html">Thinning Algorithm</a></li>
-<li class="toctree-l1"><a class="reference internal" href="advanced/tensorboard.html">Tensorboard</a></li>
-<li class="toctree-l1"><a class="reference internal" href="advanced/performance_valid.html">Performance Benchmarks</a></li>
-<li class="toctree-l1"><a class="reference internal" href="advanced/implementation.html">Implementation Details</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">API REFERENCE</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="ref/config.html"> Config</a></li>
-<li class="toctree-l1"><a class="reference internal" href="ref/preprocess.html"> Preprocess</a></li>
-<li class="toctree-l1"><a class="reference internal" href="ref/models.html"> Model</a></li>
-<li class="toctree-l1"><a class="reference internal" href="ref/runner.html"> Runner</a></li>
-<li class="toctree-l1"><a class="reference internal" href="ref/hpo.html"> Hyper-parameter Optimization</a></li>
-<li class="toctree-l1"><a class="reference internal" href="ref/wrapper.html"> Model Wrapper</a></li>
-<li class="toctree-l1"><a class="reference internal" href="ref/utils.html"> Utilities</a></li>
-</ul>
 
-        </div>
-      </div>
-    </nav>
+  
+    <header class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
 
-    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
-          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
-          <a href="#">EasyTPP</a>
-      </nav>
+  
+    
+  
 
-      <div class="wy-nav-content">
-        <div class="rst-content">
-          <div role="navigation" aria-label="Page navigation">
-  <ul class="wy-breadcrumbs">
-      <li><a href="#" class="icon icon-home" aria-label="Home"></a></li>
-      <li class="breadcrumb-item active"><code class="docutils literal notranslate"><span class="pre">EasyTPP</span></code> Documentation</li>
-      <li class="wy-breadcrumbs-aside">
-            <a href="_sources/index.rst.txt" rel="nofollow"> View page source</a>
-      </li>
+<a class="navbar-brand logo" href="#">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">EasyTPP</p>
+  
+</a></div>
+    
+      <div class="navbar-item"><span class="site-version" aria-label="Documentation version">v0.5.1</span></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="#">
+    Home
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="technical/index.html">
+    Technical details
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="user_manual/index.html">
+    User manual
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="api/index.html">
+    API reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="changelog.html">
+    Changelog
+  </a>
+</li>
+
   </ul>
-  <hr/>
-</div>
-          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
-           <div itemprop="articleBody">
-             
-  <section id="easytpp-documentation">
-<h1><code class="docutils literal notranslate"><span class="pre">EasyTPP</span></code> Documentation<a class="headerlink" href="#easytpp-documentation" title="Link to this heading"></a></h1>
-<p><code class="docutils literal notranslate"><span class="pre">EasyTPP</span></code> is an easy-to-use development and application toolkit for <a class="reference external" href="https://mathworld.wolfram.com/TemporalPointProcess.html">Neural Temporal Point Process</a> (<em>Neural TPP</em>), with key features in configurability, compatibility and reproducibility. We hope this project could benefit both researchers and practitioners with the goal of easily customized development and open benchmarking.</p>
-<section id="tutorial-notebooks">
-<h2>Tutorial Notebooks<a class="headerlink" href="#tutorial-notebooks" title="Link to this heading"></a></h2>
-<p>The repository contains five walkthroughs:</p>
-<ul class="simple">
-<li><p><a class="reference external" href="https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_1_dataset.ipynb">Dataset loading and inspection</a></p></li>
-<li><p><a class="reference external" href="https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_2_tfb_wb.ipynb">TensorBoard and Weights &amp; Biases</a></p></li>
-<li><p><a class="reference external" href="https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_3_train_eval.ipynb">Model training and evaluation</a></p></li>
-<li><p><a class="reference external" href="https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_intensityfree_log_stats.ipynb">IntensityFree log-space statistics deep dive</a></p></li>
-<li><p><a class="reference external" href="https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_multistep_generation.ipynb">Multi-step generation deep dive</a></p></li>
-</ul>
-<div class="toctree-wrapper compound">
-<p class="caption" role="heading"><span class="caption-text">GETTING STARTED</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="get_started/introduction.html">Introduction</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="get_started/introduction.html#framework">Framework</a></li>
-<li class="toctree-l2"><a class="reference internal" href="get_started/introduction.html#install">Install</a></li>
-<li class="toctree-l2"><a class="reference internal" href="get_started/introduction.html#prepare-data">Prepare Data</a></li>
-<li class="toctree-l2"><a class="reference internal" href="get_started/introduction.html#model-training-and-prediction">Model Training and Prediction</a></li>
-<li class="toctree-l2"><a class="reference internal" href="get_started/introduction.html#implemented-models">Implemented Models</a></li>
-</ul>
-</li>
-<li class="toctree-l1"><a class="reference internal" href="get_started/install.html">Installation</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="get_started/install.html#requirements">Requirements</a></li>
-<li class="toctree-l2"><a class="reference internal" href="get_started/install.html#install">Install</a></li>
-</ul>
-</li>
-<li class="toctree-l1"><a class="reference internal" href="get_started/quick_start.html">Quick Start</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="get_started/quick_start.html#create-a-config">Create a config</a></li>
-<li class="toctree-l2"><a class="reference internal" href="get_started/quick_start.html#run-it">Run it</a></li>
-</ul>
-</li>
-</ul>
-</div>
-<div class="toctree-wrapper compound">
-<p class="caption" role="heading"><span class="caption-text">USER GUIDE</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="user_guide/dataset.html">Dataset</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="user_guide/dataset.html#supported-formats">Supported formats</a></li>
-<li class="toctree-l2"><a class="reference internal" href="user_guide/dataset.html#data-processing">Data processing</a></li>
-<li class="toctree-l2"><a class="reference internal" href="user_guide/dataset.html#preprocessed-datasets">Preprocessed Datasets</a></li>
-<li class="toctree-l2"><a class="reference internal" href="user_guide/dataset.html#simulating-known-processes">Simulating known processes</a></li>
-</ul>
-</li>
-<li class="toctree-l1"><a class="reference internal" href="user_guide/run_train_pipeline.html">Model Training</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="user_guide/run_train_pipeline.html#minimal-training-configuration">Minimal training configuration</a></li>
-<li class="toctree-l2"><a class="reference internal" href="user_guide/run_train_pipeline.html#run-the-experiment">Run the experiment</a></li>
-</ul>
-</li>
-<li class="toctree-l1"><a class="reference internal" href="user_guide/run_eval.html">Model Prediction</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="user_guide/run_eval.html#evaluation-configuration">Evaluation configuration</a></li>
-<li class="toctree-l2"><a class="reference internal" href="user_guide/run_eval.html#run-evaluation">Run evaluation</a></li>
-</ul>
-</li>
-</ul>
-</div>
-<div class="toctree-wrapper compound">
-<p class="caption" role="heading"><span class="caption-text">DEVELOPER GUIDE</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="dev_guide/model_custom.html">Model Customization</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="dev_guide/model_custom.html#create-a-new-tpp-model-class">Create a new TPP Model Class</a></li>
-<li class="toctree-l2"><a class="reference internal" href="dev_guide/model_custom.html#rewrite-relevant-methods">Rewrite Relevant Methods</a></li>
-</ul>
-</li>
-</ul>
-</div>
-<div class="toctree-wrapper compound">
-<p class="caption" role="heading"><span class="caption-text">ADVANCED TOPICS</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="advanced/thinning_algo.html">Thinning Algorithm</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="advanced/thinning_algo.html#implementation">Implementation</a></li>
-<li class="toctree-l2"><a class="reference internal" href="advanced/thinning_algo.html#exactness-and-approximate-grid-bounds">Exactness and approximate grid bounds</a></li>
-<li class="toctree-l2"><a class="reference internal" href="advanced/thinning_algo.html#configuration-and-prediction">Configuration and prediction</a></li>
-</ul>
-</li>
-<li class="toctree-l1"><a class="reference internal" href="advanced/tensorboard.html">Tensorboard</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="advanced/tensorboard.html#step-1-activate-the-usage-of-tensorboard-in-config-file">Step 1: Activate the usage of tensorboard in Config file</a></li>
-<li class="toctree-l2"><a class="reference internal" href="advanced/tensorboard.html#step-2-launching-the-tensorboard">Step 2: Launching the tensorboard</a></li>
-</ul>
-</li>
-<li class="toctree-l1"><a class="reference internal" href="advanced/performance_valid.html">Performance Benchmarks</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="advanced/performance_valid.html#simulated-dataset">Simulated dataset</a></li>
-<li class="toctree-l2"><a class="reference internal" href="advanced/performance_valid.html#real-dataset">Real dataset</a></li>
-</ul>
-</li>
-<li class="toctree-l1"><a class="reference internal" href="advanced/implementation.html">Implementation Details</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="advanced/implementation.html#basic-structure">Basic structure</a></li>
-<li class="toctree-l2"><a class="reference internal" href="advanced/implementation.html#neural-hawkes-process-nhp">Neural Hawkes Process (NHP)</a></li>
-<li class="toctree-l2"><a class="reference internal" href="advanced/implementation.html#attentive-neural-hawkes-process-attnhp">Attentive Neural Hawkes Process (AttNHP)</a></li>
-<li class="toctree-l2"><a class="reference internal" href="advanced/implementation.html#transformer-hawkes-process-thp">Transformer Hawkes Process (THP)</a></li>
-<li class="toctree-l2"><a class="reference internal" href="advanced/implementation.html#self-attentive-hawkes-process-sahp">Self-Attentive Hawkes Process (SAHP)</a></li>
-<li class="toctree-l2"><a class="reference internal" href="advanced/implementation.html#recurrent-marked-temporal-point-processes-rmtpp">Recurrent Marked Temporal Point Processes (RMTPP)</a></li>
-<li class="toctree-l2"><a class="reference internal" href="advanced/implementation.html#intensity-free-learning-of-temporal-point-process-intensityfree">Intensity Free Learning of Temporal Point Process (IntensityFree)</a></li>
-<li class="toctree-l2"><a class="reference internal" href="advanced/implementation.html#fully-neural-network-based-model-for-general-temporal-point-processes-fullynn">Fully Neural Network based Model for General Temporal Point Processes (FullyNN)</a></li>
-<li class="toctree-l2"><a class="reference internal" href="advanced/implementation.html#ode-based-temporal-point-process-odetpp">ODE-based Temporal Point Process (ODETPP)</a></li>
-<li class="toctree-l2"><a class="reference internal" href="advanced/implementation.html#state-space-point-process-s2p2">State-Space Point Process (S2P2)</a></li>
-<li class="toctree-l2"><a class="reference internal" href="advanced/implementation.html#weighted-score-matching-thp-wsmthp">Weighted Score Matching THP (WSMTHP)</a></li>
-<li class="toctree-l2"><a class="reference internal" href="advanced/implementation.html#interpretable-transformer-hawkes-process-ithp">Interpretable Transformer Hawkes Process (iTHP)</a></li>
-</ul>
-</li>
-</ul>
-</div>
-<div class="toctree-wrapper compound">
-<p class="caption" role="heading"><span class="caption-text">API REFERENCE</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="ref/config.html"> Config</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="ref/config.html#easy_tpp.config_factory.Config"><code class="docutils literal notranslate"><span class="pre">Config</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="ref/config.html#easy_tpp.config_factory.apply_overrides"><code class="docutils literal notranslate"><span class="pre">apply_overrides()</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="ref/config.html#easy_tpp.config_factory.DataConfig"><code class="docutils literal notranslate"><span class="pre">DataConfig</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="ref/config.html#easy_tpp.config_factory.DataSpecConfig"><code class="docutils literal notranslate"><span class="pre">DataSpecConfig</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="ref/config.html#easy_tpp.config_factory.ModelConfig"><code class="docutils literal notranslate"><span class="pre">ModelConfig</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="ref/config.html#easy_tpp.config_factory.BaseConfig"><code class="docutils literal notranslate"><span class="pre">BaseConfig</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="ref/config.html#easy_tpp.config_factory.RunnerConfig"><code class="docutils literal notranslate"><span class="pre">RunnerConfig</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="ref/config.html#easy_tpp.config_factory.HPOConfig"><code class="docutils literal notranslate"><span class="pre">HPOConfig</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="ref/config.html#easy_tpp.config_factory.HPORunnerConfig"><code class="docutils literal notranslate"><span class="pre">HPORunnerConfig</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l1"><a class="reference internal" href="ref/preprocess.html"> Preprocess</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="ref/preprocess.html#easy_tpp.preprocess.TPPDataLoader"><code class="docutils literal notranslate"><span class="pre">TPPDataLoader</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="ref/preprocess.html#easy_tpp.preprocess.EventTokenizer"><code class="docutils literal notranslate"><span class="pre">EventTokenizer</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="ref/preprocess.html#easy_tpp.preprocess.TPPDataset"><code class="docutils literal notranslate"><span class="pre">TPPDataset</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="ref/preprocess.html#easy_tpp.preprocess.get_data_loader"><code class="docutils literal notranslate"><span class="pre">get_data_loader()</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l1"><a class="reference internal" href="ref/models.html"> Model</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="ref/models.html#easy_tpp.model.BaseModel"><code class="docutils literal notranslate"><span class="pre">BaseModel</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="ref/models.html#easy_tpp.model.AttNHP"><code class="docutils literal notranslate"><span class="pre">AttNHP</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="ref/models.html#easy_tpp.model.FullyNN"><code class="docutils literal notranslate"><span class="pre">FullyNN</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="ref/models.html#easy_tpp.model.ITHP"><code class="docutils literal notranslate"><span class="pre">ITHP</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="ref/models.html#easy_tpp.model.IntensityFree"><code class="docutils literal notranslate"><span class="pre">IntensityFree</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="ref/models.html#easy_tpp.model.NHP"><code class="docutils literal notranslate"><span class="pre">NHP</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="ref/models.html#easy_tpp.model.ODETPP"><code class="docutils literal notranslate"><span class="pre">ODETPP</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="ref/models.html#easy_tpp.model.RMTPP"><code class="docutils literal notranslate"><span class="pre">RMTPP</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="ref/models.html#easy_tpp.model.S2P2"><code class="docutils literal notranslate"><span class="pre">S2P2</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="ref/models.html#easy_tpp.model.SAHP"><code class="docutils literal notranslate"><span class="pre">SAHP</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="ref/models.html#easy_tpp.model.THP"><code class="docutils literal notranslate"><span class="pre">THP</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="ref/models.html#easy_tpp.model.WSMTHP"><code class="docutils literal notranslate"><span class="pre">WSMTHP</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="ref/models.html#easy_tpp.model.EventSampler"><code class="docutils literal notranslate"><span class="pre">EventSampler</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l1"><a class="reference internal" href="ref/runner.html"> Runner</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="ref/runner.html#easy_tpp.runner.Runner"><code class="docutils literal notranslate"><span class="pre">Runner</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="ref/runner.html#easy_tpp.runner.TPPRunner"><code class="docutils literal notranslate"><span class="pre">TPPRunner</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l1"><a class="reference internal" href="ref/hpo.html"> Hyper-parameter Optimization</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="ref/hpo.html#easy_tpp.hpo.HyperTuner"><code class="docutils literal notranslate"><span class="pre">HyperTuner</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="ref/hpo.html#easy_tpp.hpo.OptunaTuner"><code class="docutils literal notranslate"><span class="pre">OptunaTuner</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l1"><a class="reference internal" href="ref/wrapper.html"> Model Wrapper</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="ref/wrapper.html#easy_tpp.model_wrapper.ModelWrapper"><code class="docutils literal notranslate"><span class="pre">ModelWrapper</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="ref/wrapper.html#easy_tpp.model_wrapper.TorchModelWrapper"><code class="docutils literal notranslate"><span class="pre">TorchModelWrapper</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l1"><a class="reference internal" href="ref/utils.html"> Utilities</a></li>
-</ul>
-</div>
-</section>
-</section>
-
-
-           </div>
-          </div>
-          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
-        <a href="get_started/introduction.html" class="btn btn-neutral float-right" title="Introduction" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+</nav></div>
+      
     </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
 
-  <hr/>
-
-  <div role="contentinfo">
-    <p>&#169; Copyright 2026, Machine Intelligence, Alipay.</p>
-  </div>
-
-  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
-    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
-    provided by <a href="https://readthedocs.org">Read the Docs</a>.
-   
-
-</footer>
+<button class="btn btn-sm pst-navbar-icon search-button search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+    <i class="fa-solid fa-magnifying-glass fa-lg"></i>
+</button>
         </div>
-      </div>
-    </section>
-  </div>
-  <script>
-      jQuery(function () {
-          SphinxRtdTheme.Navigation.enable(true);
-      });
-  </script> 
+      
+      
+        <div class="navbar-item">
 
-</body>
+<button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button pst-js-only" aria-label="Color mode" data-bs-title="Color mode"  data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <i class="theme-switch fa-solid fa-sun                fa-lg" data-mode="light" title="Light"></i>
+  <i class="theme-switch fa-solid fa-moon               fa-lg" data-mode="dark"  title="Dark"></i>
+  <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto"  title="System Settings"></i>
+</button></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/ant-research/EasyTemporalPointProcess" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-github fa-lg" aria-hidden="true"></i>
+            <span class="sr-only">GitHub</span></a>
+        </li>
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://pypi.org/project/easy-tpp/" title="PyPI" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-solid fa-box fa-lg" aria-hidden="true"></i>
+            <span class="sr-only">PyPI</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button class="btn btn-sm pst-navbar-icon search-button search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+    <i class="fa-solid fa-magnifying-glass fa-lg"></i>
+</button>
+    </div>
+  
+
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+        
+      
+      <dialog id="pst-primary-sidebar-modal"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar hide-on-wide">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="#">
+    Home
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="technical/index.html">
+    Technical details
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="user_manual/index.html">
+    User manual
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="api/index.html">
+    API reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="changelog.html">
+    Changelog
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+
+<button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button pst-js-only" aria-label="Color mode" data-bs-title="Color mode"  data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <i class="theme-switch fa-solid fa-sun                fa-lg" data-mode="light" title="Light"></i>
+  <i class="theme-switch fa-solid fa-moon               fa-lg" data-mode="dark"  title="Dark"></i>
+  <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto"  title="System Settings"></i>
+</button></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/ant-research/EasyTemporalPointProcess" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-github fa-lg" aria-hidden="true"></i>
+            <span class="sr-only">GitHub</span></a>
+        </li>
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://pypi.org/project/easy-tpp/" title="PyPI" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-solid fa-box fa-lg" aria-hidden="true"></i>
+            <span class="sr-only">PyPI</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none"></div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="home">
+<h1>Home<a class="headerlink" href="#home" title="Link to this heading">#</a></h1>
+<div class="easytpp-hero">
+  <h2>EasyTPP</h2>
+  <p class="hero-description">A PyTorch toolkit for temporal point processes (TPPs): train, evaluate and generate event sequences with 11 neural models, shared presets and reproducible evaluation.</p>
+  <div class="hero-actions">
+    <a class="hero-primary" href="user_manual/quick_start.html">Start an experiment <span aria-hidden="true">↗</span></a>
+    <div class="install-command"><code id="install-command">pip install easy-tpp</code><button id="copy-install" type="button" aria-label="Copy pip install command">Copy</button></div>
+  </div>
+  <p id="copy-status" class="visually-hidden" role="status"></p>
+  <div class="hero-badges" aria-label="Project links">
+    <a class="hero-pill" href="https://pypi.org/project/easy-tpp/">PyPI <span aria-hidden="true">↗</span></a>
+    <a class="hero-pill" href="https://github.com/ant-research/EasyTemporalPointProcess/blob/main/LICENCE">Apache-2.0</a>
+    <a class="hero-pill" href="https://github.com/ant-research/EasyTemporalPointProcess/actions/workflows/tests.yaml">CI status <span aria-hidden="true">↗</span></a>
+    <img class="hero-visitors" src="https://visitor-badge.laobi.icu/badge?page_id=ant-research.EasyTemporalPointProcess.docs&amp;left_text=Visitors&amp;left_color=%23317873&amp;right_color=%23555555" alt="Visitor count" height="20" loading="lazy">
+  </div>
+</div><section id="leaderboard">
+<h2>Leaderboard<a class="headerlink" href="#leaderboard" title="Link to this heading">#</a></h2>
+<p>One place to compare models across datasets, with explicit metric definitions
+and seed-level uncertainty. Release results will appear here when available.</p>
+<div id="leaderboard" class="leaderboard" aria-label="EasyTPP model leaderboard">
+  <div id="dataset-tabs" class="dataset-tabs" role="tablist" aria-label="Dataset"></div>
+  <div class="leaderboard-toolbar">
+    <div class="metric-control">
+      <label for="leaderboard-metric">Evaluation metric</label>
+      <div class="metric-input"><select id="leaderboard-metric" aria-describedby="metric-description" disabled><option>Loading metrics…</option></select><button id="metric-help" type="button" class="metric-help" aria-label="Explain selected metric" aria-expanded="false" aria-controls="metric-description">?</button></div>
+    </div>
+    <button id="download-csv" type="button" class="download-csv" disabled>Download CSV <span aria-hidden="true">↓</span></button>
+  </div>
+  <p id="metric-description" class="metric-description"></p>
+  <div id="dataset-panel" role="tabpanel" tabindex="0">
+    <div id="leaderboard-state" class="leaderboard-state" role="status" aria-live="polite">
+      <span class="state-symbol" aria-hidden="true">↗</span>
+      <p class="state-eyebrow">Next release</p>
+      <p id="leaderboard-message" class="state-message">Benchmark results are coming with the next release.</p>
+      <p id="leaderboard-detail">Explore the models and evaluation conventions while the release runs are prepared.</p>
+      <a href="technical/models/index.html">Explore the models <span aria-hidden="true">→</span></a>
+    </div>
+    <div id="leaderboard-table" aria-label="Ranked model results" hidden></div>
+  </div>
+  <noscript><p class="leaderboard-noscript">Benchmark results are coming with the next release. Enable JavaScript for dataset filters and CSV export.</p></noscript>
+</div><p><a class="reference internal" href="technical/likelihood_integration.html"><span class="doc">How metrics are computed</span></a> ·
+<a class="reference internal" href="technical/datasets.html"><span class="doc">Datasets</span></a> ·
+<a class="reference internal" href="technical/leaderboard_schema.html"><span class="doc">Leaderboard data contract</span></a></p>
+</section>
+<section id="build-your-next-experiment">
+<h2>Build your next experiment<a class="headerlink" href="#build-your-next-experiment" title="Link to this heading">#</a></h2>
+<div class="sd-container-fluid sd-sphinx-override sd-mb-4 home-cards docutils">
+<div class="sd-row sd-row-cols-1 sd-row-cols-xs-1 sd-row-cols-sm-1 sd-row-cols-md-3 sd-row-cols-lg-3 sd-g-3 sd-g-xs-3 sd-g-sm-3 sd-g-md-3 sd-g-lg-3 docutils">
+<div class="sd-col sd-d-flex-row docutils">
+<div class="sd-card sd-sphinx-override sd-w-100 sd-shadow-sm sd-card-hover docutils">
+<div class="sd-card-body docutils">
+<div class="sd-card-title sd-font-weight-bold docutils">
+Features</div>
+<p class="sd-card-text">Start from packaged presets. Configure data, early stopping, evaluation,
+and hyperparameter search in one pipeline.</p>
+</div>
+<div class="sd-card-footer docutils">
+<p class="sd-card-text">Configure a run →</p>
+</div>
+<a class="sd-stretched-link sd-hide-link-text reference internal" href="user_manual/configuration.html"><span class="doc">Configuration and presets</span></a></div>
+</div>
+<div class="sd-col sd-d-flex-row docutils">
+<div class="sd-card sd-sphinx-override sd-w-100 sd-shadow-sm sd-card-hover docutils">
+<div class="sd-card-body docutils">
+<div class="sd-card-title sd-font-weight-bold docutils">
+Models</div>
+<p class="sd-card-text">Explore recurrent, attention, ODE, and state-space implementations,
+with code-grounded objectives and shipped presets.</p>
+</div>
+<div class="sd-card-footer docutils">
+<p class="sd-card-text">Meet the models →</p>
+</div>
+<a class="sd-stretched-link sd-hide-link-text reference internal" href="technical/models/index.html"><span class="doc">Models</span></a></div>
+</div>
+<div class="sd-col sd-d-flex-row docutils">
+<div class="sd-card sd-sphinx-override sd-w-100 sd-shadow-sm sd-card-hover docutils">
+<div class="sd-card-body docutils">
+<div class="sd-card-title sd-font-weight-bold docutils">
+Notebooks</div>
+<p class="sd-card-text">Load a dataset, inspect a training run, or walk through multi-step
+generation on GitHub and Colab.</p>
+</div>
+<div class="sd-card-footer docutils">
+<p class="sd-card-text">Open a notebook →</p>
+</div>
+<a class="sd-stretched-link sd-hide-link-text reference internal" href="user_manual/notebooks.html"><span class="doc">Colab notebooks</span></a></div>
+</div>
+</div>
+</div>
+</section>
+<section id="cite">
+<h2>Cite<a class="headerlink" href="#cite" title="Link to this heading">#</a></h2>
+<p>If EasyTPP supports your work, please use the ICLR 2024 citation:</p>
+<div class="highlight-bibtex notranslate"><div class="highlight"><pre><span></span><span class="nc">@inproceedings</span><span class="p">{</span><span class="nl">xue2024easytpp</span><span class="p">,</span>
+<span class="w">      </span><span class="na">title</span><span class="p">=</span><span class="s">{EasyTPP: Towards Open Benchmarking Temporal Point Processes}</span><span class="p">,</span>
+<span class="w">      </span><span class="na">author</span><span class="p">=</span><span class="s">{Siqiao Xue and Xiaoming Shi and Zhixuan Chu and Yan Wang and Hongyan Hao and Fan Zhou and Caigao Jiang and Chen Pan and James Y. Zhang and Qingsong Wen and Jun Zhou and Hongyuan Mei}</span><span class="p">,</span>
+<span class="w">      </span><span class="na">booktitle</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s">{International Conference on Learning Representations (ICLR)}</span><span class="p">,</span>
+<span class="w">      </span><span class="na">year</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s">{2024}</span><span class="p">,</span>
+<span class="w">      </span><span class="na">url</span><span class="w"> </span><span class="p">=</span><span class="s">{https://arxiv.org/abs/2307.08097}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<div class="toctree-wrapper compound">
+</div>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="right-next"
+       href="technical/index.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Technical details</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=8878045cc6db502f8baf"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Machine Intelligence, Alipay.
+      <br/>
+    
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 8.2.3.
+    <br/>
+  </p>
+</div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
 </html>
