@@ -8,6 +8,13 @@
   stays off by default (including RMTPP) pending a multi-seed experiment.
 - Clarify that early-stopping patience counts validations and log both
   validations and epochs without improvement.
+- Prediction skips padded thinning windows and intensity evaluations, including
+  one-step anchors whose next event is padding.
+
+### Changed
+- Thinning defaults to `bound_grid: log` in 0.6.0 to reduce bound mass near
+  post-event spikes on long windows; `linear` preserves the previous grid and
+  seeded results. Integration and inversion use each segment's width.
 
 ### Removed
 - ANHN (attentive neural Hawkes network). Loading a config with model_id ANHN raises an error naming supported alternatives.

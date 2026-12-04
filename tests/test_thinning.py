@@ -12,6 +12,7 @@ def make_sampler(num_sample=6000, num_exp=32, patience_counter=3, **kwargs):
         num_sample=num_sample, num_exp=num_exp, over_sample_rate=1,
         num_samples_boundary=16, dtime_max=5, patience_counter=patience_counter,
         device=torch.device('cpu'),
+        bound_grid='linear',  # Keep the pre-0.6.0 regression cases explicit.
     )
     config.update(kwargs)
     return EventSampler(**config)
@@ -31,9 +32,10 @@ def draw(sampler, intensity, horizon=8):
 
 
 @pytest.mark.parametrize('kind', ['increasing', 'constant', 'decaying'])
-def test_sample_mean_matches_survival_integral(kind):
+@pytest.mark.parametrize('bound_grid', ['linear', 'log'])
+def test_sample_mean_matches_survival_integral(kind, bound_grid):
     torch.manual_seed(19)
-    sampler = make_sampler()
+    sampler = make_sampler(bound_grid=bound_grid)
     if kind == 'increasing':
         rate = lambda t: 0.2 + 2 * t
         cumulative_hazard = lambda t: 0.2 * t + t.square()
@@ -90,6 +92,97 @@ def test_effective_bound_grid_size(configured, effective):
     assert bounds.shape == (1, 1, effective - 1)
 
 
+def test_bound_grid_defaults_to_log_and_rejects_unknown_values():
+    config = dict(num_sample=1, num_exp=1, over_sample_rate=1,
+                  num_samples_boundary=21, dtime_max=5, patience_counter=3,
+                  device=torch.device('cpu'))
+    assert EventSampler(**config).bound_grid == 'log'
+    with pytest.raises(ValueError, match='bound_grid'):
+        EventSampler(**config, bound_grid='quadratic')
+
+
+@pytest.mark.parametrize('last_only', [False, True])
+def test_log_bound_grid_edges_and_endpoint_bounds(last_only):
+    sampler = make_sampler(num_sample=1, bound_grid='log')
+    times = torch.zeros(2, 3, dtype=torch.float64)
+    boundary = times.new_tensor([[0., .5, 1.], [3., 1000., 2.]])
+    fractions = torch.expm1(6 * torch.linspace(0, 1, 21, dtype=times.dtype)) / math.expm1(6)
+    edges = boundary[..., None] * fractions
+    torch.testing.assert_close(sampler.compute_bound_grid(boundary), edges)
+    assert (edges[..., 0] == 0).all()
+    torch.testing.assert_close(edges[..., -1], boundary)
+    assert edges[1, 1, 1] < 1  # First linear segment would have width 50.
+    bounds = sampler.compute_intensity_segment_bounds(
+        times, times.clone(), times.long(), intensity_function(lambda t: 1 + t),
+        last_only, boundary)
+    expected = 1 + edges[..., 1:]
+    torch.testing.assert_close(bounds, expected[:, -1:] if last_only else expected)
+
+
+@pytest.mark.parametrize('last_only', [False, True])
+@pytest.mark.parametrize('time_dtype, boundary_dtype', [
+    (torch.float32, torch.float32), (torch.float64, torch.float64),
+    (torch.float64, torch.float32), (torch.float32, torch.float64),
+])
+def test_linear_grid_reproduces_legacy_seeded_draws_exactly(last_only, time_dtype, boundary_dtype):
+    sampler = make_sampler(num_sample=8, num_exp=128, bound_grid='linear', max_iterations=1)
+    times = torch.zeros(2, 3, dtype=time_dtype)
+    boundary = torch.tensor([[.7, 1.3, 2.1], [3.2, 4.6, 5.7]], dtype=boundary_dtype)
+    effective_boundary = boundary[:, -1:] if last_only else boundary
+    # The pre-0.6.0 equal-width formula, including its operation order.
+    grid = boundary[..., None] * torch.linspace(0, 1, MIN_BOUND_GRID_POINTS, dtype=time_dtype)
+    bounds = 0.2 + 2 * grid[..., 1:]
+    if last_only:
+        bounds = bounds[:, -1:]
+    width = effective_boundary[..., None] / (MIN_BOUND_GRID_POINTS - 1)
+    cumulative = torch.cat((torch.zeros_like(width), (bounds * width).cumsum(-1)), -1)
+    shape = (*effective_boundary.shape, sampler.num_sample, sampler.num_exp)
+    torch.manual_seed(53)
+    mass = torch.empty(shape, dtype=boundary_dtype).exponential_(1).cumsum(-1)
+    index = (torch.searchsorted(cumulative, mass.flatten(2).contiguous(), right=True) - 1).clamp(0, 19)
+    rate = bounds.gather(-1, index)
+    proposals = (width * index + (mass.flatten(2) - cumulative.gather(-1, index)) / rate).reshape(shape)
+    uniforms = torch.empty(shape).uniform_()
+    accepted = ((uniforms * rate.reshape(shape) < 0.2 + 2 * proposals)
+                & (mass <= cumulative[..., -1, None, None]))
+    first = accepted.long().argmax(-1, keepdim=True)
+    expected = torch.where(accepted.any(-1), proposals.gather(-1, first).squeeze(-1),
+                           effective_boundary[..., None])
+    torch.manual_seed(53)
+    samples, _ = sampler.draw_next_time_one_step(
+        times, times.clone(), times.long(), boundary,
+        intensity_function(lambda t: 0.2 + 2 * t), compute_last_step_only=last_only)
+    torch.testing.assert_close(samples, expected, rtol=0, atol=0)
+
+
+def test_log_inverse_map_uses_nonuniform_widths(monkeypatch):
+    sampler = make_sampler(num_sample=1, num_exp=5, bound_grid='log', max_iterations=1)
+    bounds = torch.tensor([[[2., 4., 1.]]], dtype=torch.float64)
+    monkeypatch.setattr(sampler, 'compute_intensity_segment_bounds', lambda *args, **kwargs: bounds)
+    # Three deliberately coarse log segments make incorrect equal widths obvious.
+    edges = 3 * torch.expm1(6 * torch.linspace(0, 1, 4, dtype=torch.float64)) / math.expm1(6)
+    widths = edges[1:] - edges[:-1]
+    knots = (bounds.flatten() * widths).cumsum(0)
+    mass = torch.stack((knots[0] / 2, knots[0], (knots[0] + knots[1]) / 2,
+                        (knots[1] + knots[2]) / 2, knots[2] + 1))
+    increments = torch.diff(torch.cat((mass.new_zeros(1), mass)))
+    monkeypatch.setattr(sampler, 'sample_exp_distribution', lambda rate: increments.reshape(1, 1, 1, -1))
+    monkeypatch.setattr(sampler, 'sample_uniform_distribution', lambda rate: rate.new_ones(1, 1, 1, 5))
+    evaluations = []
+
+    def intensity(times, dtimes, types, samples, **kwargs):
+        evaluations.append(samples.clone())
+        return torch.zeros_like(samples)[..., None]
+
+    times = torch.zeros(1, 1, dtype=torch.float64)
+    samples, _ = sampler.draw_next_time_one_step(
+        times, times.clone(), times.long(), times.new_full((1, 1), 3), intensity)
+    expected = torch.stack((edges[1] / 2, edges[1], (edges[1] + edges[2]) / 2,
+                            (edges[2] + edges[3]) / 2, edges.new_zeros(())))
+    torch.testing.assert_close(evaluations[0], expected[None, None])
+    torch.testing.assert_close(samples, times.new_full((1, 1, 1), 3))
+
+
 def test_boundary_censors_samples_instead_of_dtime_max():
     sampler = make_sampler(num_sample=4)
     samples, _ = draw(sampler, intensity_function(torch.zeros_like), horizon=0.25)
@@ -119,7 +212,8 @@ def test_float64_times_with_float32_intensity(monkeypatch, in_window):
     assert len(calls) == (2 if in_window else 1)
 
 
-def test_model_config_passes_max_iterations_without_unknown_key_warning():
+@pytest.mark.parametrize('bound_grid', ['linear', 'log'])
+def test_model_config_passes_thinning_options_without_unknown_key_warning(bound_grid):
     from easy_tpp.config_factory.model_config import ModelConfig, ThinningConfig
     from easy_tpp.model.basemodel import BaseModel
 
@@ -127,13 +221,17 @@ def test_model_config_passes_max_iterations_without_unknown_key_warning():
         warnings.simplefilter('always')
         config = ModelConfig(
             num_event_types=2, num_event_types_pad=3, pad_token_id=2,
-            thinning={'max_iterations': 7})
+            thinning={'max_iterations': 7, 'bound_grid': bound_grid})
         model = BaseModel(config)
     assert not any('Unknown key' in str(warning.message) for warning in caught)
     assert model.event_sampler.max_iterations == 7
     assert config.get_yaml_config()['thinning']['max_iterations'] == 7
     assert config.copy().thinning.max_iterations == 7
     assert ThinningConfig().max_iterations == 10000
+    assert model.event_sampler.bound_grid == bound_grid
+    assert config.get_yaml_config()['thinning']['bound_grid'] == bound_grid
+    assert config.copy().thinning.bound_grid == bound_grid
+    assert ThinningConfig().bound_grid == 'log'
 
 
 def test_near_zero_intensity_censors_every_stream_in_one_pass(monkeypatch):
@@ -208,9 +306,10 @@ def test_segment_bounds_sum_types_and_apply_oversampling():
 
 
 @pytest.mark.parametrize('last_only', [False, True])
-def test_sampling_with_zero_and_unequal_boundaries(last_only):
+@pytest.mark.parametrize('bound_grid', ['linear', 'log'])
+def test_sampling_with_zero_and_unequal_boundaries(last_only, bound_grid):
     torch.manual_seed(23)
-    sampler = make_sampler(num_sample=4, num_exp=1, num_samples_boundary=4)
+    sampler = make_sampler(num_sample=4, num_exp=1, num_samples_boundary=4, bound_grid=bound_grid)
     times = torch.zeros(2, 3)
     boundary = torch.tensor([[0., .5, 1.], [3., .75, 0.]])
     samples, weights = sampler.draw_next_time_one_step(
@@ -283,10 +382,11 @@ def censored_ks(samples, cumulative_hazard, horizon):
 
 
 @pytest.mark.parametrize('a, w', [(-3.0, 8.0), (1.0, -2.0)], ids=['steep_growth', 'decreasing'])
-def test_exponential_intensity_matches_analytic_cdf(a, w, contract_cpu):
+@pytest.mark.parametrize('bound_grid', ['linear', 'log'])
+def test_exponential_intensity_matches_analytic_cdf(a, w, bound_grid, contract_cpu):
     torch.manual_seed(37)
     # Many small intervals keep each vectorized proposal chunk small on CPU.
-    sampler = make_sampler(num_sample=1, num_exp=4, num_samples_boundary=21)
+    sampler = make_sampler(num_sample=1, num_exp=4, num_samples_boundary=21, bound_grid=bound_grid)
     times = torch.zeros(1, 4000)
     calls = 0
 
@@ -308,9 +408,10 @@ def test_exponential_intensity_matches_analytic_cdf(a, w, contract_cpu):
             math.exp(-hazard(torch.tensor(5.0)).item()), abs=0.02)
 
 
-def test_convex_intensity_matches_analytic_cdf_with_one_sample(contract_cpu):
+@pytest.mark.parametrize('bound_grid', ['linear', 'log'])
+def test_convex_intensity_matches_analytic_cdf_with_one_sample(bound_grid, contract_cpu):
     torch.manual_seed(39)
-    sampler = make_sampler(num_sample=1, num_exp=4)
+    sampler = make_sampler(num_sample=1, num_exp=4, bound_grid=bound_grid)
     times = torch.zeros(1, 4000)
     samples, weights = sampler.draw_next_time_one_step(
         times, times.clone(), times.long(), torch.full_like(times, 4),
@@ -321,14 +422,59 @@ def test_convex_intensity_matches_analytic_cdf_with_one_sample(contract_cpu):
     torch.testing.assert_close(weights, torch.ones_like(weights))
 
 
+def test_decaying_spike_log_grid_cdf_and_iteration_savings(monkeypatch, contract_cpu):
+    intensity = intensity_function(lambda t: 1e4 * (-50 * t).exp() + 1)
+    sampler = make_sampler(num_sample=4000, num_exp=4, bound_grid='log', max_iterations=200)
+    torch.manual_seed(59)
+    passes = []
+    original_exp = sampler.sample_exp_distribution
+
+    def counted_exp(rate):
+        passes.append(None)
+        return original_exp(rate)
+
+    monkeypatch.setattr(sampler, 'sample_exp_distribution', counted_exp)
+    samples, _ = draw(sampler, intensity, horizon=1000)
+    hazard = lambda t: 200 * -torch.expm1(-50 * t) + t
+    assert censored_ks(samples, hazard, 1000) < 0.05
+    assert len(passes) <= 200
+
+    # Hazard 200 at the spike makes naturally censored draws vanishingly rare.
+    # Force rejections to compare envelope traversal on that expensive path,
+    # independently of the random-sample CDF check above. Unit increments give
+    # a deterministic count of proposal passes for the same intensity/window.
+    iteration_counts = {}
+    for grid in ('log', 'linear'):
+        sampler = make_sampler(num_sample=1, num_exp=500, bound_grid=grid,
+                               max_iterations=200 if grid == 'log' else 2000)
+        count = []
+
+        def proposals(rate):
+            count.append(None)
+            return rate.new_ones(*rate.shape, sampler.num_exp)
+
+        monkeypatch.setattr(sampler, 'sample_exp_distribution', proposals)
+        monkeypatch.setattr(sampler, 'sample_uniform_distribution',
+                            lambda rate: rate.new_ones(*rate.shape, sampler.num_exp))
+        samples, _ = draw(sampler, intensity, horizon=1000)
+        torch.testing.assert_close(samples, torch.full_like(samples, 1000))
+        iteration_counts[grid] = len(count)
+    assert iteration_counts['log'] <= 200
+    assert iteration_counts['linear'] > 200
+    assert iteration_counts['linear'] / iteration_counts['log'] > 20
+
+
 @pytest.mark.xfail(strict=True, reason='grid-derived bounds are approximate; a peak between grid points can be missed')
-def test_missed_zero_baseline_peak_matches_analytic_cdf(contract_cpu):
+@pytest.mark.parametrize('bound_grid', ['linear', 'log'])
+def test_missed_zero_baseline_peak_matches_analytic_cdf(bound_grid, contract_cpu):
     torch.manual_seed(40)
-    sampler = make_sampler(num_sample=1, num_exp=4, num_samples_boundary=21)
+    sampler = make_sampler(num_sample=1, num_exp=4, num_samples_boundary=21, bound_grid=bound_grid)
     times = torch.zeros(1, 4000)
-    # A compact pulse lies strictly between grid points 0 and 0.05. With
+    # A compact pulse lies strictly between the first two grid points. With
     # zero baseline, the grid offers virtually no proposals to discover it.
-    start, end, height = 0.024, 0.026, 1000.
+    first_edge = sampler.compute_bound_grid(torch.ones(1, 1))[0, 0, 1].item()
+    start, end = .48 * first_edge, .52 * first_edge
+    height = 2 / (end - start)
     intensity = intensity_function(
         lambda t: ((t >= start) & (t <= end)).to(t.dtype) * height)
     samples, _ = sampler.draw_next_time_one_step(
@@ -337,12 +483,13 @@ def test_missed_zero_baseline_peak_matches_analytic_cdf(contract_cpu):
     assert censored_ks(samples, hazard, 1) < 0.05
 
 
-def test_narrow_peak_retries_and_matches_analytic_cdf(monkeypatch, contract_cpu):
+@pytest.mark.parametrize('bound_grid', ['linear', 'log'])
+def test_narrow_peak_retries_and_matches_analytic_cdf(monkeypatch, bound_grid, contract_cpu):
     torch.manual_seed(41)
     # One interval with independent streams ensures a discovered peak restarts
     # every draw, including any already accepted before the peak was observed.
     sampler = make_sampler(num_sample=4000, num_exp=2, num_samples_boundary=5,
-                           over_sample_rate=1.5, patience_counter=5)
+                           over_sample_rate=1.5, patience_counter=5, bound_grid=bound_grid)
     baseline, height, center, sigma = 0.5, 12.0, 0.75, 0.04
     rates = []
     original_accept = sampler.sample_accept
@@ -354,7 +501,7 @@ def test_narrow_peak_retries_and_matches_analytic_cdf(monkeypatch, contract_cpu)
     monkeypatch.setattr(sampler, 'sample_accept', accept)
     intensity = intensity_function(
         lambda t: baseline + height * (-0.5 * ((t - center) / sigma).square()).exp())
-    # The effective 21-point grid still leaves the peak between 0.5 and 1.0.
+    # Both 21-point grids leave the peak between two grid points.
     samples, _ = draw(sampler, intensity, horizon=10)
 
     def hazard(t):
@@ -362,7 +509,7 @@ def test_narrow_peak_retries_and_matches_analytic_cdf(monkeypatch, contract_cpu)
                 * (torch.erf((t - center) / (math.sqrt(2) * sigma))
                    + math.erf(center / (math.sqrt(2) * sigma))))
 
-    assert rates[0] < 1  # The grid missed the peak between 0.5 and 1.0.
+    assert rates[0] < height  # The grid missed the peak's interior maximum.
     assert max(rates) > height  # A violation raised the segment's rate.
     assert censored_ks(samples, hazard, 10) < 0.06
 

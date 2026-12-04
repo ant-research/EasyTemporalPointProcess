@@ -15,12 +15,14 @@ For every history interval, ``draw_next_time_one_step`` operates on the finite
 window ``[0, dtime_boundary]``:
 
 1. Evaluate total intensity (summed over event types) at
-   ``G = max(num_samples_boundary, 21)`` equally spaced grid points. Each of
+   ``G = max(num_samples_boundary, 21)`` grid points, with spacing selected by
+   ``bound_grid`` (``log`` by default since 0.6.0, or ``linear``). Each of
    the ``G - 1`` segments receives a constant bound equal to its larger
    endpoint total intensity multiplied by ``over_sample_rate``. Bounds have
    a positive numerical floor so zero-intensity segments can be traversed.
-2. Integrate these bounds to obtain a piecewise-linear cumulative-bound
-   function. Draw chunks of ``num_exp`` independent Exp(1) increments in
+2. Multiply each bound by its own segment width and accumulate these masses
+   to obtain a piecewise-linear cumulative-bound function. Draw chunks of
+   ``num_exp`` independent Exp(1) increments in
    cumulative-bound space, accumulate them from the current cursor, and invert
    that function. A proposal can cross any number of segments in one pass.
 3. Evaluate marked intensities only for active, in-window proposals, sum over
@@ -103,6 +105,26 @@ Set ``base_config.stage: gen`` for multi-step generation;
 The caller supplies ``dtime_boundary``; ``dtime_max`` supplies the default
 window for bound computation when no boundary is provided.
 
+``thinning.bound_grid`` accepts ``log`` or ``linear``. Version 0.6.0 defaults
+to ``log``, concentrating grid points near the event to reduce the proposal
+mass from a rapidly decaying post-event intensity spike over a long window.
+For ``u = linspace(0, 1, G)`` and boundary ``T``, its edges are
+``T * expm1(6 * u) / expm1(6)``. The shape parameter 6 is fixed; both endpoints
+remain exactly 0 and ``T``. With ``T = 1000`` and 21 points, the first segment
+is about 0.87 time units wide, compared with 50 for the linear grid.
+``linear`` retains the equal-width grid and seeded sampling behavior from
+earlier releases. Both grids use each segment's width for cumulative-bound
+integration and inversion. Log spacing does not eliminate the possibility
+of missing an interior peak; the same bound-coverage caveats apply.
+
+For one-step prediction, windows with a padded current or next event have
+boundary zero. Prediction groups right-padded sequences by real length so
+neither bound estimation nor proposal or mark evaluation includes those
+positions. Padded output positions retain their shape and are ignored by the
+existing metric masks. Multi-step prediction trims each group to its real
+history and uses the current anchor's mask; forward generation does not
+require a real next-event label.
+
 .. code-block:: yaml
 
     thinning:
@@ -110,6 +132,7 @@ window for bound computation when no boundary is provided.
       num_exp: 500
       over_sample_rate: 5
       num_samples_boundary: 21
+      bound_grid: log
       dtime_max: 5
       patience_counter: 5
       max_iterations: 10000

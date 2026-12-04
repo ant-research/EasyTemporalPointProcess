@@ -81,6 +81,7 @@ class ThinningConfig:
     num_samples_boundary: int = 21
     dtime_max: float = 5
     num_step_gen: int = 1
+    bound_grid: str = 'log'  # linear | log; default changed in 0.6.0
 
 
 @dataclass
