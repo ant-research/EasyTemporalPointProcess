@@ -1,8 +1,8 @@
 trainer_config:
   batch_size: 32
-  shuffle: False
+  shuffle: True
   optimizer: adam
-  learning_rate: 1.e-1
+  learning_rate: 1.e-3
   valid_freq: 1
   use_tfb: False
   metrics: [ 'acc', 'rmse' ]
@@ -18,7 +18,10 @@ model_config:
   use_ln: False
   model_specs:
     ode_num_sample_per_step: 2
-    time_factor: 100
+    # Opt in to bounded dynamics and duration-based stepping.
+    ode_dynamics: tanh
+    ode_max_step: 0.5
+    ode_max_substeps: 64
   thinning:
     num_seq: 10
     num_sample: 1

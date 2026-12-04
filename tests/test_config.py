@@ -223,9 +223,15 @@ def test_every_preset(model, dataset, tmp_path, runner_config_setup):
             expected = EXAMPLES[f'{model}_train']
             trainer_values = OmegaConf.to_container(expected.trainer_config, resolve=True)
             trainer_values.update(max_epoch=100, early_stopping_patience=10, gpu=-1)
+            if model == 'ODETPP':
+                trainer_values.update(learning_rate=1e-3, shuffle=True)
             assert config.trainer_config.get_yaml_config() == TrainerConfig(
                 **trainer_values).get_yaml_config()
             values = OmegaConf.to_container(expected.model_config, resolve=True)
+            if model == 'ODETPP':
+                values['model_specs'] = dict(
+                    ode_num_sample_per_step=2, ode_dynamics='tanh',
+                    ode_max_step=0.5, ode_max_substeps=64)
             # Presets use the new boundary default; legacy examples retain 5.
             if values.get('thinning') is not None:
                 values['thinning']['num_samples_boundary'] = 21
