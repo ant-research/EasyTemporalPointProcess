@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Fixed
+- Validate optional gradient clipping, reject non-finite training loss and
+  gradient norms, and report the epoch's maximum pre-clip norm; clipping
+  stays off by default (including RMTPP) pending a multi-seed experiment.
+- Clarify that early-stopping patience counts validations and log both
+  validations and epochs without improvement.
+
 ### Removed
 - ANHN (attentive neural Hawkes network). Loading a config with model_id ANHN raises an error naming supported alternatives.
 

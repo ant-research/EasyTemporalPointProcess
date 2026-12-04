@@ -108,8 +108,9 @@ class TPPRunner(Runner):
         test_loader = kwargs.get('test_loader')
         patience = getattr(self.runner_config.trainer_config, 'early_stopping_patience', None)
         validations_without_improvement = 0
+        last_improvement_epoch = -1
         for i in range(self.runner_config.trainer_config.max_epoch):
-            train_metrics = self.run_one_epoch(train_loader, RunnerPhase.TRAIN)
+            train_metrics = self.run_one_epoch(train_loader, RunnerPhase.TRAIN, epoch=i)
 
             message = f"[ Epoch {i} (train) ]: train " + MetricsHelper.metrics_dict_to_str(train_metrics)
             logger.info(message)
@@ -132,6 +133,7 @@ class TPPRunner(Runner):
                     self.metrics_tracker.current_best['loglike'], self.metrics_tracker.episode_best)
 
                 if updated:
+                    last_improvement_epoch = i
                     message_valid += f", best updated at this epoch"
                     self._save_model(self.runner_config.base_config.specs['saved_model_dir'])
 
@@ -145,7 +147,8 @@ class TPPRunner(Runner):
                 if patience is not None and validations_without_improvement >= patience and not updated:
                     logger.info(
                         f"Early stopping at epoch {i}: validation loglike has not improved "
-                        f"for {validations_without_improvement} consecutive validations."
+                        f"for {validations_without_improvement} consecutive validations "
+                        f"({i - last_improvement_epoch} epochs since the last improvement)."
                     )
                     break
 
@@ -191,12 +194,13 @@ class TPPRunner(Runner):
 
         return
 
-    def run_one_epoch(self, data_loader, phase):
+    def run_one_epoch(self, data_loader, phase, epoch=None):
         """Run one complete epoch.
 
         Args:
             data_loader: data loader object defined in model runner
             phase: enum, [train, dev, test]
+            epoch: optional zero-based training epoch for error context
 
         Returns:
             a dict of metrics
@@ -208,10 +212,22 @@ class TPPRunner(Runner):
         epoch_mask = []
         pad_index = self.runner_config.data_config.data_specs.pad_token_id
         metrics_dict = OrderedDict()
+        track_grad_norm = (
+            phase == RunnerPhase.TRAIN and self.use_torch
+            and getattr(self.runner_config.trainer_config, 'grad_clip_norm', None) is not None
+        )
+        grad_norm_max = 0.0
         if phase in [RunnerPhase.TRAIN, RunnerPhase.VALIDATE]:
-            for batch in data_loader:
+            for batch_index, batch in enumerate(data_loader):
+                batch_context = (
+                    {'epoch': epoch, 'batch_index': batch_index}
+                    if phase == RunnerPhase.TRAIN and self.use_torch else {}
+                )
                 batch_loss, batch_num_event, batch_pred, batch_label, batch_mask = \
-                    self.model_wrapper.run_batch(batch, phase=phase)
+                    self.model_wrapper.run_batch(batch, phase=phase, **batch_context)
+
+                if track_grad_norm:
+                    grad_norm_max = max(grad_norm_max, self.model_wrapper.last_grad_norm)
 
                 total_loss += batch_loss
                 total_num_event += batch_num_event
@@ -222,6 +238,9 @@ class TPPRunner(Runner):
             avg_loss = total_loss / total_num_event
 
             metrics_dict.update({'loglike': -avg_loss, 'num_events': total_num_event})
+            if track_grad_norm:
+                metrics_dict['grad_norm_max'] = grad_norm_max
+                logger.info(f'[ Epoch {epoch} (train) ]: grad_norm_max={grad_norm_max:.6g} (before clipping)')
 
         else:
             for batch in data_loader:
