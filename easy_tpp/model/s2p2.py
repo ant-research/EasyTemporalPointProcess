@@ -240,6 +240,7 @@ class S2P2(BaseModel):
         return ret_val
 
     def loglike_loss(self, batch=None, **kwargs):
+        window_loss_inputs = batch
         time_seqs, time_delta_seqs, type_seqs, seq_non_pad_mask, attention_mask = \
             self.resolve_batch_inputs(batch, kwargs)
         if type_seqs.size(1) < 2:
@@ -306,6 +307,7 @@ class S2P2(BaseModel):
 
         # compute loss to optimize
         loss = -(event_ll - non_event_ll).sum()
+        loss = loss + self.compute_window_loss(window_loss_inputs, **kwargs)
         if not torch.isfinite(loss):
             raise FloatingPointError(
                 "S2P2 loglike_loss is non-finite. Check that valid inter-event "

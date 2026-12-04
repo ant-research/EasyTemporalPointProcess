@@ -35,6 +35,8 @@ class BaseModel(nn.Module):
         self.event_sampler = None
         self.device = set_device(model_config.gpu)
         self.use_mc_samples = model_config.use_mc_samples
+        self.loglike_window = model_config.loglike_window
+        self._warned_missing_window_end = False
 
         self.to(self.device)
 
@@ -151,13 +153,88 @@ class BaseModel(nn.Module):
 
         # Compute non-event LL [batch_size, seq_len]
         # interval_integral = length_interval * average of sampled lambda(t)
-        if self.use_mc_samples:
-            non_event_ll = total_sampled_lambdas.mean(dim=-1) * time_delta_seq * seq_mask
-        else: # Use trapezoid rule
-            non_event_ll = 0.5 * (total_sampled_lambdas[..., 1:] + total_sampled_lambdas[..., :-1]).mean(dim=-1) * time_delta_seq * seq_mask
+        non_event_ll = self.integrate_samples(total_sampled_lambdas, time_delta_seq) * seq_mask
 
         num_events = torch.masked_select(event_ll, event_ll.ne(0.0)).size()[0]
         return event_ll, non_event_ll, num_events
+
+    def integrate_samples(self, total_intensities, intervals):
+        """Integrate total intensity with the configured interval rule."""
+        if self.use_mc_samples:
+            average = total_intensities.mean(dim=-1)
+        else:
+            average = 0.5 * (total_intensities[..., 1:] + total_intensities[..., :-1]).mean(dim=-1)
+        return average * intervals
+
+    def compute_window_loss(self, batch=None, **kwargs):
+        """Positive final compensator, conditional on all real observed events.
+
+        Missing ends (including NaN entries in mixed batches) retain the
+        last-event objective and emit one warning per model instance. Zero
+        gaps bypass intensity evaluation and consume no additional MC draws.
+        """
+        if self.loglike_window == 'last_event':
+            return 0
+        inputs = batch if isinstance(batch, Mapping) else kwargs
+        if batch is not None and not isinstance(batch, Mapping):
+            names = ('time_seqs', 'time_delta_seqs', 'type_seqs',
+                     'seq_non_pad_mask', 'attention_mask')
+            inputs = dict(zip(names, batch), **kwargs)
+        times, deltas, types, mask, _ = self.resolve_batch_inputs(inputs)
+        loss = times.new_zeros(())
+        ends = inputs.get('window_end')
+        if ends is None:
+            ends = times.new_full((times.size(0),), float('nan'))
+        else:
+            ends = torch.as_tensor(ends, dtype=times.dtype, device=times.device)
+        if ends.shape != (times.size(0),):
+            raise ValueError('window_end must have shape [batch_size]')
+        missing = torch.isnan(ends)
+        if missing.any() and not self._warned_missing_window_end:
+            warnings.warn(
+                "loglike_window='observation': missing window_end; falling back to "
+                "the last event for those sequences.", UserWarning, stacklevel=2)
+            self._warned_missing_window_end = True
+        if torch.any(~missing & ~torch.isfinite(ends)):
+            raise ValueError('window_end must be finite or NaN (missing)')
+        if missing.all():
+            return loss
+        mask = types.ne(self.pad_token_id) if mask is None else mask.bool()
+        lengths = mask.sum(-1)
+        if torch.any(~missing & lengths.eq(0)):
+            raise ValueError('window_end likelihood requires at least one observed event')
+        positions = torch.arange(times.size(1), device=times.device).expand_as(mask)
+        last_positions = positions.masked_fill(~mask, -1).max(-1).values.clamp_min(0)
+        last_times = times.gather(1, last_positions[:, None]).squeeze(1)
+        gaps = ends - last_times
+        if torch.any(~missing & gaps.lt(0)):
+            raise ValueError('window_end must be at least the last event time')
+        active = ~missing & gaps.gt(0)
+        # Gather complete, unpadded histories. This supports either padding
+        # side and prevents padded events from changing the final state.
+        for length_tensor in torch.unique(lengths[active]):
+            length = int(length_tensor.item())
+            rows = torch.nonzero(active & lengths.eq(length_tensor), as_tuple=False).squeeze(-1)
+            group_mask = mask.index_select(0, rows)
+            indices = torch.nonzero(group_mask, as_tuple=True)[1].reshape(rows.numel(), length)
+            history = [value.index_select(0, rows).gather(1, indices)
+                       for value in (times, deltas, types)]
+            loss = loss + self._window_compensator(*history, gaps[rows, None]).sum()
+        return loss
+
+    def _window_compensator(self, times, deltas, types, gaps):
+        """Final interval for unpadded histories, with gaps shaped [B, 1]."""
+        intensity_fn = getattr(self, 'compute_intensities_at_sample_times', None)
+        if intensity_fn is None:
+            raise NotImplementedError(
+                f"{type(self).__name__} does not support loglike_window='observation'")
+        samples = self.make_dtime_loss_samples(gaps)
+        # Some intensity helpers require a sample axis at every history
+        # position even when only the final position is returned.
+        samples = samples.expand(-1, times.size(1), -1)
+        intensities = intensity_fn(times, deltas, types, samples,
+                                   compute_last_step_only=True)[:, -1:]
+        return self.integrate_samples((intensities + self.eps).sum(-1), gaps)
 
     def make_dtime_loss_samples(self, time_delta_seq):
         """Generate the time point samples for every interval.

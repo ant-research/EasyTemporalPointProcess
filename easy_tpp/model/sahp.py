@@ -153,6 +153,7 @@ class SAHP(BaseModel):
 
         # compute loss to minimize
         loss = - (event_ll - non_event_ll).sum()
+        loss = loss + self.compute_window_loss(batch, **kwargs)
         return loss, num_events
 
     def compute_states_at_sample_times(self,

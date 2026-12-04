@@ -193,8 +193,15 @@ class FullyNN(BaseModel):
         non_event_ll = integral_lambda.sum(-1) * batch_non_pad_mask[:, 1:]
         num_events = torch.masked_select(event_ll, event_ll.ne(0.0)).size()[0]
         loss = - (event_ll - non_event_ll).sum()
+        loss = loss + self.compute_window_loss(batch, **kwargs)
 
         return loss, num_events
+
+    def _window_compensator(self, times, deltas, types, gaps):
+        hidden = self.forward(times, deltas, types)[:, -1:]
+        hazard, _ = self.layer_intensity(hidden, gaps)
+        zero_hazard, _ = self.layer_intensity(hidden, torch.zeros_like(gaps))
+        return (hazard - zero_hazard).sum(-1)
 
     def compute_intensities_at_sample_times(self,
                                             time_seqs,

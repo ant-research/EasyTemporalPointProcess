@@ -102,6 +102,7 @@ class ModelConfig:
     num_heads: int = 2
     sharing_param_layer: bool = False
     use_mc_samples: bool = True
+    loglike_window: str = 'last_event'  # last_event | observation
     loss_integral_num_sample_per_step: int = 20
     dropout_rate: float = 0.0
     dropout: Optional[float] = None
@@ -122,6 +123,10 @@ class ModelConfig:
     mean_log_inter_time: Optional[float] = None
     std_log_inter_time: Optional[float] = None
     time_scale: Optional[float] = None
+
+    def __post_init__(self):
+        if self.loglike_window not in ('last_event', 'observation'):
+            raise ValueError("model_config.loglike_window must be 'last_event' or 'observation'")
 
 
 @dataclass
@@ -161,6 +166,6 @@ def validate(schema, values, section):
         except OmegaConfBaseException as exc:
             raise ValueError(f'Invalid value for {section}.{key}: {exc}') from exc
     validated = OmegaConf.to_container(result, resolve=True)
-    if schema in (TrainerConfig, ThinningConfig):
+    if schema in (TrainerConfig, ThinningConfig, ModelConfig):
         schema(**validated)
     return validated

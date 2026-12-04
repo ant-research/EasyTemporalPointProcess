@@ -15,6 +15,9 @@ class TPPDataset(Dataset):
         self.time_seqs = self.data_dict['time_seqs']
         self.time_delta_seqs = self.data_dict['time_delta_seqs']
         self.type_seqs = self.data_dict['type_seqs']
+        self.window_end = self.data_dict.get('window_end')
+        if self.window_end is not None and len(self.window_end) != len(self.time_seqs):
+            raise ValueError('window_end must contain one value per sequence')
 
     def __len__(self):
         """
@@ -40,8 +43,11 @@ class TPPDataset(Dataset):
             dict: a dict of time_seqs, time_delta_seqs and type_seqs element
 
         """
-        return dict({'time_seqs': self.time_seqs[idx], 'time_delta_seqs': self.time_delta_seqs[idx],
-                     'type_seqs': self.type_seqs[idx]})
+        item = {'time_seqs': self.time_seqs[idx], 'time_delta_seqs': self.time_delta_seqs[idx],
+                'type_seqs': self.type_seqs[idx]}
+        if self.window_end is not None:
+            item['window_end'] = self.window_end[idx]
+        return item
 
     def get_dt_stats(self):
         all_dts = np.concatenate([

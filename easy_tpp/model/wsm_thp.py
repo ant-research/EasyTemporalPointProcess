@@ -129,6 +129,10 @@ class WSMTHP(BaseModel):
         self.intensity_act = nn.Softplus(beta=1.0)
 
         self.with_survival = bool(specs.get('with_survival', False))
+        if self.loglike_window == 'observation' and self.with_survival:
+            raise NotImplementedError(
+                "WSMTHP loglike_window='observation' requires model_specs.with_survival=false; "
+                "the survival classifier uses a separate finite-horizon objective.")
         self.alpha_survival = float(specs.get('alpha_survival', 50.0))
         self.alpha_neg = float(specs.get('alpha_neg', 50.0))
         if self.with_survival:
@@ -437,9 +441,9 @@ class WSMTHP(BaseModel):
         time_seqs, _, type_seqs, non_pad_mask, _ = batch
         return self._encode(type_seqs, time_seqs, non_pad_mask.float().unsqueeze(-1))
 
-    def nll_loss(self, batch):
+    def nll_loss(self, batch, **kwargs):
         """Compute approximate negative log-likelihood for evaluation."""
-        time_seqs, time_delta_seqs, type_seqs, non_pad_mask, _ = batch
+        time_seqs, time_delta_seqs, type_seqs, non_pad_mask, _ = self.resolve_batch_inputs(batch, kwargs)
 
         non_pad_mask_f = non_pad_mask.float()
         non_pad_mask_3d = non_pad_mask_f.unsqueeze(-1)
@@ -472,6 +476,7 @@ class WSMTHP(BaseModel):
             ll = ll - continue_logprob.sum() + survival_logprob
 
         loss = -ll
+        loss = loss + self.compute_window_loss(batch, **kwargs)
         return loss, num_events
 
     def loglike_loss(self, batch=None, **kwargs):
@@ -492,10 +497,8 @@ class WSMTHP(BaseModel):
         time_seqs, time_delta_seqs, type_seqs, seq_non_pad_mask, attention_mask = \
             self.resolve_batch_inputs(batch, kwargs)
         non_pad_mask = seq_non_pad_mask
-        resolved_batch = (time_seqs, time_delta_seqs, type_seqs, non_pad_mask, attention_mask)
-
         if not self.training:
-            return self.nll_loss(resolved_batch)
+            return self.nll_loss(batch, **kwargs)
 
         non_pad_mask_f = non_pad_mask.float()              # [B, N]
         non_pad_mask_3d = non_pad_mask_f.unsqueeze(-1)    # [B, N, 1]
@@ -551,6 +554,7 @@ class WSMTHP(BaseModel):
         loss = (wsm_loss + self.CE_coef * ce_loss).sum() + self.alpha_survival * survival_loss
         num_events = int(mask.sum().item())
 
+        loss = loss + self.compute_window_loss(batch, **kwargs)
         return loss, num_events
 
     def compute_intensities_at_sample_times(

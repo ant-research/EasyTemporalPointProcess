@@ -29,6 +29,18 @@ def events(times, types, num_types, t_end=None):
     return times, types.astype(int), end
 
 
+class _ObservedSequence(tuple):
+    """A (times, types) pair retaining its observation boundary on export."""
+
+    def __new__(cls, times, types, t_end):
+        sequence = super().__new__(cls, (times, types))
+        sequence.t_end = t_end
+        return sequence
+
+    def __getnewargs__(self):
+        return (*self, self.t_end)
+
+
 class Process:
     """Sequences are ``(times, types)`` pairs of one-dimensional numpy arrays.
 
@@ -49,11 +61,19 @@ class Process:
         if max_events is not None and (int(max_events) != max_events or max_events < 0):
             raise ValueError('max_events must be a nonnegative integer or None')
         rng = np.random.default_rng(rng)
-        return [self._simulate(end, rng, max_events) for _ in range(int(num_sequences))]
+        sequences = []
+        for _ in range(int(num_sequences)):
+            times, types = self._simulate(end, rng, max_events)
+            # A capped prefix supplies no evidence beyond its final event.
+            observed_end = end
+            if max_events is not None and len(times) >= max_events:
+                observed_end = float(times[-1]) if len(times) else 0.
+            sequences.append(_ObservedSequence(times, types, observed_end))
+        return sequences
 
-    def to_records(self, sequences):
+    def to_records(self, sequences, t_end=None):
         """Export records with the process's K, including types absent in a sample."""
-        return to_records(sequences, self.num_types)
+        return to_records(sequences, self.num_types, t_end=t_end)
 
     def loglik_per_event(self, times, types, t_end=None):
         return loglik_per_event(self, times, types, t_end)
@@ -73,12 +93,13 @@ def loglik_per_event(process, times, types, t_end=None):
     return value / len(times)
 
 
-def to_records(sequences, dim_process=None):
+def to_records(sequences, dim_process=None, t_end=None):
     """Convert (times, types) pairs to EasyTPP records.
 
     Without dim_process, infer K from the largest observed mark. Prefer the
     process method (or explicit K) to retain unobserved types. All-empty input
-    requires an explicit K.
+    requires an explicit K. Simulated pairs retain their observation end;
+    plain pairs default to the last event. An explicit t_end overrides either.
     """
     sequences = list(sequences)
     if dim_process is None:
@@ -89,11 +110,14 @@ def to_records(sequences, dim_process=None):
     if int(dim_process) != dim_process or dim_process <= 0:
         raise ValueError('dim_process must be a positive integer')
     records = []
-    for times, types in sequences:
-        times, types, _ = events(times, types, dim_process)
+    for sequence in sequences:
+        times, types = sequence
+        end = getattr(sequence, 't_end', None) if t_end is None else t_end
+        times, types, end = events(times, types, dim_process, end)
         records.append(dict(time_since_start=times.tolist(),
                             time_since_last_event=np.diff(np.r_[0., times]).tolist(),
-                            type_event=types.tolist(), dim_process=int(dim_process)))
+                            type_event=types.tolist(), dim_process=int(dim_process),
+                            window_end=end))
     return records
 
 

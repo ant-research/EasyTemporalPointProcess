@@ -726,6 +726,17 @@ class ITHP(BaseModel):
         num_events = int(seq_mask.sum().item())
         return event_ll, non_event_ll, num_events
 
+    def _window_compensator(self, times, deltas, types, gaps):
+        if self.integration_method != 'fixed_grid':
+            return super()._window_compensator(times, deltas, types, gaps)
+        intervals = torch.cat((torch.zeros_like(times[:, :-1]), gaps), dim=1)
+        mask = torch.zeros_like(types, dtype=torch.bool)
+        mask[:, -1] = True
+        return self._integrate_fixed_grid(
+            source_times=times, source_types=types,
+            source_mask=torch.ones_like(mask), time_delta_seqs=intervals,
+            interval_mask=mask).sum(-1, keepdim=True)
+
     def loglike_loss(self, batch=None, **kwargs):
         """Compute ITHP likelihood and optional auxiliary type loss."""
         (
@@ -791,6 +802,7 @@ class ITHP(BaseModel):
             raise ValueError("ITHP batch contains no target events.")
 
         nll = -(event_ll - non_event_ll).sum()
+        nll = nll + self.compute_window_loss(batch, **kwargs)
         loss = nll
         if self.training and self.use_type_loss and self.type_loss_weight > 0:
             type_loss = self._compute_type_loss(

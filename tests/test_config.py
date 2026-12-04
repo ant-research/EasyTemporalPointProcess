@@ -65,6 +65,7 @@ def nondefault_configs():
                       metrics=['rmse']),
         thinning,
         ModelConfig(rnn_type='GRU', hidden_size=7, time_emb_size=3, num_layers=5,
+                    loglike_window='observation',
                     num_heads=4, sharing_param_layer=True, use_mc_samples=False,
                     loss_integral_num_sample_per_step=6, dropout_rate=0.3, use_ln=True,
                     thinning=thinning.get_yaml_config(), training=True,

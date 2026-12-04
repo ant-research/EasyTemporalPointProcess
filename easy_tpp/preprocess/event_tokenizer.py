@@ -223,9 +223,23 @@ class EventTokenizer:
                   truncation_strategy: TruncationStrategy,
                   truncation_side: str,
                   max_length: Optional[int] = None):
+        """Truncate events and cap explicit ends when removing later events.
+
+        Right-truncated windows end at the last retained event, since the
+        removed span contains observed events. Left truncation preserves the
+        original end; missing observation boundaries remain missing.
+        """
         if truncation_strategy != TruncationStrategy.DO_NOT_TRUNCATE:
             py_assert(max_length is not None, ValueError, 'must pass max_length when truncation is activated!')
+            if truncation_side == 'right' and 'window_end' in encoded_inputs:
+                encoded_inputs['window_end'] = [
+                    (times[max_length - 1] if max_length else 0.)
+                    if len(times) > max_length and not np.isnan(end) else end
+                    for times, end in zip(encoded_inputs[self.model_input_names[0]],
+                                          encoded_inputs['window_end'])]
             for k, v in encoded_inputs.items():
+                if k == 'window_end':
+                    continue
                 seq_ = [seq[:max_length] for seq in v] if truncation_side == 'right' \
                     else [seq[-max_length:] for seq in v]
                 encoded_inputs[k] = seq_
@@ -301,7 +315,19 @@ class EventTokenizer:
         # If we have a list of dicts, let's convert it in a dict of lists
         # We do this to allow using this method as a collate_fn function in PyTorch Dataloader
         if isinstance(encoded_inputs, (list, tuple)) and isinstance(encoded_inputs[0], Mapping):
-            encoded_inputs = {key: [example[key] for example in encoded_inputs] for key in encoded_inputs[0].keys()}
+            keys = set().union(*(example.keys() for example in encoded_inputs))
+            encoded_inputs = {
+                key: [example.get(key) if key == 'window_end' else example[key]
+                      for example in encoded_inputs] for key in keys}
+
+        if 'window_end' in encoded_inputs:
+            encoded_inputs = dict(encoded_inputs)
+            ends = [float('nan') if value is None else float(value)
+                    for value in encoded_inputs['window_end']]
+            for times, end in zip(encoded_inputs[self.model_input_names[0]], ends):
+                if not np.isnan(end) and (not np.isfinite(end) or end < (times[-1] if len(times) else 0)):
+                    raise ValueError('window_end must be finite and at least the last event time')
+            encoded_inputs['window_end'] = ends
 
         # The model's main input name, usually `time_seqs`, has be passed for padding
         if self.model_input_names[0] not in encoded_inputs:
@@ -425,6 +451,8 @@ class EventTokenizer:
         else:
             batch_output[self.model_input_names[4]] = []
 
+        if 'window_end' in encoded_inputs:
+            batch_output['window_end'] = np.asarray(encoded_inputs['window_end'], dtype=np.float32)
         return batch_output
 
     @staticmethod

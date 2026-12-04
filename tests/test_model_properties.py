@@ -49,6 +49,7 @@ def test_v4_time_rescaling_pipeline(tmp_path, tiny_records, data_config_factory,
     records = []
     for row, length in zip(tiny_records, (4, 3)):
         row = dict(row, seq_len=length,
+                   window_end=2. * length,
                    time_since_start=[2. * i for i in range(length)],
                    time_since_last_event=[0.] + [2.] * (length - 1),
                    type_event=row['type_event'][:length])
@@ -59,6 +60,8 @@ def test_v4_time_rescaling_pipeline(tmp_path, tiny_records, data_config_factory,
     raw_batch = next(iter(raw.train_loader()))
     scaled_batch = next(iter(scaled.train_loader()))
     assert scaled.time_scale == 2.
+    torch.testing.assert_close(raw_batch['window_end'], scaled_batch['window_end'] * 2,
+                               rtol=0, atol=0)
     real = raw_batch['seq_non_pad_mask']  # padding values are not time quantities
     for key in ('time_seqs', 'time_delta_seqs'):
         torch.testing.assert_close(raw_batch[key][real], scaled_batch[key][real] * scaled.time_scale,
@@ -119,7 +122,10 @@ class _ConstantPoisson(BaseModel):
         types = torch.zeros_like(batch['type_seqs'][:, 1:]).masked_fill(~mask, self.pad_token_id)
         event, integral, count = self.compute_loglikelihood(
             intervals, intensities, samples, mask, types)
-        return -(event - integral).sum(), count
+        return -(event - integral).sum() + self.compute_window_loss(**batch), count
+
+    def compute_intensities_at_sample_times(self, times, deltas, types, samples, **kwargs):
+        return samples.new_full((*samples.shape, 1), self.rate)
 
 
 @pytest.mark.parametrize('c', [.5, 2.])

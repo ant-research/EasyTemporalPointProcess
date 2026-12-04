@@ -70,6 +70,72 @@ ITHP selects its own integration method. WSMTHP trains with score matching
 and uses approximate likelihood for evaluation. See the :doc:`model pages
 <models/index>` for these distinctions.
 
+Observation window
+------------------
+
+Use ``model_config.loglike_window: observation`` when each sequence was
+observed through a known end time, including a period with no events after
+its final event. For a final event at :math:`t_n` and an observation end
+:math:`T`, the log-likelihood includes the additional survival term
+
+.. math::
+
+   -\int_{t_n}^{T}\sum_k\lambda_k(t\mid\mathcal H_{t_n})\,dt.
+
+This term has no event contribution and does not change ``num_events``.
+Conditioning on the first observed event is preserved: the full integration
+range becomes the first observed event through :math:`T`, rather than
+starting at zero. Use this option for complete observation windows; a
+sequence stopped at an event count does not establish an event-free tail.
+
+Sequence records can include an optional scalar ``window_end``, an absolute
+time in the same units as ``time_since_start``. It must be finite and at
+least the last event time. The data loader and collator pass it as a tensor
+of shape ``[batch_size]``; missing values in a mixed batch become NaN.
+``data_specs.rescale_time`` divides it by the same ``data_specs.time_scale``
+as event times. For example:
+
+.. code-block:: json
+
+   {"dim_process": 2, "time_since_start": [1.0, 2.0],
+    "time_since_last_event": [0.0, 1.0], "type_event": [0, 1],
+    "window_end": 3.5}
+
+.. code-block:: yaml
+
+   model_config:
+     loglike_window: observation
+     use_mc_samples: false
+     loss_integral_num_sample_per_step: 20
+
+The default ``loglike_window: last_event`` preserves the existing objective
+even when the records contain ``window_end``. In observation mode, absent
+or NaN ends fall back to the last event for those sequences, with one
+warning per model instance. An end equal to the last event gives exactly
+the default loss and consumes no additional random draws.
+
+When right truncation removes later events, an explicit ``window_end`` is
+capped at the last retained event so the removed span is not scored as
+event-free. Left truncation preserves the original end. Missing ends remain
+missing under either truncation strategy.
+
+Intensity-based models evaluate the final gap with the complete observed
+history, using the same MC or trapezoid rule and sample count as their
+inter-event intervals. FullyNN uses :math:`H(T-t_n)-H(0)` for the final gap,
+including when ``model_specs.subtract_zero_hazard`` is false. IntensityFree
+uses its mixture's log survival probability, evaluated in log space to
+preserve extreme-tail penalties. ITHP also preserves its
+``model_specs.integration_method: fixed_grid`` rule when selected.
+WSMTHP adds the final compensator to its evaluation likelihood and training
+objective; observation mode requires ``model_specs.with_survival: false``.
+Combining it with the separate survival classifier raises
+``NotImplementedError``.
+
+Simulation ``to_records`` exports the retained simulation end as
+``window_end``. Capped prefixes end at their final event. For plain
+``(times, types)`` pairs, the end defaults to the last event; pass
+``to_records(..., t_end=T)`` to supply a known observation boundary.
+
 Comparing evaluations
 ---------------------
 
