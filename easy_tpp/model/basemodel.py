@@ -200,6 +200,10 @@ class BaseModel(nn.Module):
 
         Returns:
             tuple: tensors of dtime and type prediction, [batch_size, seq_len].
+                Quadrature returns the window-truncated mean and the most
+                probable type conditional on an event before the window end.
+                With thinning.predict_median, a third tensor contains the
+                window-truncated median; the mean remains the first output.
         """
         time_seq, time_delta_seq, event_seq, batch_non_pad_mask, _ = \
             self.resolve_batch_inputs(batch, kwargs)
@@ -221,6 +225,9 @@ class BaseModel(nn.Module):
             if not prediction_mask.all() or time_seq.size(1) == 0:
                 dtimes_pred = torch.zeros_like(time_delta_seq)
                 types_pred = torch.zeros_like(event_seq)
+                with_median = (self.gen_config.one_step_predictor == 'quadrature'
+                               and self.gen_config.predict_median)
+                medians_pred = torch.zeros_like(time_delta_seq) if with_median else None
                 # Gather real histories before intensity and mark queries so
                 # neither padding side consumes random draws or reaches the API.
                 lengths = batch_non_pad_mask.bool().sum(-1)
@@ -232,14 +239,23 @@ class BaseModel(nn.Module):
                     positions = torch.nonzero(
                         batch_non_pad_mask.index_select(0, rows).bool(),
                         as_tuple=True)[1].reshape(rows.numel(), length)
-                    group_dtimes, group_types = self.predict_one_step_at_every_event(
+                    group_predictions = self.predict_one_step_at_every_event(
                         time_seqs=full_time_seq.index_select(0, rows).gather(1, positions),
                         time_delta_seqs=full_time_delta_seq.index_select(0, rows).gather(1, positions),
                         type_seqs=full_event_seq.index_select(0, rows).gather(1, positions))
-                    dtimes_pred[rows[:, None], positions[:, :-1]] = group_dtimes
-                    types_pred[rows[:, None], positions[:, :-1]] = group_types
-                return (dtimes_pred.masked_fill(~prediction_mask, 0),
-                        types_pred.masked_fill(~prediction_mask, 0))
+                    dtimes_pred[rows[:, None], positions[:, :-1]] = group_predictions[0]
+                    types_pred[rows[:, None], positions[:, :-1]] = group_predictions[1]
+                    if with_median:
+                        medians_pred[rows[:, None], positions[:, :-1]] = group_predictions[2]
+                predictions = (dtimes_pred.masked_fill(~prediction_mask, 0),
+                               types_pred.masked_fill(~prediction_mask, 0))
+                if with_median:
+                    predictions += (medians_pred.masked_fill(~prediction_mask, 0),)
+                return predictions
+
+        if self.gen_config.one_step_predictor == 'quadrature':
+            return self._predict_one_step_quadrature(
+                time_seq, time_delta_seq, event_seq, dtime_boundary)
 
         # [batch_size, seq_len, num_sample]
         accepted_dtimes, weights = self.event_sampler.draw_next_time_one_step(time_seq,
@@ -272,6 +288,69 @@ class BaseModel(nn.Module):
         # [batch_size, seq_len]
         dtimes_pred = torch.sum(accepted_dtimes * weights, dim=-1)  # compute the expected next event time
         return dtimes_pred, types_pred
+
+    @torch.no_grad()
+    def _predict_one_step_quadrature(self, time_seq, time_delta_seq, event_seq, boundary):
+        """Integrate survival and marked event densities without sampling.
+
+        Use the thinning log-grid transform regardless of bound_grid. Stream
+        grid chunks, retaining their shared endpoint so trapezoids across chunk
+        boundaries are counted once and intensity memory is bounded. Prediction
+        disables autograd so chunk accumulation never retains model graphs.
+        """
+        mean = torch.zeros_like(time_delta_seq)
+        median = boundary.clone() if self.gen_config.predict_median else None
+        if time_seq.size(1) == 0:
+            predictions = (mean, torch.zeros_like(event_seq))
+            return predictions + (median,) if median is not None else predictions
+        fractions = torch.linspace(0, 1, self.gen_config.quadrature_points + 1,
+                                   device=time_seq.device, dtype=time_seq.dtype)
+        fractions = torch.expm1(6 * fractions) / fractions.new_tensor(6.).expm1()
+        chunk_size = max(1, min(self.event_sampler.num_exp, 64))
+        hazard = torch.zeros_like(time_delta_seq)
+        mark_mass = None
+        previous_times = previous_intensities = None
+        for chunk in fractions.split(chunk_size):
+            times = boundary[..., None] * chunk
+            intensities = self.compute_intensities_at_sample_times(
+                time_seq, time_delta_seq, event_seq, times,
+                max_steps=time_seq.size(1), compute_last_step_only=False)
+            if previous_times is not None:
+                times = torch.cat((previous_times, times), dim=-1)
+                intensities = torch.cat((previous_intensities, intensities), dim=-2)
+            widths = times[..., 1:] - times[..., :-1]
+            total = intensities.sum(-1)
+            increments = (total[..., :-1] + total[..., 1:]) * widths / 2
+            cumulative = torch.cat((hazard[..., None],
+                                    hazard[..., None] + increments.cumsum(-1)), dim=-1)
+            if median is not None and widths.size(-1):
+                # First crossing of log(2), linearly interpolating cumulative
+                # hazard inside its grid segment. No crossing leaves W.
+                target = cumulative.new_tensor(2.).log()
+                crossing = (cumulative[..., :-1] < target) & (cumulative[..., 1:] >= target)
+                index = crossing.long().argmax(-1, keepdim=True)
+                left = cumulative[..., :-1].gather(-1, index).squeeze(-1)
+                step = increments.gather(-1, index).squeeze(-1)
+                fraction = (target - left) / step.clamp_min(torch.finfo(step.dtype).tiny)
+                candidate = (times[..., :-1].gather(-1, index).squeeze(-1)
+                             + fraction * widths.gather(-1, index).squeeze(-1))
+                median = torch.where(crossing.any(-1), candidate, median)
+            survival = torch.exp(-cumulative)
+            mean = mean + ((survival[..., :-1] + survival[..., 1:]) * widths / 2).sum(-1)
+            density = intensities * survival[..., None]
+            mass = ((density[..., :-1, :] + density[..., 1:, :]) * widths[..., None] / 2).sum(-2)
+            mark_mass = mass if mark_mass is None else mark_mass + mass
+            hazard = cumulative[..., -1]
+            previous_times = times[..., -1:]
+            previous_intensities = intensities[..., -1:, :]
+
+        event_mass = -torch.expm1(-hazard)
+        eps = torch.finfo(event_mass.dtype).eps
+        probabilities = mark_mass / event_mass.clamp_min(eps)[..., None]
+        types = torch.where(event_mass > eps, probabilities.argmax(-1),
+                            previous_intensities[..., -1, :].argmax(-1))
+        predictions = (mean, types)
+        return predictions + (median,) if median is not None else predictions
 
     def predict_multi_step_since_last_event(self, batch=None, forward=False, **kwargs):
         """Multi-step prediction since last event in the sequence.

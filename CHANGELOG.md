@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Opt-in deterministic quadrature for one-step intensity-based prediction,
+  with a window-truncated mean, integrated type probabilities and an optional
+  median; prediction disables autograd and recursive generation continues to
+  use thinning.
+
+### Fixed
+- One-step evaluation scores only adjacent real events, making RMSE and type
+  accuracy independent of padding side for both thinning and quadrature.
+
 ## 0.6.0
 
 Training and sampling robustness, fixes to ODETPP and S2P2, and a redesigned

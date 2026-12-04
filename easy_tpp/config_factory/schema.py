@@ -82,6 +82,15 @@ class ThinningConfig:
     dtime_max: float = 5
     num_step_gen: int = 1
     bound_grid: str = 'log'  # linear | log; default changed in 0.6.0
+    one_step_predictor: str = 'thinning'  # thinning | quadrature
+    quadrature_points: int = 128  # positive grid points, plus zero
+    predict_median: bool = False
+
+    def __post_init__(self):
+        if self.one_step_predictor not in ('thinning', 'quadrature'):
+            raise ValueError("model_config.thinning.one_step_predictor must be 'thinning' or 'quadrature'")
+        if self.quadrature_points < 2:
+            raise ValueError('model_config.thinning.quadrature_points must be at least 2')
 
 
 @dataclass
@@ -152,6 +161,6 @@ def validate(schema, values, section):
         except OmegaConfBaseException as exc:
             raise ValueError(f'Invalid value for {section}.{key}: {exc}') from exc
     validated = OmegaConf.to_container(result, resolve=True)
-    if schema is TrainerConfig:
-        TrainerConfig(**validated)
+    if schema in (TrainerConfig, ThinningConfig):
+        schema(**validated)
     return validated
