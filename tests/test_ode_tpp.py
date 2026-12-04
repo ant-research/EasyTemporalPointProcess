@@ -1,3 +1,4 @@
+from importlib.resources import files
 import copy
 from pathlib import Path
 from unittest.mock import patch
@@ -225,7 +226,7 @@ def loss_with_captured_terms(model, batch):
 
 
 def test_odetpp_preset_stability_options():
-    preset_path = Path(__file__).resolve().parents[1] / 'easy_tpp/configs/model/ODETPP.yaml'
+    preset_path = files('easy_tpp').joinpath('configs/model/ODETPP.yaml')  # installed package data
     preset = yaml.safe_load(preset_path.read_text())
     assert preset['trainer_config']['learning_rate'] == 1e-3
     assert preset['trainer_config']['shuffle'] is True
