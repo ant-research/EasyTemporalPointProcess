@@ -270,6 +270,9 @@ class TPPRunner(Runner):
             time_scale = self._data_loader.time_scale
             epoch_pred[PredOutputIndex.TimePredIndex] = \
                 epoch_pred[PredOutputIndex.TimePredIndex] * time_scale
+            if len(epoch_pred) > 2:
+                # Optional quadrature median is another interval prediction.
+                epoch_pred[2] = epoch_pred[2] * time_scale
             epoch_label[PredOutputIndex.TimePredIndex] = \
                 epoch_label[PredOutputIndex.TimePredIndex] * time_scale
 

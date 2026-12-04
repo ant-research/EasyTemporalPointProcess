@@ -130,7 +130,8 @@ class ModelWrapper:
                 loss, num_event = self.model.loglike_loss(**batch)
 
             # Assume we dont do prediction on train set
-            pred_dtime, pred_type, label_dtime, label_type, mask = None, None, None, None, None
+            label_dtime, label_type, mask = None, None, None
+            predictions = (None, None)
 
             # update grad
             if is_training:
@@ -158,11 +159,12 @@ class ModelWrapper:
                             label_dtime = batch['time_delta_seqs'][:, 1:].cpu().numpy()
                             label_type = batch['type_seqs'][:, 1:].cpu().numpy()
                         if batch['seq_non_pad_mask'] is not None:
-                            mask = batch['seq_non_pad_mask'][:, 1:].cpu().numpy()
-                        pred_dtime, pred_type = self.model.predict_one_step_at_every_event(**batch)
-                        pred_dtime = pred_dtime.detach().cpu().numpy()
-                        pred_type = pred_type.detach().cpu().numpy()
-            return loss.item(), num_event, (pred_dtime, pred_type), (label_dtime, label_type), (mask,)
+                            non_pad = batch['seq_non_pad_mask'].bool()
+                            # A target needs a real preceding event to predict it.
+                            mask = (non_pad[:, :-1] & non_pad[:, 1:]).cpu().numpy()
+                        predictions = tuple(value.detach().cpu().numpy() for value in
+                                            self.model.predict_one_step_at_every_event(**batch))
+            return loss.item(), num_event, predictions, (label_dtime, label_type), (mask,)
         else:
             self.model.eval()
             with torch.no_grad():
