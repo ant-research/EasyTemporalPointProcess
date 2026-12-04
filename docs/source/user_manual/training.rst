@@ -85,6 +85,35 @@ options shown above are parsed by ``ModelConfig``; training options such as
 ``gpu`` and ``seed`` belong in ``trainer_config``.
 
 
+Gradient clipping
+-----------------
+
+Set ``trainer_config.grad_clip_norm`` to a positive value (for example,
+``1.0``) to clip the total gradient norm before each optimizer step. The
+default is ``null`` (disabled), including in the RMTPP preset, pending a
+multi-seed experiment. When enabled, the epoch's maximum norm before clipping
+is logged at INFO and included in the training metrics as ``grad_norm_max``.
+Non-finite gradient norms raise an error before the optimizer step.
+
+A non-finite training loss raises ``FloatingPointError`` with the model ID,
+epoch when available, and batch index (both indices start at zero). Try
+lowering ``trainer_config.learning_rate`` or enabling gradient clipping.
+
+
+Early stopping
+--------------
+
+``trainer_config.early_stopping_patience`` counts consecutive validation
+checks without improvement in validation log-likelihood. Set it to ``null``
+to disable early stopping. ``valid_freq`` determines the spacing between
+checks; the runner first validates at epoch index 0. For example,
+``valid_freq: 2`` and ``early_stopping_patience: 2`` stop after four epochs
+without improvement: if the best result is at epoch 0, ties at epochs 2 and 4
+trigger stopping at epoch 4 (five training epochs in total). An improvement
+resets patience. The INFO stop message reports both the validation count and
+the number of epochs since the last improvement.
+
+
 Run the experiment
 ==================
 

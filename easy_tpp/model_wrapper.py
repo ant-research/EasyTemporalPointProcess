@@ -20,6 +20,7 @@ class ModelWrapper:
         self.base_config = base_config
         self.model_config = model_config
         self.trainer_config = trainer_config
+        self.last_grad_norm = None
         self.needs_prediction = any(
             MetricsHelper.is_registered_metric(name)
             for name in (getattr(trainer_config, 'metrics', None) or [])
@@ -98,12 +99,14 @@ class ModelWrapper:
             self.valid_summary_writer.close()
         return
 
-    def run_batch(self, batch, phase):
+    def run_batch(self, batch, phase, epoch=None, batch_index=None):
         """Run one batch.
 
         Args:
             batch (EasyTPP.BatchEncoding): preprocessed batch data that go into the model.
             phase (RunnerPhase): a const that defines the stage of model runner.
+            epoch (int, optional): zero-based training epoch for error context.
+            batch_index (int, optional): zero-based batch index for error context.
 
         Returns:
             tuple: for training and validation we return loss, prediction and labels;
@@ -131,8 +134,21 @@ class ModelWrapper:
 
             # update grad
             if is_training:
+                self.last_grad_norm = None
+                if not torch.isfinite(loss).all().item():
+                    context = f' at epoch {epoch}' if epoch is not None else ''
+                    raise FloatingPointError(
+                        f'Non-finite training loss for model {self.model_id}{context}, '
+                        f'batch index {batch_index}. Try lowering learning_rate '
+                        f'or enabling grad_clip_norm.'
+                    )
                 self.opt.zero_grad()
                 (loss / num_event).backward()
+                grad_clip_norm = getattr(self.trainer_config, 'grad_clip_norm', None)
+                if grad_clip_norm is not None:
+                    self.last_grad_norm = torch.nn.utils.clip_grad_norm_(
+                        self.model.parameters(), grad_clip_norm,
+                        error_if_nonfinite=True).item()
                 self.opt.step()
             else:  # by default we do not do evaluation on train set which may take a long time
                 if self.model.event_sampler and self.needs_prediction:

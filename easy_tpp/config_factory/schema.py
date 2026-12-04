@@ -49,6 +49,8 @@ class DataConfig:
 
 @dataclass
 class TrainerConfig:
+    """Training options; early stopping patience counts validations, not epochs."""
+
     seed: int = 9899
     gpu: int = -1
     batch_size: int = 256
@@ -57,9 +59,14 @@ class TrainerConfig:
     shuffle: bool = False
     optimizer: str = 'adam'
     learning_rate: float = 1.e-3
+    grad_clip_norm: Optional[float] = None
     valid_freq: int = 1
     use_tfb: bool = False
     metrics: Optional[List[str]] = field(default_factory=lambda: ['acc', 'rmse'])
+
+    def __post_init__(self):
+        if self.grad_clip_norm is not None and not self.grad_clip_norm > 0:
+            raise ValueError('trainer_config.grad_clip_norm must be None or > 0')
 
 
 @dataclass
@@ -143,4 +150,7 @@ def validate(schema, values, section):
             result = OmegaConf.merge(result, {key: value})
         except OmegaConfBaseException as exc:
             raise ValueError(f'Invalid value for {section}.{key}: {exc}') from exc
-    return OmegaConf.to_container(result, resolve=True)
+    validated = OmegaConf.to_container(result, resolve=True)
+    if schema is TrainerConfig:
+        TrainerConfig(**validated)
+    return validated

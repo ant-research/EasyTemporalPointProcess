@@ -8,13 +8,14 @@ from easy_tpp.runner.tpp_runner import TPPRunner
 from easy_tpp.utils import RunnerPhase
 
 
-@pytest.mark.parametrize('patience,valid_freq,expected_epochs', [
-    (2, 1, 5),  # Improvement at epoch 2 resets the counter; ties do not improve.
-    (2, 2, 9),  # Patience counts validations, rather than training epochs.
-    (None, 1, 12),
+@pytest.mark.parametrize('patience,valid_freq,expected_epochs,validation_values,expected_saves', [
+    (2, 1, 5, [-5., -6., -4., -4., -7.], 2),  # Improvement resets patience.
+    (2, 2, 9, [-5., -6., -4., -4., -7.], 2),
+    (2, 2, 5, [-5., -5., -5.], 1),  # Baseline at epoch 0, then 4 epochs without improvement.
+    (None, 1, 12, [-5., -6., -4., -4., -7.], 2),
 ])
-def test_early_stopping(patience, valid_freq, expected_epochs):
-    validation_values = iter([-5., -6., -4., -4., -7.] + [-8.] * 12)
+def test_early_stopping(patience, valid_freq, expected_epochs, validation_values, expected_saves):
+    validation_values = iter(validation_values + [-8.] * 12)
     tracker = SimpleNamespace(current_best={'loglike': float('-inf')}, episode_best=None)
 
     def update_best(metric, value, epoch):
@@ -27,9 +28,10 @@ def test_early_stopping(patience, valid_freq, expected_epochs):
     tracker.update_best = Mock(side_effect=update_best)
     train_loader, valid_loader = object(), object()
 
-    def run_one_epoch(loader, phase):
+    def run_one_epoch(loader, phase, epoch=None):
         if loader is train_loader:
             assert phase == RunnerPhase.TRAIN
+            assert epoch is not None
             return {'loglike': -10.}
         assert loader is valid_loader
         assert phase == RunnerPhase.VALIDATE
@@ -47,7 +49,8 @@ def test_early_stopping(patience, valid_freq, expected_epochs):
     training_calls = [call for call in runner.run_one_epoch.call_args_list
                       if call.args[0] is train_loader]
     assert len(training_calls) == expected_epochs
-    assert runner._save_model.call_count == 2
+    assert [call.kwargs['epoch'] for call in training_calls] == list(range(expected_epochs))
+    assert runner._save_model.call_count == expected_saves
     runner.model_wrapper.close_summary.assert_called_once_with()
     stop_messages = [call.args[0] for call in info.call_args_list
                      if 'Early stopping' in call.args[0]]
@@ -56,3 +59,47 @@ def test_early_stopping(patience, valid_freq, expected_epochs):
     else:
         assert len(stop_messages) == 1
         assert f'epoch {expected_epochs - 1}' in stop_messages[0]
+        assert f'{patience} consecutive validations' in stop_messages[0]
+        assert f'{valid_freq * patience} epochs since the last improvement' in stop_messages[0]
+
+
+@pytest.mark.parametrize('clip_norm', [None, 1.0])
+@pytest.mark.parametrize('phase', [RunnerPhase.TRAIN, RunnerPhase.VALIDATE])
+@pytest.mark.parametrize('use_torch', [True, False])
+def test_epoch_gradient_norm_metrics_and_batch_context(clip_norm, phase, use_torch):
+    wrapper = SimpleNamespace(last_grad_norm=None)
+
+    def run_batch(batch, phase, **context):
+        wrapper.last_grad_norm = batch['norm']
+        return 4., 2, (None, None), (None, None), (None,)
+
+    wrapper.run_batch = Mock(side_effect=run_batch)
+    runner = SimpleNamespace(
+        use_torch=use_torch,
+        runner_config=SimpleNamespace(
+            trainer_config=SimpleNamespace(grad_clip_norm=clip_norm),
+            data_config=SimpleNamespace(data_specs=SimpleNamespace(pad_token_id=0))),
+        model_wrapper=wrapper)
+    with patch('easy_tpp.runner.tpp_runner.logger.info') as info:
+        first = TPPRunner.run_one_epoch(runner, [{'norm': 3.}, {'norm': 7.}, {'norm': 2.}],
+                                       phase, epoch=4)
+        second = TPPRunner.run_one_epoch(runner, [{'norm': 1.}], phase, epoch=5)
+    assert first['loglike'] == second['loglike'] == -2.
+    assert first['num_events'] == 6
+    assert second['num_events'] == 2
+    if use_torch and phase == RunnerPhase.TRAIN and clip_norm is not None:
+        assert first['grad_norm_max'] == 7.
+        assert second['grad_norm_max'] == 1.  # Reset at each epoch.
+        messages = [call.args[0] for call in info.call_args_list]
+        assert any('Epoch 4' in message and 'grad_norm_max=7' in message for message in messages)
+        assert any('Epoch 5' in message and 'grad_norm_max=1' in message for message in messages)
+    else:
+        assert 'grad_norm_max' not in first
+        assert 'grad_norm_max' not in second
+        info.assert_not_called()
+    calls = wrapper.run_batch.call_args_list
+    for call, epoch, batch_index in zip(calls, [4, 4, 4, 5], [0, 1, 2, 0]):
+        expected = {'phase': phase}
+        if use_torch and phase == RunnerPhase.TRAIN:
+            expected.update(epoch=epoch, batch_index=batch_index)
+        assert call.kwargs == expected
