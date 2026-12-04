@@ -1,24 +1,43 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
+
+Training and sampling robustness, fixes to ODETPP and S2P2, and a redesigned
+documentation site. ANHN is removed, so this is a minor release.
+
+### Breaking changes
+- ANHN (attentive neural Hawkes network) is removed. A config with
+  `model_id: ANHN` raises an error naming supported alternatives (#138).
 
 ### Fixed
-- Validate optional gradient clipping, reject non-finite training loss and
-  gradient norms, and report the epoch's maximum pre-clip norm; clipping
-  stays off by default (including RMTPP) pending a multi-seed experiment.
-- Clarify that early-stopping patience counts validations and log both
-  validations and epochs without improvement.
-- Prediction skips padded thinning windows and intensity evaluations, including
-  one-step anchors whose next event is padding.
+- ODETPP scores events and computes its integral and thinning with the same
+  ODE discretisation, so its next-event density integrates to one (#143).
+- S2P2 prediction memory grows linearly with the number of sample times, and
+  several numerical hazards are fixed (#140).
+- A non-finite training loss raises an error naming the model, epoch and
+  batch instead of silently using up the early-stopping patience (#144).
+- Prediction skips padded positions in thinning, for left and right padding
+  (#145).
 
 ### Changed
-- Thinning defaults to `bound_grid: log` in 0.6.0 to reduce bound mass near
-  post-event spikes on long windows; `linear` preserves the previous grid and
-  seeded results. Integration and inversion use each segment's width.
-- Stabilize ODETPP with padding masks and a preset that explicitly opts in to bounded tanh dynamics, duration-based RK4 substeps, and a lower learning rate with shuffled batches. Old configs keep the previous ReLU dynamics and fixed substeps, with unchanged checkpoint compatibility.
+- Thinning uses a log-spaced bound grid by default (`thinning.bound_grid:
+  log`), which keeps sampling efficient on long prediction windows;
+  `bound_grid: linear` reproduces the previous grid exactly (#145).
+- The ODETPP preset trains stably: learning rate 1e-3, shuffled batches,
+  bounded (tanh) dynamics and an RK4 step count that grows with the interval
+  length. Configs without these options keep the previous behaviour and
+  checkpoints load unchanged (#146).
+- Early-stopping patience counts validations, not epochs; this is now
+  documented and the stopping message reports both (#144).
 
-### Removed
-- ANHN (attentive neural Hawkes network). Loading a config with model_id ANHN raises an error naming supported alternatives.
+### Added
+- Optional gradient clipping: `trainer_config.grad_clip_norm` (off by default),
+  with the epoch's maximum pre-clip gradient norm reported as
+  `grad_norm_max` (#144).
+- Property tests for time scaling, gradients and event accounting across all
+  models (#139).
+- Redesigned documentation site with technical details per model, a user
+  manual and the API reference; old page URLs redirect (#141, #142).
 
 ## 0.5.1
 
