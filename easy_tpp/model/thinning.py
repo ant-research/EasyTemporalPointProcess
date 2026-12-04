@@ -14,7 +14,7 @@ class EventSampler(nn.Module):
     """
 
     def __init__(self, num_sample, num_exp, over_sample_rate, num_samples_boundary, dtime_max, patience_counter,
-                 device, max_iterations=10_000):
+                 device, max_iterations=10_000, bound_grid='log'):
         """Initialize the event sampler.
 
         Args:
@@ -27,6 +27,8 @@ class EventSampler(nn.Module):
             patience_counter (int): maximum bound-violation retries per interval.
             device (torch.device): torch device index to select.
             max_iterations (int): maximum proposal-loop passes per sampling call.
+            bound_grid (str): 'log' (default since 0.6.0) concentrates grid points
+                near zero; 'linear' retains equal-width segments.
         """
         super(EventSampler, self).__init__()
         self.num_sample = num_sample
@@ -37,8 +39,22 @@ class EventSampler(nn.Module):
         self.patience_counter = patience_counter
         self.device = device
         self.max_iterations = max_iterations
+        if bound_grid not in ('linear', 'log'):
+            raise ValueError("bound_grid must be 'linear' or 'log'.")
+        self.bound_grid = bound_grid
         if num_samples_boundary < 2:
             raise ValueError('num_samples_boundary must be at least 2 for segment bounds.')
+
+    def compute_bound_grid(self, boundary, num_grid_points=None, *, dtype=None):
+        """Return explicit [batch, seq, G] segment edges over each window."""
+        if num_grid_points is None:
+            num_grid_points = max(self.num_samples_boundary, MIN_BOUND_GRID_POINTS)
+        fractions = torch.linspace(0, 1, num_grid_points,
+                                   device=boundary.device, dtype=dtype or boundary.dtype)
+        if self.bound_grid == 'log':
+            shape = fractions.new_tensor(6.)
+            fractions = torch.expm1(shape * fractions) / torch.expm1(shape)
+        return boundary[..., None] * fractions
 
     def compute_intensity_upper_bound(self, time_seq, time_delta_seq, event_seq, intensity_fn,
                                       compute_last_step_only, dtime_boundary=None):
@@ -62,7 +78,7 @@ class EventSampler(nn.Module):
 
     def compute_intensity_segment_bounds(self, time_seq, time_delta_seq, event_seq, intensity_fn,
                                          compute_last_step_only, dtime_boundary=None):
-        """Return [batch, seq, G-1] local bounds from G equally spaced grid points.
+        """Return [batch, seq, G-1] local bounds from G bound-grid points.
 
         G is max(num_samples_boundary, MIN_BOUND_GRID_POINTS).
         Each segment uses the larger total intensity at its two endpoints,
@@ -75,18 +91,10 @@ class EventSampler(nn.Module):
         """
         seq_len = time_seq.size(1)
 
-        num_grid_points = max(self.num_samples_boundary, MIN_BOUND_GRID_POINTS)
-        # [1, 1, G]
-        time_for_bound_sampled = torch.linspace(start=0.0,
-                                                end=1.0,
-                                                steps=num_grid_points,
-                                                device=time_seq.device,
-                                                dtype=time_seq.dtype)[None, None, :]
-
         # [batch_size, seq_len, G]
         if dtime_boundary is None:
             dtime_boundary = torch.full_like(time_delta_seq, self.dtime_max)
-        dtime_for_bound_sampled = dtime_boundary[:, :, None] * time_for_bound_sampled
+        dtime_for_bound_sampled = self.compute_bound_grid(dtime_boundary, dtype=time_seq.dtype)
 
         # [batch_size, seq_len, G, event_num]
         intensities_for_bound = intensity_fn(time_seq,
@@ -239,9 +247,16 @@ class EventSampler(nn.Module):
         cursor_mass = torch.zeros_like(res)
         unit_rate = torch.ones_like(res)
         num_segments = bounds.size(-1)
-        segment_width = boundary[..., None] / num_segments
+        edges = self.compute_bound_grid(boundary, num_segments + 1, dtype=time_seq.dtype)
+        segment_widths = edges[..., 1:] - edges[..., :-1]
+        if self.bound_grid == 'linear':
+            # Preserve the pre-0.6.0 floating-point operations exactly. Taking
+            # differences of rounded linspace edges would change seeded draws.
+            segment_widths = (boundary[..., None] / num_segments).expand_as(bounds)
+            edges = segment_widths[..., :1] * torch.arange(
+                num_segments + 1, device=boundary.device, dtype=boundary.dtype)
         cumulative_bound = torch.cat((torch.zeros_like(boundary[..., None]),
-                                      (bounds * segment_width).cumsum(-1)), dim=-1)
+                                      (bounds * segment_widths).cumsum(-1)), dim=-1)
         retries = torch.zeros_like(boundary, dtype=torch.long)
         iterations = 0
         while not finished.all():
@@ -262,7 +277,7 @@ class EventSampler(nn.Module):
             proposal_segment = (torch.searchsorted(cumulative_bound, flat_mass, right=True) - 1
                                 ).clamp(0, num_segments - 1)
             flat_rate = bounds.gather(-1, proposal_segment)
-            proposals = (segment_width * proposal_segment
+            proposals = (edges.gather(-1, proposal_segment)
                          + (flat_mass - cumulative_bound.gather(-1, proposal_segment)) / flat_rate
                          ).reshape_as(proposal_mass)
             rate = flat_rate.reshape_as(proposals)
@@ -302,7 +317,7 @@ class EventSampler(nn.Module):
                 larger_bound = observed_max * max(self.over_sample_rate, 1.1)
                 bounds = torch.where(violated_segments, larger_bound, bounds)
                 cumulative_bound = torch.cat((torch.zeros_like(boundary[..., None]),
-                                              (bounds * segment_width).cumsum(-1)), dim=-1)
+                                              (bounds * segment_widths).cumsum(-1)), dim=-1)
                 # Discard every draw from the invalid envelope for this interval.
                 res = torch.where(violated[..., None], boundary[..., None], res)
                 cursor_mass = torch.where(violated[..., None], 0, cursor_mass)

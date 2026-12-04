@@ -46,6 +46,7 @@ class BaseModel(nn.Module):
                                               num_samples_boundary=self.gen_config.num_samples_boundary,
                                               dtime_max=self.gen_config.dtime_max,
                                               max_iterations=self.gen_config.max_iterations,
+                                              bound_grid=self.gen_config.bound_grid,
                                               device=self.device)
 
     @staticmethod
@@ -206,11 +207,39 @@ class BaseModel(nn.Module):
         # remove the last event, as the prediction based on the last event has no label
         # note: the first dts is 0
         # [batch_size, seq_len]
+        full_time_seq, full_time_delta_seq, full_event_seq = time_seq, time_delta_seq, event_seq
         time_seq, time_delta_seq, event_seq = time_seq[:, :-1], time_delta_seq[:, :-1], event_seq[:, :-1]
 
         # [batch_size, seq_len]
         dtime_boundary = torch.max(time_delta_seq * self.event_sampler.dtime_max,
                                    time_delta_seq + self.event_sampler.dtime_max)
+        if batch_non_pad_mask is not None:
+            # Each prediction is labelled by the next event. The last real
+            # event before padding therefore has no prediction window either.
+            prediction_mask = batch_non_pad_mask[:, :-1].bool() & batch_non_pad_mask[:, 1:].bool()
+            dtime_boundary = dtime_boundary.masked_fill(~prediction_mask, 0)
+            if not prediction_mask.all() or time_seq.size(1) == 0:
+                dtimes_pred = torch.zeros_like(time_delta_seq)
+                types_pred = torch.zeros_like(event_seq)
+                # Gather real histories before intensity and mark queries so
+                # neither padding side consumes random draws or reaches the API.
+                lengths = batch_non_pad_mask.bool().sum(-1)
+                for length_tensor in torch.unique(lengths):
+                    length = int(length_tensor.item())
+                    if length <= 1:
+                        continue
+                    rows = torch.nonzero(lengths == length_tensor, as_tuple=False).squeeze(-1)
+                    positions = torch.nonzero(
+                        batch_non_pad_mask.index_select(0, rows).bool(),
+                        as_tuple=True)[1].reshape(rows.numel(), length)
+                    group_dtimes, group_types = self.predict_one_step_at_every_event(
+                        time_seqs=full_time_seq.index_select(0, rows).gather(1, positions),
+                        time_delta_seqs=full_time_delta_seq.index_select(0, rows).gather(1, positions),
+                        type_seqs=full_event_seq.index_select(0, rows).gather(1, positions))
+                    dtimes_pred[rows[:, None], positions[:, :-1]] = group_dtimes
+                    types_pred[rows[:, None], positions[:, :-1]] = group_types
+                return (dtimes_pred.masked_fill(~prediction_mask, 0),
+                        types_pred.masked_fill(~prediction_mask, 0))
 
         # [batch_size, seq_len, num_sample]
         accepted_dtimes, weights = self.event_sampler.draw_next_time_one_step(time_seq,
@@ -279,20 +308,27 @@ class BaseModel(nn.Module):
             length = int(true_length.item())
             row_indices = torch.nonzero(true_lengths == true_length, as_tuple=False).squeeze(-1)
 
-            time_seq_group = time_seq_label.index_select(0, row_indices)[:, :length]
-            time_delta_seq_group = time_delta_seq_label.index_select(0, row_indices)[:, :length]
-            event_seq_group = event_seq_label.index_select(0, row_indices)[:, :length]
+            group_mask = batch_non_pad_mask.index_select(0, row_indices).bool()
+            positions = torch.nonzero(group_mask, as_tuple=True)[1].reshape(row_indices.numel(), length)
+            time_seq_group = time_seq_label.index_select(0, row_indices).gather(1, positions)
+            time_delta_seq_group = time_delta_seq_label.index_select(0, row_indices).gather(1, positions)
+            event_seq_group = event_seq_label.index_select(0, row_indices).gather(1, positions)
+            group_non_pad_mask = group_mask.gather(1, positions)
 
             if not forward:
                 time_seq = time_seq_group[:, :length - num_step]
                 time_delta_seq = time_delta_seq_group[:, :length - num_step]
                 event_seq = event_seq_group[:, :length - num_step]
+                group_non_pad_mask = group_non_pad_mask[:, :length - num_step]
             else:
                 time_seq, time_delta_seq, event_seq = time_seq_group, time_delta_seq_group, event_seq_group
 
             for i in range(num_step):
                 # [batch_size, seq_len]
                 dtime_boundary = time_delta_seq + self.event_sampler.dtime_max
+                # Generation predicts after the current anchor, so only the
+                # current mask applies (the future event has no label in forward mode).
+                dtime_boundary = dtime_boundary.masked_fill(~group_non_pad_mask, 0)
 
                 # [batch_size, 1, num_sample]
                 accepted_dtimes, weights = \
@@ -329,6 +365,8 @@ class BaseModel(nn.Module):
                 time_seq = torch.cat([time_seq, time_pred_], dim=-1)
                 time_delta_seq = torch.cat([time_delta_seq, dtimes_pred_], dim=-1)
                 event_seq = torch.cat([event_seq, types_pred_], dim=-1)
+                group_non_pad_mask = torch.cat(
+                    [group_non_pad_mask, torch.ones_like(types_pred_, dtype=torch.bool)], dim=-1)
 
             pred_dtimes.index_copy_(0, row_indices, time_delta_seq[:, -num_step:])
             pred_types.index_copy_(0, row_indices, event_seq[:, -num_step:])

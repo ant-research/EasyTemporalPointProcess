@@ -58,3 +58,160 @@ def test_trapezoid_nodes_and_quadratic_integral_unchanged():
     expected = torch.linspace(0, 1, 20)[None, None, :]
     assert torch.equal(samples, expected)
     assert integral.item() == pytest.approx(0.333795, abs=1e-6)
+
+
+def prediction_model(monkeypatch, bound_grid):
+    model = BaseModel(ModelConfig(
+        hidden_size=4, num_event_types=2, num_event_types_pad=3,
+        pad_token_id=2, gpu=-1,
+        thinning=dict(num_sample=4, num_exp=8, num_step_gen=2,
+                      over_sample_rate=1, bound_grid=bound_grid),
+    ))
+    calls = []
+
+    def intensity(times, dtimes, types, samples, **kwargs):
+        # Count all positions passed to the intensity API, including its bound
+        # grid and mark queries, rather than merely checking masked results.
+        padded_count = (types == model.pad_token_id).sum().item()
+        calls.append((types.shape, padded_count))
+        assert padded_count == 0
+        values = torch.stack((1 + samples, torch.full_like(samples, .5)), -1)
+        return values[:, -1:] if kwargs.get('compute_last_step_only') else values
+
+    monkeypatch.setattr(model, 'compute_intensities_at_sample_times', intensity, raising=False)
+    return model, calls
+
+
+def prediction_inputs(padding=0):
+    dtimes = torch.tensor([[0., .5, 1., .5], [0., 1., .5, 1.]])
+    times = dtimes.cumsum(-1)
+    types = torch.tensor([[0, 1, 0, 1], [1, 0, 1, 0]])
+    mask = torch.ones_like(types, dtype=torch.bool)
+    if padding:
+        times = torch.cat((times, torch.zeros(2, padding)), -1)
+        dtimes = torch.cat((dtimes, torch.full((2, padding), 999.)), -1)
+        types = torch.cat((types, torch.full((2, padding), 2, dtype=torch.long)), -1)
+        mask = torch.cat((mask, torch.zeros(2, padding, dtype=torch.bool)), -1)
+    return dict(time_seqs=times, time_delta_seqs=dtimes, type_seqs=types, seq_non_pad_mask=mask)
+
+
+@pytest.mark.parametrize('bound_grid', ['linear', 'log'])
+@pytest.mark.parametrize('mode', ['one_step', 'multi_step', 'forward'])
+@pytest.mark.parametrize('mixed_lengths', [False, True])
+def test_prediction_padding_skips_intensity_and_preserves_seeded_results(
+        monkeypatch, bound_grid, mode, mixed_lengths):
+    model, calls = prediction_model(monkeypatch, bound_grid)
+
+    def predict(inputs):
+        torch.manual_seed(67)
+        with torch.no_grad():
+            if mode == 'one_step':
+                return model.predict_one_step_at_every_event(**inputs)
+            return model.predict_multi_step_since_last_event(**inputs, forward=(mode == 'forward'))
+
+    reference_inputs = prediction_inputs()
+    padded_inputs = prediction_inputs(padding=3)
+    if mixed_lengths:
+        for inputs in (reference_inputs, padded_inputs):
+            inputs['seq_non_pad_mask'][1, 3:] = False
+            inputs['type_seqs'][1, 3:] = model.pad_token_id
+    unpadded = predict(reference_inputs)
+    unpadded_calls = list(calls)
+    calls.clear()
+    padded = predict(padded_inputs)
+    assert calls == unpadded_calls
+    assert calls and sum(padded_count for _, padded_count in calls) == 0
+    for actual, expected in zip(padded, unpadded):
+        if mode == 'one_step':
+            assert actual.shape == (2, 6)
+            # The anchor immediately before padding also has no real label.
+            assert (actual[:, 3:] == 0).all()
+            actual = actual[:, :3]
+        else:
+            assert actual.shape == (2, 2)
+        torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+
+
+@pytest.mark.parametrize('padding', [0, 2])
+def test_one_step_mixed_lengths_and_empty_windows(monkeypatch, padding):
+    model, calls = prediction_model(monkeypatch, 'log')
+    inputs = prediction_inputs(padding=padding)
+    # One full row, one single-event row, and one entirely padded row.
+    for key, values in inputs.items():
+        empty = torch.zeros_like(values[:1])
+        if key == 'type_seqs':
+            empty.fill_(model.pad_token_id)
+        inputs[key] = torch.cat((values, empty), 0)
+    inputs['seq_non_pad_mask'][1, 1:] = False
+    inputs['type_seqs'][1, 1:] = model.pad_token_id
+    torch.manual_seed(71)
+    expected = model.predict_one_step_at_every_event(
+        **{key: value[:1, :4] for key, value in inputs.items()})
+    calls.clear()
+    torch.manual_seed(71)
+    actual = model.predict_one_step_at_every_event(**inputs)
+    assert calls and all(shape == (1, 3) and count == 0 for shape, count in calls)
+    for output, reference in zip(actual, expected):
+        assert output.shape == (3, 3 + padding)
+        torch.testing.assert_close(output[:1, :3], reference, rtol=0, atol=0)
+        assert (output[1:] == 0).all()
+        assert (output[:, 3:] == 0).all()
+
+
+@pytest.mark.parametrize('bound_grid', ['linear', 'log'])
+@pytest.mark.parametrize('mode', ['one_step', 'multi_step', 'forward'])
+@pytest.mark.parametrize('mixed_lengths', [False, True])
+def test_left_and_right_padding_preserve_seeded_predictions(
+        monkeypatch, bound_grid, mode, mixed_lengths):
+    model, calls = prediction_model(monkeypatch, bound_grid)
+    right_inputs = prediction_inputs(padding=3)
+    if mixed_lengths:
+        right_inputs['seq_non_pad_mask'][1, 3:] = False
+        right_inputs['type_seqs'][1, 3:] = model.pad_token_id
+    lengths = right_inputs['seq_non_pad_mask'].sum(-1)
+    left_inputs = {
+        key: torch.stack([
+            row.roll(row.numel() - int(length))
+            for row, length in zip(values, lengths)
+        ])
+        for key, values in right_inputs.items()
+    }
+
+    def predict(inputs):
+        torch.manual_seed(67)
+        with torch.no_grad():
+            if mode == 'one_step':
+                return model.predict_one_step_at_every_event(**inputs)
+            return model.predict_multi_step_since_last_event(**inputs, forward=(mode == 'forward'))
+
+    right_outputs = predict(right_inputs)
+    right_calls = list(calls)
+    calls.clear()
+    left_outputs = predict(left_inputs)
+    # The intensity stub rejects padding in both bound and mark queries.
+    assert calls == right_calls
+    assert calls and all(padded_count == 0 for _, padded_count in calls)
+    for left, right in zip(left_outputs, right_outputs):
+        if mode == 'one_step':
+            assert left.shape == right.shape == (2, 6)
+            left_mask = left_inputs['seq_non_pad_mask']
+            right_mask = right_inputs['seq_non_pad_mask']
+            left_mask = left_mask[:, :-1] & left_mask[:, 1:]
+            right_mask = right_mask[:, :-1] & right_mask[:, 1:]
+            assert (left[~left_mask] == 0).all()
+            assert (right[~right_mask] == 0).all()
+            left, right = left[left_mask], right[right_mask]
+        torch.testing.assert_close(left, right, rtol=0, atol=0)
+
+
+@pytest.mark.parametrize('length', [1, 4])
+def test_one_step_all_padding_never_evaluates_intensity(monkeypatch, length):
+    model, calls = prediction_model(monkeypatch, 'log')
+    inputs = {key: values[:, :length] for key, values in prediction_inputs().items()}
+    inputs['seq_non_pad_mask'].zero_()
+    inputs['type_seqs'].fill_(model.pad_token_id)
+    outputs = model.predict_one_step_at_every_event(**inputs)
+    assert calls == []
+    for output in outputs:
+        assert output.shape == (2, length - 1)
+        assert (output == 0).all()
