@@ -1,3 +1,4 @@
+from importlib.resources import files
 from types import SimpleNamespace
 from pathlib import Path
 
@@ -62,7 +63,7 @@ def test_gradient_clip_config_round_trip_and_rmtpp_preset():
             yaml.safe_load(yaml.safe_dump(config.get_yaml_config())))
         assert restored.grad_clip_norm == value
         assert config.copy().grad_clip_norm == value
-    preset = Path(__file__).resolve().parents[1] / 'easy_tpp/configs/model/RMTPP.yaml'
+    preset = files('easy_tpp').joinpath('configs/model/RMTPP.yaml')  # installed package data
     trainer_values = yaml.safe_load(preset.read_text())['trainer_config']
     assert 'grad_clip_norm' not in trainer_values
     config = TrainerConfig.parse_from_yaml_config(trainer_values)
