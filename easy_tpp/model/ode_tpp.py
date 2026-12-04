@@ -1,3 +1,5 @@
+import math
+
 import torch
 from torch import nn
 
@@ -16,21 +18,53 @@ def flatten_parameters(model):
 
 
 class NeuralODE(nn.Module):
-    def __init__(self, model, solver, num_sample_times, device):
+    def __init__(self, model, solver, num_sample_times, device,
+                 max_step=None, max_substeps=None, dynamics='relu'):
         super().__init__()
+        if num_sample_times < 1 or int(num_sample_times) != num_sample_times:
+            raise ValueError('ode_num_sample_per_step must be a positive integer')
+        if max_step is not None and (not math.isfinite(max_step) or max_step <= 0):
+            raise ValueError('ode_max_step must be finite and positive')
+        if max_substeps is None:
+            max_substeps = max(64, num_sample_times)
+        if max_substeps < num_sample_times or int(max_substeps) != max_substeps:
+            raise ValueError('ode_max_substeps must be an integer >= ode_num_sample_per_step')
+        if dynamics not in ('tanh', 'relu'):
+            raise ValueError("ode_dynamics must be 'tanh' or 'relu'")
         self.model = model
         self.solver = solver
         self.num_sample_times = num_sample_times
         self.device = device
+        self.max_step = max_step
+        self.max_substeps = max_substeps
+        self.dynamics = dynamics
+
+    def vector_field(self, state):
+        output = self.model(state)
+        return output.tanh() if self.dynamics == 'tanh' else output
 
     def forward(self, input_state, delta_time):
         """Evolve broadcastable [..., hidden_size] states by [..., 1] durations."""
         # Differentiate the solver steps directly so each example's duration
         # weights its parameter gradients before the batch is reduced.
+        if delta_time.numel() == 0:
+            return input_state + delta_time
+        if self.max_step is None:
+            # Preserve the legacy operation order and fixed step count exactly.
+            step_size = delta_time * (1.0 / self.num_sample_times)
+            state = input_state
+            for _ in range(self.num_sample_times):
+                state = self.solver(diff_func=self.vector_field, dt=step_size, z0=state)
+            return state
+        num_steps = torch.ceil(delta_time / self.max_step).clamp(
+            min=self.num_sample_times, max=self.max_substeps).to(torch.long)
+        step_size = delta_time * num_steps.to(delta_time.dtype).reciprocal()
         state = input_state
-        delta_time = delta_time * (1.0 / self.num_sample_times)
-        for _ in range(self.num_sample_times):
-            state = self.solver(diff_func=self.model, dt=delta_time, z0=state)
+        for step in range(int(num_steps.max().item())):
+            active = step < num_steps
+            next_state = self.solver(diff_func=self.vector_field,
+                                     dt=step_size.masked_fill(~active, 0), z0=state)
+            state = torch.where(active, next_state, state)
         return state
 
 
@@ -59,13 +93,20 @@ class ODETPP(BaseModel):
                                hidden_size=[self.hidden_size])
 
         self.ode_num_sample_per_step = model_config.model_specs['ode_num_sample_per_step']
+        self.ode_dynamics = model_config.model_specs.get('ode_dynamics', 'relu')
+        self.ode_max_step = model_config.model_specs.get('ode_max_step')
+        self.ode_max_substeps = model_config.model_specs.get(
+            'ode_max_substeps', max(64, self.ode_num_sample_per_step))
 
         self.solver = rk4_step_method
 
         self.layer_neural_ode = NeuralODE(model=self.event_model,
                                           solver=self.solver,
                                           num_sample_times=self.ode_num_sample_per_step,
-                                          device=self.device)
+                                          device=self.device,
+                                          max_step=self.ode_max_step,
+                                          max_substeps=self.ode_max_substeps,
+                                          dynamics=self.ode_dynamics)
 
     def forward(self, time_delta_seqs, type_seqs):
         """Call the model.
@@ -79,8 +120,9 @@ class ODETPP(BaseModel):
 
         """
         # [batch_size, seq_len, hidden_size]
-        type_seq_emb = self.layer_type_emb(type_seqs)
-        time_delta_seqs_ = time_delta_seqs[..., None]
+        pad_mask = type_seqs.eq(self.pad_token_id)
+        type_seq_emb = self.layer_type_emb(type_seqs).masked_fill(pad_mask[..., None], 0)
+        time_delta_seqs_ = time_delta_seqs.masked_fill(pad_mask, 0)[..., None]
 
         left_limits, right_limits = [], []
         right_limit = torch.zeros_like(type_seq_emb[:, 0, :], device=self.device)
@@ -116,6 +158,9 @@ class ODETPP(BaseModel):
         time_seqs, time_delta_seqs, type_seqs, seq_non_pad_mask, attention_mask = \
             self.resolve_batch_inputs(batch, kwargs)
         batch_non_pad_mask = seq_non_pad_mask
+        # Also mask before quadrature and likelihood: a padded infinity must
+        # never reach arithmetic that would turn a later zero mask into NaN.
+        time_delta_seqs = time_delta_seqs.masked_fill(~batch_non_pad_mask.bool(), 0)
 
         # compute hidden states at event time
         # left limits of [t_1, ..., t_N]

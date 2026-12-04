@@ -15,6 +15,7 @@
 - Thinning defaults to `bound_grid: log` in 0.6.0 to reduce bound mass near
   post-event spikes on long windows; `linear` preserves the previous grid and
   seeded results. Integration and inversion use each segment's width.
+- Stabilize ODETPP with padding masks and a preset that explicitly opts in to bounded tanh dynamics, duration-based RK4 substeps, and a lower learning rate with shuffled batches. Old configs keep the previous ReLU dynamics and fixed substeps, with unchanged checkpoint compatibility.
 
 ### Removed
 - ANHN (attentive neural Hawkes network). Loading a config with model_id ANHN raises an error naming supported alternatives.

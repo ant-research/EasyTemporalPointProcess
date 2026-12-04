@@ -1,8 +1,10 @@
 import copy
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 import torch
+import yaml
 from torch import nn
 
 from easy_tpp.config_factory import ModelConfig
@@ -45,7 +47,7 @@ def test_ode_matches_solver_backprop(solver, num_steps):
     reference_z0 = z0.detach().clone().requires_grad_()
     dt = torch.tensor([[0.05], [0.4], [1.0]], dtype=torch.float64)
     weights = torch.randn_like(z0)
-    ode = NeuralODE(dynamics, solver, num_sample_times=num_steps, device='cpu')
+    ode = NeuralODE(dynamics, solver, num_sample_times=num_steps, device='cpu', max_step=1.0)
 
     output = ode(z0, dt)
     reference = reference_z0
@@ -58,6 +60,77 @@ def test_ode_matches_solver_backprop(solver, num_steps):
     torch.testing.assert_close(z0.grad, reference_z0.grad, rtol=1e-6, atol=1e-8)
     for parameter, expected in zip(dynamics.parameters(), reference_dynamics.parameters()):
         torch.testing.assert_close(parameter.grad, expected.grad, rtol=1e-6, atol=1e-8)
+
+
+def test_duration_substeps_match_independent_solves_and_gradients():
+    torch.manual_seed(31)
+    dynamics = nn.Sequential(nn.Linear(2, 2), nn.Tanh()).double()
+    reference_dynamics = copy.deepcopy(dynamics)
+    z0 = torch.randn(2, 1, 2, dtype=torch.float64, requires_grad=True)
+    reference_z0 = z0.detach().clone().requires_grad_()
+    dt = torch.tensor([[[0.0], [0.2], [0.9], [1.1]],
+                       [[0.3], [1.6], [2.4], [200.0]]], dtype=torch.float64, requires_grad=True)
+    reference_dt = dt.detach().clone().requires_grad_()
+    ode = NeuralODE(dynamics, rk4_step_method, num_sample_times=2, device='cpu',
+                    max_step=0.5, max_substeps=5, dynamics='tanh')
+    output = ode(z0, dt)
+
+    rows = []
+    # Explicit counts exercise the minimum, ceil boundary, and computation cap.
+    for batch, counts in enumerate(((2, 2, 2, 3), (2, 4, 5, 5))):
+        samples = []
+        for sample, count in enumerate(counts):
+            state = reference_z0[batch, 0]
+            for _ in range(count):
+                state = rk4_step_method(
+                    diff_func=lambda z: reference_dynamics(z).tanh(),
+                    dt=reference_dt[batch, sample] / count, z0=state)
+            samples.append(state)
+        rows.append(torch.stack(samples))
+    reference = torch.stack(rows)
+    torch.testing.assert_close(output, reference, rtol=1e-12, atol=1e-12)
+    weights = torch.randn_like(output)
+    (output * weights).sum().backward()
+    (reference * weights).sum().backward()
+    for actual, expected in zip((z0, dt, *dynamics.parameters()),
+                                (reference_z0, reference_dt, *reference_dynamics.parameters())):
+        torch.testing.assert_close(actual.grad, expected.grad, rtol=1e-10, atol=1e-10)
+
+
+def test_bounded_adaptive_ode_gradcheck():
+    # Stay away from ceil boundaries: counts are discrete, while the selected
+    # RK4 trajectory must remain differentiable in states, durations and weights.
+    dynamics = nn.Linear(2, 2).double()
+    ode = NeuralODE(dynamics, rk4_step_method, num_sample_times=2, device='cpu',
+                    max_step=0.5, max_substeps=4, dynamics='tanh')
+    z0 = torch.tensor([[0.2, -0.1], [0.4, 0.3]], dtype=torch.float64, requires_grad=True)
+    dt = torch.tensor([[0.7], [1.7]], dtype=torch.float64, requires_grad=True)
+    weight = dynamics.weight.detach().clone().requires_grad_()
+    bias = dynamics.bias.detach().clone().requires_grad_()
+
+    def solve(state, duration, weight, bias):
+        return torch.func.functional_call(
+            ode, {'model.weight': weight, 'model.bias': bias}, (state, duration))
+
+    assert torch.autograd.gradcheck(solve, (z0, dt, weight, bias), eps=1e-6, atol=1e-5, rtol=1e-4)
+
+
+def test_neural_ode_empty_samples():
+    ode = NeuralODE(nn.Linear(2, 2), rk4_step_method, num_sample_times=2, device='cpu')
+    output = ode(torch.empty(1, 0, 1, 2), torch.empty(1, 0, 4, 1))
+    assert output.shape == (1, 0, 4, 2)
+
+
+@pytest.mark.parametrize('options', [
+    {'num_sample_times': 0}, {'num_sample_times': 1.5},
+    {'max_step': 0}, {'max_step': float('inf')},
+    {'max_substeps': 1}, {'max_substeps': 2.5}, {'dynamics': 'unknown'},
+])
+def test_invalid_ode_options(options):
+    arguments = dict(num_sample_times=2, device='cpu')
+    arguments.update(options)
+    with pytest.raises(ValueError, match='ode_'):
+        NeuralODE(nn.Linear(1, 1), rk4_step_method, **arguments)
 
 
 def test_odetpp_single_event_prefix_forward_and_prediction():
@@ -107,7 +180,7 @@ def test_odetpp_single_event_prefix_forward_and_prediction():
     assert tuple(lbl_ty.shape) == (1, 1)
 
 
-def strong_dynamics_model(num_steps=4, use_mc_samples=False):
+def strong_dynamics_model(num_steps=4, use_mc_samples=False, **model_specs):
     torch.manual_seed(17)
     cfg = ModelConfig(
         hidden_size=4,
@@ -117,7 +190,7 @@ def strong_dynamics_model(num_steps=4, use_mc_samples=False):
         loss_integral_num_sample_per_step=4,
         use_mc_samples=use_mc_samples,
         gpu=-1,
-        model_specs={'ode_num_sample_per_step': num_steps, 'time_factor': 100},
+        model_specs={'ode_num_sample_per_step': num_steps, **model_specs},
     )
     model = ODETPP(cfg).double().eval()
     with torch.no_grad():
@@ -151,10 +224,158 @@ def loss_with_captured_terms(model, batch):
     return loss, num_events, terms
 
 
+def test_odetpp_preset_stability_options():
+    preset_path = Path(__file__).resolve().parents[1] / 'easy_tpp/configs/model/ODETPP.yaml'
+    preset = yaml.safe_load(preset_path.read_text())
+    assert preset['trainer_config']['learning_rate'] == 1e-3
+    assert preset['trainer_config']['shuffle'] is True
+    specs = preset['model_config']['model_specs']
+    assert specs == dict(ode_num_sample_per_step=2, ode_dynamics='tanh',
+                         ode_max_step=0.5, ode_max_substeps=64)
+    for options in (specs, dict(ode_num_sample_per_step=3, ode_dynamics='relu',
+                               ode_max_step=0.25, ode_max_substeps=7)):
+        model = strong_dynamics_model(**options)
+        assert model.layer_neural_ode.dynamics == options['ode_dynamics']
+        assert model.layer_neural_ode.num_sample_times == options['ode_num_sample_per_step']
+        assert model.layer_neural_ode.max_step == options['ode_max_step']
+        assert model.layer_neural_ode.max_substeps == options['ode_max_substeps']
+
+
+def test_opt_in_bounded_dynamics_long_gaps_are_finite_float32():
+    model = strong_dynamics_model(num_steps=2, ode_dynamics='tanh', ode_max_step=0.5).float()
+    assert model.ode_dynamics == 'tanh'
+    assert model.ode_max_step == 0.5
+    assert model.ode_max_substeps == 64
+    with torch.no_grad():
+        for layer in model.event_model.linears:
+            layer.weight.mul_(1000)
+            layer.bias.mul_(1000)
+    dtimes = torch.tensor([[0.0, 0.2, 1.7, 20.0, 200.0],
+                           [0.0, 200.0, 3.3, 0.0, 0.0]], dtype=torch.float32)
+    types = torch.tensor([[0, 1, 2, 0, 1], [2, 0, 1, model.pad_token_id, model.pad_token_id]])
+    mask = types.ne(model.pad_token_id)
+    left, right = model(dtimes, types)
+    fractions = torch.tensor([0.0, 0.23, 1.0])
+    samples = dtimes[:, 1:, None] * fractions
+    sample_states = model.compute_states_at_sample_times(right[:, :-1], samples)
+    for tensor in (left, right, sample_states, model.layer_intensity(sample_states)):
+        assert tensor.dtype == torch.float32
+        assert torch.isfinite(tensor).all()
+    torch.testing.assert_close(sample_states[..., -1, :], left, rtol=1e-5, atol=1e-5)
+    assert ((left - right[:, :-1]).abs() <= dtimes[:, 1:, None] + 1e-3).all()
+
+    batch = dict(time_seqs=dtimes.cumsum(-1), time_delta_seqs=dtimes,
+                 type_seqs=types, seq_non_pad_mask=mask)
+    loss, num_events = model.loglike_loss(**batch)
+    assert torch.isfinite(loss)
+    assert num_events == mask[:, 1:].sum().item()
+    loss.backward()
+    assert all(parameter.grad is not None and torch.isfinite(parameter.grad).all()
+               for parameter in model.parameters())
+
+
+@pytest.mark.parametrize('use_mc_samples', [False, True])
+@pytest.mark.parametrize('pad_duration', [1e30, float('inf')])
+def test_huge_padded_tail_preserves_states_loss_and_gradients(use_mc_samples, pad_duration):
+    model = strong_dynamics_model(num_steps=2, use_mc_samples=use_mc_samples).float()
+    # Loaded weights need not have a zero PAD row; forward must enforce it.
+    with torch.no_grad():
+        model.layer_type_emb.weight[model.pad_token_id].fill_(123)
+    dtimes = torch.tensor([[0.0, 0.7, 1.7]])
+    types = torch.tensor([[0, 1, 2]])
+    padded_dtimes = torch.cat((dtimes, dtimes.new_full((1, 2), pad_duration)), dim=1)
+    padded_types = torch.cat((types, types.new_full((1, 2), model.pad_token_id)), dim=1)
+    _, right = model(dtimes, types)
+    padded_left, padded_right = model(padded_dtimes, padded_types)
+    torch.testing.assert_close(padded_right[:, :3], right)
+    torch.testing.assert_close(padded_right[:, 3:], right[:, -1:].expand(-1, 2, -1))
+    torch.testing.assert_close(padded_left[:, 2:], right[:, -1:].expand(-1, 2, -1))
+    samples = model.make_dtime_loss_samples(dtimes[:, 1:])
+    padded_samples = torch.cat((samples, samples.new_zeros(1, 2, samples.size(-1))), dim=1)
+    batch = dict(time_seqs=dtimes.cumsum(-1), time_delta_seqs=dtimes,
+                 type_seqs=types, seq_non_pad_mask=types.ne(model.pad_token_id))
+    padded_batch = dict(time_seqs=padded_dtimes.cumsum(-1), time_delta_seqs=padded_dtimes,
+                        type_seqs=padded_types, seq_non_pad_mask=padded_types.ne(model.pad_token_id))
+
+    # Use identical real quadrature samples even in MC mode, and verify the
+    # sampler receives zero padded durations before it does any arithmetic.
+    def padded_sampler(durations):
+        torch.testing.assert_close(durations, torch.cat((dtimes[:, 1:], dtimes.new_zeros(1, 2)), dim=1))
+        return padded_samples
+
+    with patch.object(model, 'make_dtime_loss_samples', return_value=samples):
+        loss, count, terms = loss_with_captured_terms(model, batch)
+    with patch.object(model, 'make_dtime_loss_samples', side_effect=padded_sampler):
+        padded_loss, padded_count, padded_terms = loss_with_captured_terms(model, padded_batch)
+    assert torch.isfinite(padded_loss)
+    assert count == padded_count == 2
+    torch.testing.assert_close(padded_loss, loss)
+    torch.testing.assert_close(padded_terms['lambda_at_event'][:, :2], terms['lambda_at_event'])
+    torch.testing.assert_close(padded_terms['lambdas_loss_samples'][:, :2], terms['lambdas_loss_samples'])
+    gradients = torch.autograd.grad(loss, tuple(model.parameters()))
+    padded_gradients = torch.autograd.grad(padded_loss, tuple(model.parameters()))
+    for actual, expected in zip(padded_gradients, gradients):
+        assert torch.isfinite(actual).all()
+        torch.testing.assert_close(actual, expected, rtol=1e-5, atol=1e-6)
+
+
+@pytest.mark.parametrize('num_steps', [2, 3])
+def test_relu_mode_loads_old_weights_and_matches_fixed_step_outputs(num_steps):
+    legacy = strong_dynamics_model(num_steps=num_steps)
+    assert legacy.ode_dynamics == 'relu'
+    assert legacy.ode_max_step is None
+    assert legacy.ode_max_substeps == 64
+    # Dynamics options add no parameters or buffers to the checkpoint layout.
+    bounded = strong_dynamics_model(num_steps=num_steps, ode_dynamics='tanh', ode_max_step=0.5)
+    bounded.load_state_dict(legacy.state_dict(), strict=True)
+    restored = strong_dynamics_model(num_steps=num_steps)
+    restored.load_state_dict(legacy.state_dict(), strict=True)
+    dtimes = torch.tensor([[0.0, 0.7, 1.2], [0.0, 0.3, 0.9]], dtype=torch.float64)
+    types = torch.tensor([[0, 1, 2], [2, 0, 1]])
+    state = torch.zeros(2, 4, dtype=torch.float64)
+    left, right = [], []
+    for index in range(types.size(1)):
+        for _ in range(num_steps):
+            state = rk4_step_method(diff_func=legacy.event_model,
+                                    dt=dtimes[:, index, None] * (1.0 / num_steps), z0=state)
+        left.append(state)
+        state = state + legacy.layer_type_emb(types[:, index])
+        right.append(state)
+    actual_left, actual_right = restored(dtimes, types)
+    torch.testing.assert_close(actual_left, torch.stack(left[1:], dim=1), rtol=0, atol=0)
+    torch.testing.assert_close(actual_right, torch.stack(right, dim=1), rtol=0, atol=0)
+    sample_dtimes = dtimes[:, 1:, None]
+    state = actual_right[:, :-1, None, :]
+    for _ in range(num_steps):
+        state = rk4_step_method(diff_func=legacy.event_model,
+                                dt=sample_dtimes[..., None] * (1.0 / num_steps), z0=state)
+    torch.testing.assert_close(restored.compute_states_at_sample_times(actual_right[:, :-1], sample_dtimes),
+                               state, rtol=0, atol=0)
+
+
+def test_large_legacy_step_count_uses_valid_default_max_substeps():
+    model = strong_dynamics_model(num_steps=100)
+    assert model.ode_dynamics == 'relu'
+    assert model.ode_max_step is None
+    assert model.ode_max_substeps == model.layer_neural_ode.max_substeps == 100
+    state = torch.ones(1, 4, dtype=torch.float64)
+    duration = torch.tensor([[0.1]], dtype=torch.float64)
+    with patch.object(model.layer_neural_ode, 'solver', wraps=rk4_step_method) as solver:
+        output = model.layer_neural_ode(state, duration)
+    assert solver.call_count == 100
+    reference = state
+    for _ in range(100):
+        reference = rk4_step_method(diff_func=model.event_model, dt=duration * (1.0 / 100), z0=reference)
+    torch.testing.assert_close(output, reference, rtol=0, atol=0)
+    with pytest.raises(ValueError, match='ode_max_substeps.*>= ode_num_sample_per_step'):
+        strong_dynamics_model(num_steps=100, ode_max_substeps=64)
+
+
 @pytest.mark.parametrize('num_steps', [1, 2, 8])
 @pytest.mark.parametrize('use_mc_samples', [False, True])
-def test_loss_event_and_integral_intensities_match_public_path(num_steps, use_mc_samples):
-    model = strong_dynamics_model(num_steps, use_mc_samples)
+@pytest.mark.parametrize('dynamics', ['tanh', 'relu'])
+def test_loss_event_and_integral_intensities_match_public_path(num_steps, use_mc_samples, dynamics):
+    model = strong_dynamics_model(num_steps, use_mc_samples, ode_dynamics=dynamics)
     dtimes = torch.tensor([[0.0, 0.2, 0.9, 1.7], [0.0, 0.45, 0.0, 0.0]], dtype=torch.float64)
     types = torch.tensor([[0, 1, 2, 0], [2, 0, 1, model.pad_token_id]])
     mask = types.ne(model.pad_token_id)
@@ -227,7 +448,7 @@ def test_public_endpoint_and_loss_event_gradients_match():
 
 @pytest.mark.parametrize('prefix_length', [1, 2, 3])
 def test_loss_event_density_with_public_compensator_normalizes(prefix_length):
-    model = strong_dynamics_model()
+    model = strong_dynamics_model(ode_dynamics='tanh', ode_max_step=0.5)
     dtimes = torch.tensor([[0.0, 0.15, 0.35]], dtype=torch.float64)[:, :prefix_length]
     types = torch.tensor([[0, 1, 2]])[:, :prefix_length]
     times = dtimes.cumsum(-1)
