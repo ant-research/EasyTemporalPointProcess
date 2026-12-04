@@ -1,7 +1,7 @@
 # EasyTPP experiment notebooks
 
 Each notebook is a reproducible experiment to validate EasyTPP and compare models. Open it in Colab and run all
-cells on a CPU runtime. The first cell installs `easy-tpp==0.5.1`; datasets download from the Hugging Face Hub.
+cells on a CPU runtime. The first cell installs `easy-tpp==0.6.0`; datasets download from the Hugging Face Hub.
 
 Each notebook has two budgets, selected with the `EASYTPP_BUDGET` environment variable:
 
