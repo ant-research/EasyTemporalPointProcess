@@ -29,8 +29,10 @@ class Normal(TorchNormal):
         return cdf.log()
 
     def log_survival_function(self, x):
-        cdf = clamp_preserve_gradients(self.cdf(x), 1e-7, 1 - 1e-7)
-        return torch.log(1.0 - cdf)
+        # Evaluate in log space so extreme tails retain their penalty and
+        # gradients rather than saturating after CDF rounding or clamping.
+        z = (x - self.loc) / self.scale
+        return torch.special.log_ndtr(-z)
 
 
 class MixtureSameFamily(TorchMixtureSameFamily):
@@ -225,7 +227,20 @@ class IntensityFree(BaseModel):
 
         num_events = event_mask.sum().item()
 
+        loss = loss + self.compute_window_loss(batch, **kwargs)
         return loss, num_events
+
+    def _window_compensator(self, times, deltas, types, gaps):
+        context = self.forward(deltas, types)[:, -1:]
+        raw = self.linear(context)
+        locs, log_scales, log_weights = raw.split(self.num_mix_components, dim=-1)
+        distribution = LogNormalMixtureDistribution(
+            locs=locs,
+            log_scales=clamp_preserve_gradients(log_scales, -5.0, 3.0),
+            log_weights=torch.log_softmax(log_weights, dim=-1),
+            mean_log_inter_time=self.mean_log_inter_time,
+            std_log_inter_time=self.std_log_inter_time)
+        return -distribution.log_survival_function(gaps)
 
     def compute_intensities_at_sample_times(self,
                                             time_seqs,

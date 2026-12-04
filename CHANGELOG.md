@@ -7,6 +7,11 @@
   with a window-truncated mean, integrated type probabilities and an optional
   median; prediction disables autograd and recursive generation continues to
   use thinning.
+- Optional per-sequence `window_end` data and `model_config.loglike_window:
+  observation` include survival through the end of observation, with simulation
+  export, time rescaling, and model coverage. Right truncation caps explicit
+  observation ends at the last retained event; left truncation preserves them.
+  IntensityFree computes survival in log space, preserving extreme-tail penalties.
 
 ### Fixed
 - One-step evaluation scores only adjacent real events, making RMSE and type

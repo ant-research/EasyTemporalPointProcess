@@ -151,6 +151,7 @@ def test_records_roundtrip(tmp_path):
     process = PoissonProcess([1., 2., 0.])
     sequences = process.simulate(3., 12, np.random.default_rng(14))
     records = process.to_records(sequences)
+    assert all(record['window_end'] == 3. for record in records)
     assert to_records(sequences, dim_process=3) == records
     assert to_records([([.2], [0])])[0]['dim_process'] == 1
     paths = write_splits(records, tmp_path, {'train': 8, 'dev': 2, 'test': 2})
@@ -161,6 +162,7 @@ def test_records_roundtrip(tmp_path):
     for split, count in [('train', 8), ('dev', 2), ('test', 2)]:
         data = loader.build_input(paths[split], 'json', split)
         assert len(data['time_seqs']) == count
+        assert list(data['window_end']) == [3.] * count
         for row, (times, types) in enumerate(sequences[offset:offset + count]):
             np.testing.assert_allclose(data['time_seqs'][row], times)
             np.testing.assert_array_equal(data['type_seqs'][row], types)

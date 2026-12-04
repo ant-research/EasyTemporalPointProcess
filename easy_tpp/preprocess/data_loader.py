@@ -70,6 +70,10 @@ class TPPDataLoader:
             data['time_delta_seqs'] = [
                 [value / time_scale for value in seq] for seq in data['time_delta_seqs']
             ]
+            if 'window_end' in data:
+                data['window_end'] = [
+                    float('nan') if value is None else value / time_scale
+                    for value in data['window_end']]
 
         return data
 
@@ -181,11 +185,14 @@ class TPPDataLoader:
         py_assert(data['dim_process'][0] == self.num_event_types,
                   ValueError, "Inconsistent dim_process in different splits.")
 
-        return {
+        result = {
             'time_seqs': data['time_since_start'],
             'type_seqs': data['type_event'],
             'time_delta_seqs': data['time_since_last_event']
         }
+        if 'window_end' in getattr(data, 'column_names', data):
+            result['window_end'] = data['window_end']
+        return result
 
     def get_loader(self, split='train', **kwargs):
         """Get the corresponding data loader.
