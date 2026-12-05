@@ -442,6 +442,9 @@ class BaseModel(nn.Module):
         Returns:
             tuple: predicted dtimes/types and label dtimes/types, each
                 [batch_size, num_step_gen], excluding the observed anchor.
+                Labels contain the last num_step_gen real observed events.
+                With forward=True, shorter histories are right-aligned with
+                leading NaN dtimes and pad_token_id types for missing events.
         """
         time_seq_label, time_delta_seq_label, event_seq_label, batch_non_pad_mask, _ = \
             self.resolve_batch_inputs(batch, kwargs)
@@ -457,8 +460,8 @@ class BaseModel(nn.Module):
         output_shape = (batch_size, num_step)
         pred_dtimes = time_delta_seq_label.new_empty(output_shape)
         pred_types = event_seq_label.new_empty(output_shape)
-        label_dtimes = time_delta_seq_label.new_empty(output_shape)
-        label_types = event_seq_label.new_empty(output_shape)
+        label_dtimes = time_delta_seq_label.new_full(output_shape, float('nan'))
+        label_types = event_seq_label.new_full(output_shape, self.pad_token_id)
 
         for true_length in torch.unique(true_lengths):
             length = int(true_length.item())
@@ -526,9 +529,11 @@ class BaseModel(nn.Module):
 
             pred_dtimes.index_copy_(0, row_indices, time_delta_seq[:, -num_step:])
             pred_types.index_copy_(0, row_indices, event_seq[:, -num_step:])
-            label_dtimes.index_copy_(0, row_indices,
-                                     time_delta_seq_group[:, length - num_step:length])
-            label_types.index_copy_(0, row_indices, event_seq_group[:, length - num_step:length])
+            label_count = min(length, num_step)
+            label_start = length - label_count
+            output_start = num_step - label_count
+            label_dtimes[row_indices, output_start:num_step] = time_delta_seq_group[:, label_start:length]
+            label_types[row_indices, output_start:num_step] = event_seq_group[:, label_start:length]
 
         return pred_dtimes, pred_types, label_dtimes, label_types
 

@@ -129,7 +129,7 @@ def test_prediction_padding_skips_intensity_and_preserves_seeded_results(
             actual = actual[:, :3]
         else:
             assert actual.shape == (2, 2)
-        torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+        torch.testing.assert_close(actual, expected, rtol=0, atol=0, equal_nan=True)
 
 
 @pytest.mark.parametrize('padding', [0, 2])
@@ -201,7 +201,7 @@ def test_left_and_right_padding_preserve_seeded_predictions(
             assert (left[~left_mask] == 0).all()
             assert (right[~right_mask] == 0).all()
             left, right = left[left_mask], right[right_mask]
-        torch.testing.assert_close(left, right, rtol=0, atol=0)
+        torch.testing.assert_close(left, right, rtol=0, atol=0, equal_nan=True)
 
 
 @pytest.mark.parametrize('length', [1, 4])
@@ -215,3 +215,63 @@ def test_one_step_all_padding_never_evaluates_intensity(monkeypatch, length):
     for output in outputs:
         assert output.shape == (2, length - 1)
         assert (output == 0).all()
+
+
+@pytest.mark.parametrize('lengths', [(1,), (2,), (3,), (1, 2, 3, 4)])
+def test_forward_multi_step_short_histories(monkeypatch, lengths):
+    model, _ = prediction_model(monkeypatch, 'log')
+    model.gen_config.num_step_gen = 3
+
+    def draw_next(times, dtimes, types, boundary, intensity, **kwargs):
+        samples = times.new_full((times.size(0), 1, 1), .5)
+        return samples, torch.ones_like(samples)
+
+    monkeypatch.setattr(model.event_sampler, 'draw_next_time_one_step', draw_next)
+    width = max(lengths) + 2
+    mask = torch.arange(width)[None, :] < torch.tensor(lengths)[:, None]
+    dtimes = torch.ones(len(lengths), width)
+    dtimes[:, 0] = 0
+    times = dtimes.cumsum(-1)
+    types = torch.zeros_like(mask, dtype=torch.long).masked_fill(~mask, model.pad_token_id)
+    pred_dtimes, pred_types, label_dtimes, label_types = \
+        model.predict_multi_step_since_last_event(
+            time_seqs=times, time_delta_seqs=dtimes, type_seqs=types,
+            seq_non_pad_mask=mask, forward=True)
+    for output in (pred_dtimes, pred_types, label_dtimes, label_types):
+        assert output.shape == (len(lengths), 3)
+    anchors = times[torch.arange(len(lengths)), torch.tensor(lengths) - 1, None]
+    generated_times = anchors + pred_dtimes.cumsum(-1)
+    assert (generated_times[:, :1] > anchors).all()
+    assert (generated_times[:, 1:] > generated_times[:, :-1]).all()
+    for row, length in enumerate(lengths):
+        label_count = min(length, 3)
+        output_start = 3 - label_count
+        label_start = length - label_count
+        assert torch.isnan(label_dtimes[row, :output_start]).all()
+        assert (label_types[row, :output_start] == model.pad_token_id).all()
+        torch.testing.assert_close(
+            label_dtimes[row, output_start:3], dtimes[row, label_start:length])
+        torch.testing.assert_close(
+            label_types[row, output_start:3], types[row, label_start:length])
+
+
+def test_multi_step_labels_match_held_out_events(monkeypatch):
+    model, _ = prediction_model(monkeypatch, 'log')
+    inputs = prediction_inputs(padding=2)
+    inputs['seq_non_pad_mask'][1, 3:] = False
+    inputs['type_seqs'][1, 3:] = model.pad_token_id
+    _, _, label_dtimes, label_types = model.predict_multi_step_since_last_event(**inputs)
+    for row, length in enumerate((4, 3)):
+        torch.testing.assert_close(
+            label_dtimes[row], inputs['time_delta_seqs'][row, length - 2:length])
+        torch.testing.assert_close(
+            label_types[row], inputs['type_seqs'][row, length - 2:length])
+
+
+@pytest.mark.parametrize('length', [1, 2, 3])
+def test_non_forward_multi_step_rejects_short_histories(monkeypatch, length):
+    model, _ = prediction_model(monkeypatch, 'log')
+    model.gen_config.num_step_gen = 3
+    inputs = {key: values[:, :length] for key, values in prediction_inputs().items()}
+    with pytest.raises(ValueError, match='more events than num_step_gen'):
+        model.predict_multi_step_since_last_event(**inputs, forward=False)

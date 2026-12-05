@@ -14,6 +14,9 @@
   IntensityFree computes survival in log space, preserving extreme-tail penalties.
 
 ### Fixed
+- Forward multi-step prediction supports histories shorter than the generation
+  horizon, right-aligning real observed labels with leading NaN time labels and
+  padding type labels only for missing events; longer histories retain their labels.
 - One-step evaluation scores only adjacent real events, making RMSE and type
   accuracy independent of padding side for both thinning and quadrature.
 
