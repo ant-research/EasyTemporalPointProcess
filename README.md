@@ -1,74 +1,70 @@
 # EasyTPP [ICLR 2024]
 
 <div align="center">
-  <a href="PyVersion">
-    <img alt="Python Version" src="https://img.shields.io/badge/python-3.9+-blue.svg">
-  </a>
-  <a href="LICENSE-CODE">
-    <img alt="Code License" src="https://img.shields.io/badge/license-Apache-000000.svg?&color=f5de53">
-  </a>
-  <a href="commit">
-    <img alt="Last Commit" src="https://img.shields.io/github/last-commit/ant-research/EasyTemporalPointProcess">
-  </a>
+  <a href="https://ant-research.github.io/EasyTemporalPointProcess/"><img alt="Project site" src="https://img.shields.io/badge/project%20site-docs-317873"></a>
+  <a href="https://pypi.org/project/easy-tpp/"><img alt="PyPI version" src="https://img.shields.io/pypi/v/easy-tpp.svg?color=b7534"></a>
+  <a href="https://pypi.org/project/easy-tpp/"><img alt="Python version" src="https://img.shields.io/badge/python-3.10+-blue.svg"></a>
+  <a href="LICENCE"><img alt="Code license" src="https://img.shields.io/badge/license-Apache%202.0-000000.svg?color=f5de53"></a>
+  <a href="https://github.com/ant-research/EasyTemporalPointProcess/actions/workflows/tests.yaml"><img alt="Tests" src="https://github.com/ant-research/EasyTemporalPointProcess/actions/workflows/tests.yaml/badge.svg"></a>
 </div>
-
 <div align="center">
-<a href="https://pypi.python.org/pypi/easy-tpp/"> 
-  <img alt="PyPI version" src="https://img.shields.io/pypi/v/easy-tpp.svg?style=flat-square&color=b7534" />
-</a>
-<a href="https://static.pepy.tech/personalized-badge/easy-tpp"> 
-  <img alt="Downloads" src="https://static.pepy.tech/personalized-badge/easy-tpp?period=total&units=international_system&left_color=black&right_color=blue&left_text=Downloads" />
-</a>
-<a href="https://huggingface.co/easytpp" target="_blank">
-    <img alt="Hugging Face" src="https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-EasyTPP-ffc107?color=ffc107&logoColor=white" />
-</a>
-<a href="https://github.com/ant-research/EasyTemporalPointProcess/issues">
-  <img alt="Open Issues" src="https://img.shields.io/github/issues-raw/ant-research/EasyTemporalPointProcess" />
-</a>
+  <a href="https://pepy.tech/project/easy-tpp"><img alt="Downloads" src="https://static.pepy.tech/personalized-badge/easy-tpp?period=total&units=international_system&left_color=black&right_color=blue&left_text=Downloads"></a>
+  <a href="https://huggingface.co/easytpp"><img alt="Hugging Face" src="https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-EasyTPP-ffc107?color=ffc107"></a>
+  <a href="https://github.com/ant-research/EasyTemporalPointProcess/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/ant-research/EasyTemporalPointProcess"></a>
+  <a href="https://github.com/ant-research/EasyTemporalPointProcess/issues"><img alt="Open issues" src="https://img.shields.io/github/issues-raw/ant-research/EasyTemporalPointProcess"></a>
 </div>
 
-`EasyTPP` is an easy-to-use development and application toolkit for [Temporal Point Process](https://mathworld.wolfram.com/TemporalPointProcess.html) (TPP), with key features in configurability, compatibility and reproducibility. We hope this project could benefit both researchers and practitioners with the goal of easily customized development and open benchmarking in TPP.
+`EasyTPP` is a PyTorch toolkit for [temporal point processes](https://mathworld.wolfram.com/TemporalPointProcess.html)
+(TPPs): train, evaluate, predict and generate event sequences with 11 neural TPP models, ready-made presets,
+public benchmark datasets and reproducible evaluation.
+
+```shell
+pip install easy-tpp
+```
+
+Documentation: **https://ant-research.github.io/EasyTemporalPointProcess/**
+
 <span id='top'/>
 
+| <a href='#news'>News</a> | <a href='#features'>Features</a> | <a href='#model-list'>Models</a> | <a href='#dataset'>Datasets</a> | <a href='#quick-start'>Quick Start</a> | <a href='#experiments'>Running Experiments</a> | <a href='#doc'>Documentation</a> | <a href='#citation'>Citation</a> | <a href='#acknowledgment'>Acknowledgment</a> |
 
-
-| <a href='#features'>Features</a>  | <a href='#model-list'>Model List</a> | <a href='#dataset'>Dataset</a>  | <a href='#quick-start'>Quick Start</a> | <a href='#benchmark'>Benchmark</a> |<a href='#doc'>Documentation</a> |<a href='#todo'>Todo List</a> | <a href='#citation'>Citation</a> |<a href='#acknowledgment'>Acknowledgement</a> | <a href='#star-history'>Star History</a> | 
-
-## News
+## News <a href='#top'>[Back to Top]</a>
 <span id='news'/>
 
-- ![new](https://img.alicdn.com/imgextra/i4/O1CN01kUiDtl1HVxN6G56vN_!!6000000000764-2-tps-43-19.png) [04-10-2026] Added the implementation of the [WSMTHP](https://arxiv.org/abs/2410.04037) model, based on the WSM method presented at NeurIPS'2024.
-- ![new](https://img.alicdn.com/imgextra/i4/O1CN01kUiDtl1HVxN6G56vN_!!6000000000764-2-tps-43-19.png) [11-06-2025] We have released a new version of ``EasyTPP`` that exclusively supports PyTorch. TensorFlow support has been removed to streamline the codebase and focus on PyTorch-based implementations.
-- ![new](https://img.alicdn.com/imgextra/i4/O1CN01kUiDtl1HVxN6G56vN_!!6000000000764-2-tps-43-19.png) [11-05-2025] Added the implementation of the [S2P2](https://openreview.net/pdf?id=74SvE2GZwW) model, presented at NeurIPS'2025.
-- ![new](https://img.alicdn.com/imgextra/i4/O1CN01kUiDtl1HVxN6G56vN_!!6000000000764-2-tps-43-19.png) [02-17-2024] ``EasyTPP`` supports HuggingFace dataset API: all datasets have been published in [HuggingFace Repo](https://huggingface.co/easytpp) and see [tutorial notebook](https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_1_dataset.ipynb) for an example of usage.
-- [01-16-2024] Our paper [EasyTPP: Towards Open Benchmarking Temporal Point Process](https://arxiv.org/abs/2307.08097) is accepted by ICLR'2024! 
+- [12-05-2026] On `main`, coming in 0.7.0: forecasting from a time point (`model.forecast`), time-based splits (`time_split` with a per-event `score_mask`), an opt-in sampling-free one-step predictor (`thinning.one_step_predictor: quadrature`) and an optional observation-window likelihood (`window_end`, `loglike_window: observation`).
+- [12-04-2026] [v0.6.0](https://github.com/ant-research/EasyTemporalPointProcess/releases/tag/v0.6.0): training guards (optional gradient clipping, clear errors on non-finite loss), a log-spaced thinning bound grid, a stable ODETPP preset, S2P2 memory fixes and a [redesigned documentation site](https://ant-research.github.io/EasyTemporalPointProcess/). ANHN was removed.
+- [12-02-2026] [v0.5.0](https://github.com/ant-research/EasyTemporalPointProcess/releases/tag/v0.5.0) / [v0.5.1](https://github.com/ant-research/EasyTemporalPointProcess/releases/tag/v0.5.1): typed configs and ready-made presets for every model and dataset (`Config.preset`), `easy_tpp.simulation` (Poisson, multivariate Hawkes and self-correcting processes with exact likelihoods), much faster thinning, and [experiment notebooks](notebooks/experiments/).
+- [12-01-2026] [v0.4.0](https://github.com/ant-research/EasyTemporalPointProcess/releases/tag/0.4.0): a correctness release with fixes across models, a contract test suite for every model, and the [iTHP](https://arxiv.org/abs/2405.16059) model (KDD'24). Python 3.10+ is required.
+- [04-10-2026] Added the [WSMTHP](https://arxiv.org/abs/2410.04037) model, based on the WSM method presented at NeurIPS'2024.
+- [11-06-2025] `EasyTPP` became PyTorch-only; TensorFlow support was removed.
+- [11-05-2025] Added the [S2P2](https://openreview.net/pdf?id=74SvE2GZwW) model, presented at NeurIPS'2025.
+- [02-17-2024] All datasets are published on the [Hugging Face Hub](https://huggingface.co/easytpp) and load through the `datasets` API.
+- [01-16-2024] [EasyTPP: Towards Open Benchmarking Temporal Point Process](https://arxiv.org/abs/2307.08097) was accepted by ICLR'2024.
 <details>
   <summary>Click to see previous news</summary>
   <p>
-- [09-30-2023] We published two textual event sequence datasets [GDELT](https://drive.google.com/drive/folders/1Ms-ATMMFf6v4eesfJndyuPLGtX58fCnk) and [Amazon-text-review](https://drive.google.com/drive/folders/1-SLYyrl7ucEG7NpSIF0eSoG9zcbZagZw) that are used in our paper [LAMP](https://arxiv.org/abs/2305.16646), where LLM can be applied for event prediction! See [Documentation](https://ant-research.github.io/EasyTemporalPointProcess/technical/datasets.html) for more details.
-- [09-30-2023] Two of our papers [Language Model Can Improve Event Prediction by Few-Shot Abductive Reasoning](https://arxiv.org/abs/2305.16646) (LAMP) and [Prompt-augmented Temporal Point Process for Streaming Event Sequence](https://arxiv.org/abs/2310.04993) (PromptTPP) are accepted by NeurIPS'2023!
+- [09-30-2023] We published two textual event sequence datasets [GDELT](https://drive.google.com/drive/folders/1Ms-ATMMFf6v4eesfJndyuPLGtX58fCnk) and [Amazon-text-review](https://drive.google.com/drive/folders/1-SLYyrl7ucEG7NpSIF0eSoG9zcbZagZw) that are used in [LAMP](https://arxiv.org/abs/2305.16646), where LLM can be applied for event prediction! See [Documentation](https://ant-research.github.io/EasyTemporalPointProcess/technical/datasets.html) for more details.
+- [09-30-2023] [Language Model Can Improve Event Prediction by Few-Shot Abductive Reasoning](https://arxiv.org/abs/2305.16646) (LAMP) and [Prompt-augmented Temporal Point Process for Streaming Event Sequence](https://arxiv.org/abs/2310.04993) (PromptTPP) were accepted by NeurIPS'2023!
 - [09-02-2023] We published two non-anthropogenic datasets [earthquake](https://drive.google.com/drive/folders/1ubeIz_CCNjHyuu6-XXD0T-gdOLm12rf4) and [volcano eruption](https://drive.google.com/drive/folders/1KSWbNi8LUwC-dxz1T5sOnd9zwAot95Tp?usp=drive_link)! See <a href='#dataset'>Dataset</a> for details.
 - [05-29-2023] We released ``EasyTPP`` v0.0.1!
-- [12-27-2022] Our paper [Bellman Meets Hawkes: Model-Based Reinforcement Learning via Temporal Point Processes](https://arxiv.org/abs/2201.12569) was accepted by AAAI'2023!
-- [10-01-2022] Our paper [HYPRO: A Hybridly Normalized Probabilistic Model for Long-Horizon Prediction of Event Sequences](https://arxiv.org/abs/2210.01753) was accepted by NeurIPS'2022!
+- [12-27-2022] [Bellman Meets Hawkes: Model-Based Reinforcement Learning via Temporal Point Processes](https://arxiv.org/abs/2201.12569) was accepted by AAAI'2023!
+- [10-01-2022] [HYPRO: A Hybridly Normalized Probabilistic Model for Long-Horizon Prediction of Event Sequences](https://arxiv.org/abs/2210.01753) was accepted by NeurIPS'2022!
 - [05-01-2022] We started to develop `EasyTPP`.</p>
 </details>
-
 
 ## Features <a href='#top'>[Back to Top]</a>
 <span id='features'/>
 
-- **Configurable and customizable**: models are modularized and configurable，with abstract classes to support developing customized
-  TPP models.
-- **PyTorch-based implementation**: `EasyTPP` implements state-of-the-art TPP models using PyTorch, providing a clean and modern deep learning framework.
-- **Reproducible**: all the benchmarks can be easily reproduced.
-- **Hyper-parameter optimization**: a pipeline of [optuna](https://github.com/optuna/optuna)-based HPO is provided.
-
+- **11 neural TPP models in PyTorch**, from RMTPP and the Neural Hawkes Process to transformer, ODE and state-space models, behind one model API.
+- **Configurable with presets**: typed configs validate keys and values; `Config.preset(model, dataset)` gives a ready-to-run configuration for every model and benchmark dataset, with dict or command-line style overrides.
+- **Data**: five benchmark datasets on the Hugging Face Hub, plus local JSON, JSON Lines and pickle files; time rescaling; time-based splits.
+- **Prediction and generation**: next-event prediction by thinning or by exact quadrature, multi-step generation and forecasting from any time point.
+- **Simulation**: synthetic Poisson, Hawkes and self-correcting processes with exact log-likelihoods, for testing and benchmarking.
+- **Hyper-parameter optimisation** with [Optuna](https://github.com/optuna/optuna) (`pip install 'easy_tpp[hpo]'`).
+- **Tested**: contract and property tests on every model, CI on Python 3.10–3.12.
 
 ## Model List <a href='#top'>[Back to Top]</a>
 <span id='model-list'/>
-
-We provide reference implementations of various state-of-the-art TPP papers:
 
 | No  | Publication |     Model     | Paper                                                                                                                                    | Implementation                                                                                                             |
 |:---:|:-----------:|:-------------:|:-----------------------------------------------------------------------------------------------------------------------------------------|:---------------------------------------------------------------------------------------------------------------------------|
@@ -84,181 +80,83 @@ We provide reference implementations of various state-of-the-art TPP papers:
 | 10  | NeurIPS'25  |     S2P2      | [Deep Continuous-Time State-Space Models for Marked Event Sequences](https://openreview.net/pdf?id=74SvE2GZwW)                           | [PyTorch](easy_tpp/model/s2p2.py)                                                                        |
 | 11  | KDD'24 | ITHP (iTHP) | [Interpretable Transformer Hawkes Process](https://arxiv.org/abs/2405.16059) | [PyTorch](easy_tpp/model/ithp.py) |
 
-EasyTPP exports these eleven model classes from `easy_tpp.model`,
-alongside `BaseModel` and the `EventSampler` utility. Models live directly
-under `easy_tpp/model/`; use `easy_tpp.model_wrapper.ModelWrapper` for the
-wrapper. The `Torch*` class aliases remain available, but the old
-`easy_tpp.model.torch_model` and `easy_tpp.torch_wrapper` modules were removed.
-
-
+Each model has a page with its formulation, reference and preset in the [technical details](https://ant-research.github.io/EasyTemporalPointProcess/technical/models/index.html).
 
 ## Dataset <a href='#top'>[Back to Top]</a>
 <span id='dataset'/>
 
-We preprocessed one synthetic and five real world datasets from widely-cited works that contain diverse characteristics in terms of their application domains and temporal statistics:
-- Synthetic: a univariate Hawkes process simulated by [Tick](https://github.com/X-DataInitiative/tick) library.
-- Retweet ([Zhou, 2013](http://proceedings.mlr.press/v28/zhou13.pdf)): timestamped user retweet events.
-- Taxi ([Whong, 2014](https://chriswhong.com/open-data/foil_nyc_taxi/)): timestamped taxi pick-up events.
-- StackOverflow ([Leskovec, 2014](https://snap.stanford.edu/data/)): timestamped user badge reward events in StackOverflow.
-- Taobao ([Xue et al, 2022](https://arxiv.org/abs/2210.01753)): timestamped user online shopping behavior events in Taobao platform.
-- Amazon ([Xue et al, 2022](https://arxiv.org/abs/2210.01753)): timestamped user online shopping behavior events in Amazon platform.
+Five real-world benchmark datasets are available on the [Hugging Face Hub](https://huggingface.co/easytpp) and load by name (for example `easytpp/taxi`):
 
-Per users' request, we processed two non-anthropogenic datasets 
-- [Earthquake](https://drive.google.com/drive/folders/1ubeIz_CCNjHyuu6-XXD0T-gdOLm12rf4): timestamped earthquake events over the Conterminous U.S from 1996 to 2023, processed from [USGS](https://www.usgs.gov/programs/earthquake-hazards/science/earthquake-data).
-- [Volcano eruption](https://drive.google.com/drive/folders/1KSWbNi8LUwC-dxz1T5sOnd9zwAot95Tp?usp=drive_link): timestamped volcano eruption events over the world in recent hundreds of years, processed from [The Smithsonian Institution](https://volcano.si.edu/).
+- **Retweet** ([Zhou, 2013](http://proceedings.mlr.press/v28/zhou13.pdf)): user retweet events.
+- **Taxi** ([Whong, 2014](https://chriswhong.com/open-data/foil_nyc_taxi/)): taxi pick-up events.
+- **StackOverflow** ([Leskovec, 2014](https://snap.stanford.edu/data/)): user badge rewards.
+- **Taobao** and **Amazon** ([Xue et al., 2022](https://arxiv.org/abs/2210.01753)): online shopping behaviour.
 
-
-Current JSON datasets are available on [Hugging Face](https://huggingface.co/easytpp). Legacy `Gatech` pickle datasets are also saved at [Google Drive](https://drive.google.com/drive/u/0/folders/1f8k82-NL6KFKuNMsUwozmbzDSFycYvz7) with a public access.
+Additional datasets: [Earthquake](https://drive.google.com/drive/folders/1ubeIz_CCNjHyuu6-XXD0T-gdOLm12rf4) (conterminous U.S., 1996–2023, from [USGS](https://www.usgs.gov/programs/earthquake-hazards/science/earthquake-data)), [Volcano eruption](https://drive.google.com/drive/folders/1KSWbNi8LUwC-dxz1T5sOnd9zwAot95Tp?usp=drive_link) (from [the Smithsonian Institution](https://volcano.si.edu/)), and legacy pickle files on [Google Drive](https://drive.google.com/drive/u/0/folders/1f8k82-NL6KFKuNMsUwozmbzDSFycYvz7). Synthetic data can be generated with `easy_tpp.simulation`. See the [datasets page](https://ant-research.github.io/EasyTemporalPointProcess/technical/datasets.html) for formats and statistics.
 
 ## Quick Start <a href='#top'>[Back to Top]</a>
 <span id='quick-start'/>
 
-
-### Colab Tutorials
-
-Explore the following tutorials that can be opened directly in Google Colab:
-
-- [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_1_dataset.ipynb) Tutorial 1: Dataset in EasyTPP.
-- [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_2_tfb_wb.ipynb) Tutorial 2: Tensorboard in EasyTPP.
-- [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_3_train_eval.ipynb) Tutorial 3: Training and Evaluation of TPPs.
-- [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_intensityfree_log_stats.ipynb) Deep dive: log-space statistics in IntensityFree (issue [#84](https://github.com/ant-research/EasyTemporalPointProcess/issues/84)).
-- [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_multistep_generation.ipynb) Deep dive: multi-step event generation and intensity-free thinning (issue [#13](https://github.com/ant-research/EasyTemporalPointProcess/issues/13)).
-
-### End-to-end Example
-
-We provide an end-to-end example for users to run a standard TPP model with `EasyTPP`.
-
-
-### Step 1. Installation
-
-First of all, we can install the package either by using pip or from the source code on Github.
-
-To install the latest stable version:
-```bash
-pip install easy-tpp
-```
-
-To install the latest on GitHub:
-```bash
-git clone https://github.com/ant-research/EasyTemporalPointProcess.git
-cd EasyTemporalPointProcess
-pip install -e .
-```
-
-
-### Step 2. Prepare datasets 
-
-The preset configuration loads the Taxi dataset directly from the Hugging Face
-Hub on first use. No manual download is needed:
-
-```yaml
-data:
-  taxi:
-    data_format: json
-    train_dir: easytpp/taxi
-    valid_dir: easytpp/taxi
-    test_dir: easytpp/taxi
-    data_specs:
-      num_event_types: 10
-      pad_token_id: 10
-      padding_side: right
-      truncation_side: right
-      rescale_time: false
-```
-
-Set `data_specs.rescale_time: true` to divide times by the mean training
-inter-event interval, or supply `data_specs.time_scale` as an explicit
-divisor. Time prediction metrics use the original units. Local `.json` and
-legacy `.pkl` files are also supported; see [Datasets](https://ant-research.github.io/EasyTemporalPointProcess/technical/datasets.html).
-
-### Step 3. Train the model
-
-
-Before start training, we need to set up the config file for the pipeline. We provide a preset config file in [Example Config](https://github.com/ant-research/EasyTemporalPointProcess/blob/main/examples/configs/experiment_config.yaml). The details of the configuration can be found in [OnlineDoc - Training Pipeline](https://ant-research.github.io/EasyTemporalPointProcess/user_guide/run_train_pipeline.html).
-
-From the repository root, train the preset NHP experiment:
-
-```bash
-python examples/train_nhp.py --config_dir examples/configs/experiment_config.yaml --experiment_id NHP_train
-```
-
-The script uses the public config and runner APIs:
+Train NHP on Taxi with the packaged preset (CPU, one epoch):
 
 ```python
 from easy_tpp.config_factory import Config
 from easy_tpp.runner import Runner
 
-config = Config.build_from_yaml_file(
-    "examples/configs/experiment_config.yaml", experiment_id="NHP_train"
+config = Config.preset(
+    "NHP", "taxi",
+    overrides=["trainer_config.max_epoch=1", "trainer_config.gpu=-1"],
 )
+runner = Runner.build_from_config(config)
+runner.run()
+```
+
+The first run downloads the dataset from the Hugging Face Hub. Continue with the [user manual](https://ant-research.github.io/EasyTemporalPointProcess/user_manual/index.html) for configuration, data loading, evaluation, prediction and forecasting.
+
+**Colab notebooks**
+
+- [Experiment notebooks](notebooks/experiments/): dataset validation and model checks for every model.
+- [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_1_dataset.ipynb) Datasets in EasyTPP
+- [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_2_tfb_wb.ipynb) TensorBoard in EasyTPP
+- [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_3_train_eval.ipynb) Training and evaluation
+- [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_multistep_generation.ipynb) Multi-step event generation
+- [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_intensityfree_log_stats.ipynb) Log-space statistics in IntensityFree
+
+## Running Experiments <a href='#top'>[Back to Top]</a>
+<span id='experiments'/>
+
+Any model–dataset pair runs from its preset; change settings with overrides:
+
+```python
+config = Config.preset("THP", "retweet", overrides=["trainer_config.max_epoch=50", "trainer_config.gpu=0"])
 Runner.build_from_config(config).run()
 ```
 
-For hyperparameter optimization, use `num_trials` in the `hpo` section of
-`examples/configs/hpo_config.yaml` and run:
-
-```bash
-python examples/train_nhp_hpo.py --config_dir examples/configs/hpo_config.yaml --experiment_id NHP_train
-```
-
-Runner construction always initializes the data loader and reads training
-statistics; the `skip_data_loader` option has been removed.
-
-A more detailed example can be found at [OnlineDoc - QuickStart](https://ant-research.github.io/EasyTemporalPointProcess/user_manual/quick_start.html).
-
-
-## Documentation <a href='#top'>[Back to Top]</a>
-<span id='doc'/>
-
-Build the API documentation from a source checkout with the package installed:
-
-```shell
-pip install sphinx sphinx-rtd-theme
-cd docs
-make html
-```
-
-The full documentation is available on the [website](https://ant-research.github.io/EasyTemporalPointProcess/).
- 
-## Benchmark <a href='#top'>[Back to Top]</a>
-<span id='benchmark'/>
-
-Use the [experiment configuration](examples/configs/experiment_config.yaml) to
-select a registered model and dataset. For example, run NHP on Taxi from the
-repository root:
+Full YAML experiment files are also supported, e.g. [examples/configs/experiment_config.yaml](examples/configs/experiment_config.yaml):
 
 ```shell
 python examples/train_nhp.py --config_dir examples/configs/experiment_config.yaml --experiment_id NHP_train
 ```
 
-The Retweet experiments have their own script and hosted dataset configuration:
+## Documentation <a href='#top'>[Back to Top]</a>
+<span id='doc'/>
+
+The documentation is at **https://ant-research.github.io/EasyTemporalPointProcess/**: a user manual, technical details for each model, and the API reference. To build it locally:
 
 ```shell
-cd examples/train_experiment
-python run_retweet.py --config_dir retweet_config.yaml --experiment_id NHP_train
+pip install -r requirements.txt -r requirements-doc.txt
+sphinx-build -b html docs/source docs/build/html
 ```
-
 
 ## License <a href='#top'>[Back to Top]</a>
 
-This project is licensed under the [Apache License (Version 2.0)](https://github.com/alibaba/EasyNLP/blob/master/LICENSE). This toolkit also contains some code modified from other repos under other open-source licenses. See the [NOTICE](https://github.com/ant-research/EasyTPP/blob/master/NOTICE) file for more information.
-
-
-## Todo List <a href='#top'>[Back to Top]</a>
-<span id='todo'/>
-
-- [x] New dataset:
-  - [x] Earthquake: the source data is available in [USGS](https://www.usgs.gov/programs/earthquake-hazards/science/earthquake-data).
-  - [x] Volcano eruption: the source data is available in [NCEI](https://www.ngdc.noaa.gov/hazard/volcano.shtml).
-- [ ] New model:
-  - [ ] Meta Temporal Point Process, ICLR 2023.
-  - [ ] Model-based RL via TPP, AAAI 2022. 
+This project is licensed under the [Apache License 2.0](LICENCE). It also contains code adapted from other open-source projects under their own licences; see [NOTICE](NOTICE).
 
 ## Citation <a href='#top'>[Back to Top]</a>
-
 <span id='citation'/>
 
-If you find `EasyTPP` useful for your research or development, please cite the following <a href="https://arxiv.org/abs/2307.08097" target="_blank">paper</a>:
+If you find `EasyTPP` useful for your research or development, please cite:
+
 ```
 @inproceedings{xue2024easytpp,
       title={EasyTPP: Towards Open Benchmarking Temporal Point Processes}, 
@@ -283,7 +181,6 @@ The following repositories are used in `EasyTPP`, either in close to original fo
 - [Neural Hawkes Particle Smoothing](https://github.com/hongyuanmei/neural-hawkes-particle-smoothing)
 - [Attentive Neural Hawkes Process](https://github.com/yangalan123/anhp-andtt)
 - [Huggingface - transformers](https://github.com/huggingface/transformers)
-
 
 ## Star History <a href='#top'>[Back to Top]</a>
 <span id='star-history'/>
