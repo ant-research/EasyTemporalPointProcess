@@ -235,7 +235,9 @@ class TPPRunner(Runner):
                 epoch_label.append(batch_label)
                 epoch_mask.append(batch_mask)
 
-            avg_loss = total_loss / total_num_event
+            # A time split can observe survival without any scored events;
+            # per-event likelihood is undefined for such an entire epoch.
+            avg_loss = total_loss / total_num_event if total_num_event else float('nan')
 
             metrics_dict.update({'loglike': -avg_loss, 'num_events': total_num_event})
             if track_grad_norm:

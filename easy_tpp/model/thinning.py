@@ -110,7 +110,7 @@ class EventSampler(nn.Module):
 
         return bounds.clamp_min(torch.finfo(bounds.dtype).eps)
 
-    def sample_exp_distribution(self, sample_rate):
+    def sample_exp_distribution(self, sample_rate, generator=None):
         """Sample an exponential distribution.
 
         Args:
@@ -125,12 +125,12 @@ class EventSampler(nn.Module):
         if sample_rate.dim() == 2:
             sample_rate = sample_rate[..., None].expand(-1, -1, self.num_sample)
         exp_numbers = sample_rate.new_empty(*sample_rate.shape, self.num_exp)
-        exp_numbers.exponential_(1.0)
+        exp_numbers.exponential_(1.0, generator=generator)
         exp_numbers = exp_numbers / sample_rate[..., None]
 
         return exp_numbers
 
-    def sample_uniform_distribution(self, intensity_upper_bound):
+    def sample_uniform_distribution(self, intensity_upper_bound, generator=None):
         """Sample an uniform distribution
 
         Args:
@@ -144,7 +144,7 @@ class EventSampler(nn.Module):
         unif_numbers = torch.empty(size=[*intensity_upper_bound.shape, self.num_exp],
                                    dtype=torch.float32,
                                    device=self.device)
-        unif_numbers.uniform_(0.0, 1.0)
+        unif_numbers.uniform_(0.0, 1.0, generator=generator)
 
         return unif_numbers
 
@@ -198,7 +198,7 @@ class EventSampler(nn.Module):
         return result
 
     def draw_next_time_one_step(self, time_seq, time_delta_seq, event_seq, dtime_boundary,
-                                intensity_fn, compute_last_step_only=False):
+                                intensity_fn, compute_last_step_only=False, generator=None):
         """Sample independent next-event times with piecewise-constant thinning.
 
         Thinning with a piecewise-constant dominating rate follows Lewis &
@@ -228,6 +228,8 @@ class EventSampler(nn.Module):
             dtime_boundary (tensor): [batch_size, seq_len], dtime upper bound.
             intensity_fn (fn): a function to compute the intensity.
             compute_last_step_only (bool, optional): whether to compute last event timestep only. Defaults to False.
+            generator (torch.Generator, optional): device-matched random stream;
+                None preserves the existing global RNG behavior.
 
         Returns:
             tuple: next event time prediction and weight.
@@ -269,7 +271,8 @@ class EventSampler(nn.Module):
                     'Try more num_samples_boundary or a smaller dtime_max.'
                 )
 
-            proposal_mass = (self.sample_exp_distribution(unit_rate).cumsum(dim=-1)
+            random_kwargs = {} if generator is None else {'generator': generator}
+            proposal_mass = (self.sample_exp_distribution(unit_rate, **random_kwargs).cumsum(dim=-1)
                              + cursor_mass[..., None])
             flat_mass = proposal_mass.flatten(2).contiguous()
             # At a knot use the segment to its right. Extend the final segment
@@ -301,7 +304,7 @@ class EventSampler(nn.Module):
                 -1, proposal_segment, total.flatten(2), reduce='amax', include_self=True)
             violated_segments = observed_max > bounds
             violated = violated_segments.any(dim=-1)
-            uniforms = self.sample_uniform_distribution(unit_rate)
+            uniforms = self.sample_uniform_distribution(unit_rate, **random_kwargs)
             accepted = (uniforms * rate < total).any(dim=-1)
             candidate = self.sample_accept(uniforms, rate, total, proposals, boundary)
             usable = active & ~violated[..., None]

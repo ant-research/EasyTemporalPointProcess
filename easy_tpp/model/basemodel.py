@@ -13,6 +13,8 @@ from easy_tpp.utils import set_device
 
 
 class BaseModel(nn.Module):
+    forecast_intensity = True
+
     def __init__(self, model_config):
         """Initialize the BaseModel
 
@@ -37,6 +39,8 @@ class BaseModel(nn.Module):
         self.use_mc_samples = model_config.use_mc_samples
         self.loglike_window = model_config.loglike_window
         self._warned_missing_window_end = False
+        time_scale = getattr(model_config, 'time_scale', None)
+        self.time_scale = 1.0 if time_scale is None else time_scale
 
         self.to(self.device)
 
@@ -66,6 +70,94 @@ class BaseModel(nn.Module):
                 return subclass(model_config)
 
         raise RuntimeError('No model named ' + model_id)
+
+    def forecast(self, history, t0, horizon, num_paths=100,
+                 quantiles=(0.1, 0.5, 0.9), grid=None, *, generator=None, seed=None):
+        """Forecast one nonempty history, in original units, conditional on
+        survival to t0. See :class:`easy_tpp.model.ForecastResult` for outputs.
+
+        Batches must contain one sequence and also use original units. Restore
+        model_config.time_scale with the checkpoint when training used rescaling.
+        generator must be on the model device; seed creates a private generator.
+        """
+        from easy_tpp.model.forecast import forecast
+        return forecast(self, history, t0, horizon, num_paths, quantiles, grid, generator, seed)
+
+    @staticmethod
+    def has_score_mask(batch, kwargs):
+        return (batch if isinstance(batch, Mapping) else kwargs).get('score_mask') is not None
+
+    def _validate_prefix_intensity(self, operation):
+        """Check whether intensity queries on partial histories are supported."""
+
+    def compute_scored_loglike_loss(self, batch=None, **kwargs):
+        """Conditional suffix NLL on [score_start, window_end].
+
+        The first real event remains the conditioning anchor. All earlier
+        events update the state, but contribute neither event terms nor hazard
+        before score_start. Explicit masks must select a suffix of real events.
+        An explicit end is honoured irrespective of loglike_window. Without an
+        end integration stops at the last event, including for empty suffixes.
+        """
+        self._validate_prefix_intensity('score_mask likelihood')
+        inputs = dict(batch) if isinstance(batch, Mapping) else dict(kwargs)
+        times, deltas, types, mask, _ = self.resolve_batch_inputs(batch, kwargs)
+        if not callable(getattr(self, 'compute_intensities_at_sample_times', None)):
+            raise NotImplementedError(f'{type(self).__name__} does not support score_mask likelihood')
+        mask = types.ne(self.pad_token_id) if mask is None else mask.bool()
+        scores = torch.as_tensor(inputs['score_mask'], device=times.device).bool()
+        if scores.shape != times.shape:
+            raise ValueError('score_mask must have the same shape as time_seqs')
+        # Keep zero-event suffix losses differentiable for training callers.
+        # S2P2 replaces layer_type_emb and may expose a complex first parameter.
+        loss = next(self.parameters()).real.sum() * 0
+        count = 0
+        for row in range(times.size(0)):
+            ts, ds, ks = (v[row:row + 1, mask[row]] for v in (times, deltas, types))
+            scored = scores[row, mask[row]]
+            if ts.numel() == 0:
+                raise ValueError('score_mask likelihood requires a conditioning event')
+            if (scored[:-1] & ~scored[1:]).any():
+                raise ValueError('score_mask must select a suffix of real events')
+            indices = torch.nonzero(scored, as_tuple=True)[0]
+            default_start = ts[0, max(int(indices[0]) - 1, 0)] if indices.numel() else ts[0, -1]
+            start = torch.as_tensor(inputs['score_start'][row], device=ts.device, dtype=ts.dtype) \
+                if inputs.get('score_start') is not None else default_start
+            end = torch.as_tensor(inputs['window_end'][row], device=ts.device, dtype=ts.dtype) \
+                if inputs.get('window_end') is not None else ts[0, -1]
+            if torch.isnan(end):
+                end = ts[0, -1]
+            if (not torch.isfinite(start) or not torch.isfinite(end)
+                    or start < ts[0, 0] or end < start or end < ts[0, -1]):
+                raise ValueError('score_start/window_end must be finite and bound a span after the conditioning event')
+            # A start at the preceding event is also the inferred fallback;
+            # that event remains a conditioning anchor, with no event term.
+            if (inputs.get('score_start') is not None and start != default_start
+                    and (indices.numel() or start < end)
+                    and not torch.equal(scored[1:], ts[0, 1:].ge(start))):
+                raise ValueError('score_mask must select all events at or after score_start')
+            for index in range(ts.size(1)):
+                history = [v[:, :index + 1] for v in (ts, ds, ks)]
+                if index and scored[index]:
+                    prefix = [v[:, :index] for v in (ts, ds, ks)]
+                    offset = ts[:, index:index + 1] - ts[:, index - 1:index]
+                    intensity = self._intensities_after_history(*prefix, offset[..., None])
+                    loss = loss - (intensity[0, 0, 0, ks[0, index]] + self.eps).log()
+                    count += 1
+                left = torch.maximum(start, ts[0, index])
+                right = ts[0, index + 1] if index + 1 < ts.size(1) else end
+                if right > left:
+                    width = (right - left).reshape(1, 1)
+                    offsets = self.make_dtime_loss_samples(width) + left - ts[0, index]
+                    intensity = self._intensities_after_history(*history, offsets)
+                    loss = loss + self.integrate_samples((intensity + self.eps).sum(-1), width).sum()
+        return loss, count
+
+    def _intensities_after_history(self, times, deltas, types, offsets):
+        samples = offsets.expand(-1, times.size(1), -1).clone()
+        return self.compute_intensities_at_sample_times(
+            times, deltas, types, samples, compute_last_step_only=True,
+            max_steps=times.size(1))[:, -1:]
 
     @staticmethod
     def resolve_batch_inputs(batch=None, kwargs=None):

@@ -494,6 +494,8 @@ class WSMTHP(BaseModel):
             loss:       scalar Tensor (WSM + CE mark loss)
             num_events: int, number of real (non-padded) events in the batch
         """
+        if self.has_score_mask(batch, kwargs):
+            return self.compute_scored_loglike_loss(batch, **kwargs)
         time_seqs, time_delta_seqs, type_seqs, seq_non_pad_mask, attention_mask = \
             self.resolve_batch_inputs(batch, kwargs)
         non_pad_mask = seq_non_pad_mask
@@ -556,6 +558,12 @@ class WSMTHP(BaseModel):
 
         loss = loss + self.compute_window_loss(batch, **kwargs)
         return loss, num_events
+
+    def _validate_prefix_intensity(self, operation):
+        if self.with_survival and self.max_observed_time is None:
+            raise NotImplementedError(
+                f'WSMTHP {operation} with with_survival=True requires '
+                'model_specs.max_observed_time; a prefix cannot determine the survival horizon.')
 
     def compute_intensities_at_sample_times(
         self,

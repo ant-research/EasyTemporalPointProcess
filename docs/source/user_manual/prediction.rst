@@ -123,3 +123,83 @@ its distribution-derived hazard for recursive thinning.
 
 See :doc:`notebooks` for a walkthrough of multi-step generation and
 :doc:`simulation` for known-process simulation with analytic likelihoods.
+
+Forecasting from a time point
+----------------------------
+
+``BaseModel.forecast(history, t0, horizon, num_paths=100,
+quantiles=(0.1, 0.5, 0.9), grid=None, *, generator=None, seed=None)``
+forecasts one sequence from an arbitrary time point:
+
+.. code-block:: python
+
+   from easy_tpp.model import ForecastResult
+
+   forecast = model.forecast(
+       {"times": [0., 1.2, 2.5], "types": [0, 1, 0]},
+       t0=4., horizon=3., num_paths=1000, seed=42,
+   )
+   probability = forecast.event_probability  # [number of types]
+   counts = forecast.expected_count           # [number of types]
+   median_counts = forecast.count_quantiles[1]
+
+History is a nonempty mapping with ``times`` and ``types`` vectors, an
+EasyTPP record (``time_since_start`` and ``type_event``), or a single-row
+batch using the usual model input names. Padding is removed from batches.
+Times must increase strictly and precede ``t0``; type IDs start at zero.
+The first event serves as the conditioning anchor. Dictionary inputs set its
+inter-event interval to zero. Empty-history models are not assumed.
+Records and batches preserve their supplied inter-event intervals.
+
+Every input, including a batch, uses original time units. When training used
+``rescale_time``, restore ``model_config.time_scale`` with the checkpoint;
+forecast divides inputs by this scale and restores all output times. Intensity
+is divided by the scale to give rate per original time unit. A loader batch
+that was already rescaled must first have its times restored to original units.
+
+The model conditions on survival from the final observed event to ``t0``.
+Thinning begins at ``t0``, but intensity queries use elapsed times measured
+from the final event. It does not insert a fictitious event or reset the
+elapsed time at ``t0``. Each accepted time gets a sampled categorical mark
+and is appended to its path before further sampling. A draw censored at the
+horizon ends the path without creating an event. Sampling continues through
+the horizon, independently of ``thinning.num_step_gen`` and ``num_sample``.
+The existing thinning grid and envelope limitations still apply.
+
+``ForecastResult`` (exported from ``easy_tpp.model``) contains tensors on the
+model device, in event-type order:
+
+* ``grid``: absolute timestamps, shape ``[G]``. The default is 101 equally
+  spaced points; a custom grid must increase from ``t0`` to ``t0+horizon``.
+* ``intensity``: shape ``[G, K]``, conditional on the observed history and no
+  additional events. This is a conditional curve, not an average over future
+  paths. IntensityFree returns ``None`` and uses its distribution-derived
+  hazard internally for sampling.
+* ``event_probability`` and ``expected_count``: shape ``[K]``, respectively
+  the fraction of paths with at least one event of each type and mean counts.
+* ``count_quantiles``: shape ``[Q, K]``, inverse empirical CDF of path counts.
+* ``time_to_next_event_quantiles``: shape ``[Q, K]``, waiting time from
+  ``t0`` to the first future occurrence of each type, including intervening
+  events of other types. ``time_to_next_event_quantiles_overall`` has shape
+  ``[Q]`` and describes the first event of any type.
+* ``sample_paths``: list of ``num_paths`` pairs ``(times, types)`` containing
+  only simulated events strictly inside the horizon, with absolute times.
+* ``quantiles``: the requested quantile levels in their supplied order.
+
+Next-event waits beyond the horizon are right censored and represented by
+positive infinity when computing the inverse empirical CDF; quantiles are
+unconditional, not conditional on an event occurring inside the horizon.
+Increase the horizon to resolve an infinite quantile. More paths reduce
+sampling uncertainty in all path summaries. In particular, occurrence
+probabilities come from full paths, so repeated events and intervening marks
+are included.
+
+Pass either ``seed`` or a ``torch.Generator`` on the model device for
+repeatability with the same model and device. Forecast uses evaluation mode,
+disables parameter gradients, restores the previous training mode, and
+preserves global random states. An explicit generator advances its state.
+Models without thinning generation support raise ``NotImplementedError``
+with the missing capability named.
+WSMTHP with ``model_specs.with_survival: true`` additionally requires an
+explicit ``model_specs.max_observed_time``; a partial history cannot determine
+its survival horizon.

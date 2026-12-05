@@ -68,6 +68,8 @@ class RMTPP(BaseModel):
         Returns:
             tuple: loglikelihood loss and num of events.
         """
+        if self.has_score_mask(batch, kwargs):
+            return self.compute_scored_loglike_loss(batch, **kwargs)
         time_seqs, time_delta_seqs, type_seqs, seq_non_pad_mask, attention_mask = \
             self.resolve_batch_inputs(batch, kwargs)
         ts_BN, dts_BN, marks_BN, batch_non_pad_mask = \

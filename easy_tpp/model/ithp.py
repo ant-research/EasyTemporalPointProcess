@@ -739,6 +739,8 @@ class ITHP(BaseModel):
 
     def loglike_loss(self, batch=None, **kwargs):
         """Compute ITHP likelihood and optional auxiliary type loss."""
+        if self.has_score_mask(batch, kwargs):
+            return self.compute_scored_loglike_loss(batch, **kwargs)
         (
             time_seqs,
             time_delta_seqs,
