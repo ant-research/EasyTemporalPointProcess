@@ -1,5 +1,6 @@
 from easy_tpp.model.attnhp import AttNHP
 from easy_tpp.model.basemodel import BaseModel, TorchBaseModel
+from easy_tpp.model.forecast import ForecastResult
 from easy_tpp.model.fullynn import FullyNN
 from easy_tpp.model.ithp import ITHP
 from easy_tpp.model.intensity_free import IntensityFree
@@ -37,6 +38,7 @@ __all__ = [
     'THP',
     'WSMTHP',
     'BaseModel',
+    'ForecastResult',
     'TorchBaseModel',
     'EventSampler',
     'TorchAttNHP',

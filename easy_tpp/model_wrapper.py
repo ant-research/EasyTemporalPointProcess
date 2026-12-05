@@ -144,7 +144,7 @@ class ModelWrapper:
                         f'or enabling grad_clip_norm.'
                     )
                 self.opt.zero_grad()
-                (loss / num_event).backward()
+                (loss / max(num_event, 1)).backward()
                 grad_clip_norm = getattr(self.trainer_config, 'grad_clip_norm', None)
                 if grad_clip_norm is not None:
                     self.last_grad_norm = torch.nn.utils.clip_grad_norm_(
@@ -162,6 +162,8 @@ class ModelWrapper:
                             non_pad = batch['seq_non_pad_mask'].bool()
                             # A target needs a real preceding event to predict it.
                             mask = (non_pad[:, :-1] & non_pad[:, 1:]).cpu().numpy()
+                            if batch.get('score_mask') is not None:
+                                mask &= batch['score_mask'][:, 1:].bool().cpu().numpy()
                         predictions = tuple(value.detach().cpu().numpy() for value in
                                             self.model.predict_one_step_at_every_event(**batch))
             return loss.item(), num_event, predictions, (label_dtime, label_type), (mask,)

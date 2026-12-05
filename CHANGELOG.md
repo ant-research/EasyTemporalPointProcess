@@ -3,6 +3,12 @@
 ## Unreleased
 
 ### Added
+- `BaseModel.forecast` and `ForecastResult` provide survival-conditioned
+  time-point forecasts, marked sample paths, occurrence probabilities, count
+  and waiting-time quantiles, original-unit outputs, and seeded sampling.
+- `easy_tpp.preprocess.time_split` preserves entity history and scores disjoint
+  time suffixes using `score_mask` and `score_start`, including exact split
+  boundaries for the compensator, loading, padding, rescaling and metrics.
 - Opt-in deterministic quadrature for one-step intensity-based prediction,
   with a window-truncated mean, integrated type probabilities and an optional
   median; prediction disables autograd and recursive generation continues to

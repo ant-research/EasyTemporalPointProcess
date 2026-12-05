@@ -128,6 +128,75 @@ Data processing
 
 The data processing follows the similar pipeline as in official code of `AttNHP <https://github.com/yangalan123/anhp-andtt>`_. We name it the process of `event tokenize`.
 
+Time-based splits
+-----------------
+
+Use ``time_split`` on EasyTPP records to split each entity by its absolute
+``time_since_start`` values while retaining earlier events as history:
+
+.. code-block:: python
+
+   import json
+   from easy_tpp.preprocess import time_split
+
+   splits = time_split(records, train_end=100., valid_end=150.)
+   for name, rows in splits.items():
+       with open(name + ".json", "w") as stream:
+           json.dump(rows, stream)
+
+The returned mapping has ``train``, ``valid``, and ``test`` record lists:
+
+* Train retains events before ``train_end`` and scores that prefix.
+* Validation retains all events before ``valid_end`` and scores only events
+  in ``[train_end, valid_end)``.
+* Test retains the full history and scores only events at or after ``valid_end``.
+
+No entity is shuffled or moved between splits. Scored event sets are disjoint
+and together cover the original events. The boolean per-event ``score_mask``
+selects events for scoring; earlier events still update model state. As in
+ordinary EasyTPP likelihoods, the first real event is a conditioning anchor
+and contributes no event term, even when its mask is true. An entity needs
+a real conditioning event before the portion whose first event is to be
+scored. Empty prefixes are retained by the helper; remove these from loaders
+when there is no conditioning history.
+
+``score_start`` records the split boundary, and ``window_end`` records the
+end of the scored interval. Train ends at ``train_end``, validation at
+``valid_end``, and test at the supplied observation end, or the last event
+when no end is supplied. Existing per-record observation ends cap these
+intervals: a split never extends an explicitly observed window. The first
+conditioning event also bounds the left edge of the scored span.
+
+With ``score_mask``, the loss is the negative conditional log likelihood
+``-sum_scored log(lambda_type(t)) + integral_score_start^window_end sum_k lambda_k(t) dt``.
+For a boundary between two events, only the part of that inter-event interval
+after the boundary contributes to the compensator. Intensity is evaluated at
+the true elapsed time from the preceding event. All complete intervals
+before the boundary are excluded. The final interval contributes even if no
+events occur in the scored span. Explicit scored observation ends apply
+regardless of ``model_config.loglike_window``. The shared intensity/hazard
+integration uses the configured MC or trapezoid rule, including for models
+whose default loss uses a specialised integration or training objective.
+If an entire evaluation split has no scored events, its event count is zero
+and its per-event ``loglike`` metric is undefined (NaN).
+
+The loader and collator carry ``score_mask`` and ``score_start`` automatically
+from JSON records. Score masks are truncated with events, padded with false,
+and applied to event counts and evaluation metrics. ``score_start`` and
+``window_end`` are rescaled with times. Right truncation caps the scored
+window at the last retained event; left truncation starts scoring no earlier
+than the first retained conditioning event. Truncation removes history and
+therefore changes the conditioning information; disable it for a full-history
+evaluation.
+
+Custom batches may supply a suffix ``score_mask`` without ``score_start``;
+in that case the span begins at the event immediately preceding the first
+scored event. Supply ``score_start`` for a boundary inside an interval.
+Without ``window_end``, the span ends at the final event. With no
+``score_mask``, the original loss and metric behavior are unchanged.
+WSMTHP suffix scoring with ``model_specs.with_survival: true`` requires an
+explicit ``model_specs.max_observed_time`` for intensity queries on prefixes.
+
 
 Sequence padding
 ----------------

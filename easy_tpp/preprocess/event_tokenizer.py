@@ -231,6 +231,8 @@ class EventTokenizer:
         """
         if truncation_strategy != TruncationStrategy.DO_NOT_TRUNCATE:
             py_assert(max_length is not None, ValueError, 'must pass max_length when truncation is activated!')
+            removed_right = [truncation_side == 'right' and len(times) > max_length
+                             for times in encoded_inputs[self.model_input_names[0]]]
             if truncation_side == 'right' and 'window_end' in encoded_inputs:
                 encoded_inputs['window_end'] = [
                     (times[max_length - 1] if max_length else 0.)
@@ -238,11 +240,22 @@ class EventTokenizer:
                     for times, end in zip(encoded_inputs[self.model_input_names[0]],
                                           encoded_inputs['window_end'])]
             for k, v in encoded_inputs.items():
-                if k == 'window_end':
+                if k in ('window_end', 'score_start'):
                     continue
                 seq_ = [seq[:max_length] for seq in v] if truncation_side == 'right' \
                     else [seq[-max_length:] for seq in v]
                 encoded_inputs[k] = seq_
+
+            if 'score_start' in encoded_inputs:
+                # Truncation cannot score survival through discarded events.
+                starts = []
+                ends = encoded_inputs.get('window_end', [float('inf')] * len(removed_right))
+                for times, start, end, removed in zip(encoded_inputs[self.model_input_names[0]],
+                                                      encoded_inputs['score_start'], ends, removed_right):
+                    if removed:
+                        end = times[-1] if len(times) else 0.
+                    starts.append(max(times[0], min(start, end)) if len(times) else min(start, end))
+                encoded_inputs['score_start'] = starts
 
         return encoded_inputs
 
@@ -317,8 +330,32 @@ class EventTokenizer:
         if isinstance(encoded_inputs, (list, tuple)) and isinstance(encoded_inputs[0], Mapping):
             keys = set().union(*(example.keys() for example in encoded_inputs))
             encoded_inputs = {
-                key: [example.get(key) if key == 'window_end' else example[key]
+                key: [example.get(key) if key in ('window_end', 'score_start', 'score_mask') else example[key]
                       for example in encoded_inputs] for key in keys}
+
+        if 'score_mask' in encoded_inputs:
+            encoded_inputs = dict(encoded_inputs)
+            encoded_inputs['score_mask'] = [
+                [True] * len(times) if scores is None else np.asarray(scores).tolist()
+                for times, scores in zip(encoded_inputs[self.model_input_names[0]], encoded_inputs['score_mask'])]
+            for times, scores in zip(encoded_inputs[self.model_input_names[0]], encoded_inputs['score_mask']):
+                if len(times) != len(scores) or any(not isinstance(v, (bool, np.bool_)) for v in scores):
+                    raise ValueError('score_mask must contain one boolean per event')
+        if 'score_start' in encoded_inputs:
+            encoded_inputs = dict(encoded_inputs)
+            starts = []
+            masks = encoded_inputs.get('score_mask', [None] * len(encoded_inputs['score_start']))
+            for times, start, scores in zip(encoded_inputs[self.model_input_names[0]],
+                                            encoded_inputs['score_start'], masks):
+                if start is None:
+                    first = next((i for i, scored in enumerate(scores) if scored), None) \
+                        if scores is not None else 0
+                    index = max(first - 1, 0) if first is not None else -1
+                    start = times[index] if len(times) else 0.
+                starts.append(float(start))
+            encoded_inputs['score_start'] = starts
+            if any(not np.isfinite(start) for start in encoded_inputs['score_start']):
+                raise ValueError('score_start must be finite')
 
         if 'window_end' in encoded_inputs:
             encoded_inputs = dict(encoded_inputs)
@@ -453,6 +490,12 @@ class EventTokenizer:
 
         if 'window_end' in encoded_inputs:
             batch_output['window_end'] = np.asarray(encoded_inputs['window_end'], dtype=np.float32)
+        if 'score_start' in encoded_inputs:
+            batch_output['score_start'] = np.asarray(encoded_inputs['score_start'], dtype=np.float32)
+        if 'score_mask' in encoded_inputs:
+            batch_output['score_mask'] = self.make_pad_sequence(
+                encoded_inputs['score_mask'], False, self.padding_side,
+                max_len=batch_output[self.model_input_names[2]].shape[1], dtype=bool)
         return batch_output
 
     @staticmethod

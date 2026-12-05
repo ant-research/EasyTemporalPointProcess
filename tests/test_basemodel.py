@@ -13,6 +13,18 @@ def make_model(use_mc_samples, num_samples):
     ))
 
 
+@pytest.mark.parametrize('scale', ['missing', None, 2.])
+def test_optional_time_scale_defaults_to_no_rescaling(scale):
+    config = ModelConfig(hidden_size=4, num_event_types=1, num_event_types_pad=2,
+                         event_pad_index=1, gpu=-1)
+    if scale == 'missing':
+        assert not hasattr(config, 'time_scale')
+    else:
+        config.time_scale = scale
+    model = BaseModel(config)
+    assert model.time_scale == (2. if scale == 2. else 1.)
+
+
 def quadratic_integral(model, dtimes):
     samples = model.make_dtime_loss_samples(dtimes)
     _, integral, _ = model.compute_loglikelihood(

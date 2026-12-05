@@ -240,6 +240,8 @@ class S2P2(BaseModel):
         return ret_val
 
     def loglike_loss(self, batch=None, **kwargs):
+        if self.has_score_mask(batch, kwargs):
+            return self.compute_scored_loglike_loss(batch, **kwargs)
         window_loss_inputs = batch
         time_seqs, time_delta_seqs, type_seqs, seq_non_pad_mask, attention_mask = \
             self.resolve_batch_inputs(batch, kwargs)

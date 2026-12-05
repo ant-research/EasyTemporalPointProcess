@@ -74,6 +74,9 @@ class TPPDataLoader:
                 data['window_end'] = [
                     float('nan') if value is None else value / time_scale
                     for value in data['window_end']]
+            if 'score_start' in data:
+                data['score_start'] = [None if value is None else value / time_scale
+                                       for value in data['score_start']]
 
         return data
 
@@ -192,6 +195,9 @@ class TPPDataLoader:
         }
         if 'window_end' in getattr(data, 'column_names', data):
             result['window_end'] = data['window_end']
+        for key in ('score_mask', 'score_start'):
+            if key in getattr(data, 'column_names', data):
+                result[key] = data[key]
         return result
 
     def get_loader(self, split='train', **kwargs):

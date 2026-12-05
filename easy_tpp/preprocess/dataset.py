@@ -47,6 +47,9 @@ class TPPDataset(Dataset):
                 'type_seqs': self.type_seqs[idx]}
         if self.window_end is not None:
             item['window_end'] = self.window_end[idx]
+        for key in ('score_mask', 'score_start'):
+            if key in self.data_dict:
+                item[key] = self.data_dict[key][idx]
         return item
 
     def get_dt_stats(self):
