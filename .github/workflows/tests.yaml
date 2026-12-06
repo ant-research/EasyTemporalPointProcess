@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: [ '3.10', '3.11', '3.12' ]
+        python-version: [ '3.10', '3.11', '3.12', '3.13' ]
 
     steps:
     - uses: actions/checkout@v4
@@ -25,6 +25,24 @@ jobs:
       run: |
         python -m pip install --upgrade pip
         pip install -r requirements.txt pytest optuna
+    - name: Run test suite
+      run: python -m pytest tests/ -q
+
+  oldest-deps:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Set up Python 3.10
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.10'
+        cache: pip
+    - name: Install the lowest supported dependency versions
+      run: |
+        python -m pip install --upgrade pip
+        pip install "torch==2.0.*" --index-url https://download.pytorch.org/whl/cpu
+        pip install "numpy>=1.23,<2" "datasets==2.14.*" "omegaconf==2.3.*" pytest optuna
+        pip install -r requirements.txt
     - name: Run test suite
       run: python -m pytest tests/ -q
 

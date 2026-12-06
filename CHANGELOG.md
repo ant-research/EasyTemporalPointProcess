@@ -26,6 +26,9 @@
 - One-step evaluation scores only adjacent real events, making RMSE and type
   accuracy independent of padding side for both thinning and quadrature.
 
+### Changed
+- Runtime dependencies now have lower bounds (`torch>=2.0`, `numpy>=1.23`, `datasets>=2.14`, `omegaconf>=2.3`); CI adds Python 3.13 and a job on the oldest supported versions.
+
 ## 0.6.0
 
 Training and sampling robustness, fixes to ODETPP and S2P2, and a redesigned

@@ -8,6 +8,7 @@ import math
 from types import SimpleNamespace
 
 import pytest
+import numpy as np
 import torch
 
 from easy_tpp.config_factory import BaseConfig
@@ -187,7 +188,7 @@ def test_v5_parameter_gradients(name, model_config_factory, contract_batch, cont
     for choice in choices:
         key, parameter, gradient, indices = candidates[choice]
         index = indices[torch.randint(indices.numel(), (), generator=generator)].item()
-        coordinate = tuple(int(i) for i in torch.unravel_index(torch.tensor(index), parameter.shape))
+        coordinate = tuple(int(i) for i in np.unravel_index(index, tuple(parameter.shape)))  # torch.unravel_index needs torch>=2.2
         original = parameter.detach()[coordinate].item()
         try:
             with torch.no_grad():
