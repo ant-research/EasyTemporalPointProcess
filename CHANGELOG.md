@@ -16,6 +16,8 @@ dependency bounds with CI for Python 3.13 and the oldest supported torch.
   metrics `subject_acc`, `object_acc` and `triple_acc`. Keys under `model_config.structured`:
   `factorisation`, `history_encoder`, `history_hidden`, `embed_combine`. Not supported by S2P2; set-valued
   fields raise `NotImplementedError`.
+- Per-model notebooks in `notebooks/models/` (training, evaluation, prediction, generation,
+  forecasting, model-specific options and checks), linked from the README model table.
 - Data format for structured and set-valued events (data only; models still see the flat projection).
   Optional record fields: `type` (alias of `type_event`), `subject`/`predicate`/`object` (an int per event, or
   equally long lists for a set of triples), `type_event` as a list of ints (set/multiset of marks) and `text`.
