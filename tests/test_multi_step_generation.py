@@ -1,3 +1,4 @@
+import pytest
 import torch
 
 from easy_tpp.config_factory import ModelConfig
@@ -104,3 +105,88 @@ def test_first_output_is_generated_event(monkeypatch):
         for row, length in enumerate(batch[3].sum(-1).tolist()):
             torch.testing.assert_close(labels_dt[row], batch[1][row, length - 2:length])
             torch.testing.assert_close(labels_type[row], batch[2][row, length - 2:length])
+
+
+def _stub_sampler(model, window_hazard_start):
+    """Hazard 0 before window_hazard_start (offset since last event), rate 5 after."""
+    def stub_intensities(times, dtimes, types, samples, **kwargs):
+        if kwargs.get('compute_last_step_only'):
+            samples = samples[:, -1:]
+        out = times.new_zeros(*samples.shape, 3)
+        out[..., 0] = torch.where(samples >= window_hazard_start,
+                                  torch.full_like(samples, 5.0), torch.zeros_like(samples))
+        return out
+    model.compute_intensities_at_sample_times = stub_intensities
+    return stub_intensities
+
+
+def test_censored_draws_do_not_create_boundary_events():
+    torch.manual_seed(0)
+    model = RMTPP(make_model_config('RMTPP'))
+    batch = make_padded_batch()
+    # The first window after any event is [0, delta + 2] with delta <= 1 (<= 3),
+    # so zero hazard before offset 4 makes the first windows fully censored.
+    _stub_sampler(model, window_hazard_start=4.0)
+    windows = model._next_event_window(batch[1])
+    assert windows.max() < 4.0
+
+    pred_dt, _, _, _ = model.predict_multi_step_since_last_event(batch)
+
+    assert torch.isfinite(pred_dt).all()
+    assert (pred_dt > 0).all()
+    # Every wait lies beyond the zero-hazard region: no boundary value (<= 3) leaks.
+    assert (pred_dt >= 4.0).all()
+
+
+def test_generated_times_strictly_increase_with_censoring():
+    torch.manual_seed(1)
+    model = RMTPP(make_model_config('RMTPP'))
+    batch = make_padded_batch()
+    _stub_sampler(model, window_hazard_start=4.0)
+    pred_dt, _, _, _ = model.predict_multi_step_since_last_event(batch, forward=True)
+    assert (pred_dt > 0).all()
+    assert (torch.cumsum(pred_dt, dim=-1).diff(dim=-1) > 0).all()
+
+
+def test_uncensored_draws_unchanged_by_continuation(monkeypatch):
+    model = RMTPP(make_model_config('RMTPP'))
+    times, deltas, types, _, _ = make_padded_batch()
+    calls = []
+
+    def draw(t, d, k, boundary, fn, compute_last_step_only):
+        calls.append(1)
+        out = boundary[:, -1:, None].expand(-1, -1, 2) * 0.5
+        return out, torch.full_like(out, 0.5)
+
+    monkeypatch.setattr(model.event_sampler, 'draw_next_time_one_step', draw)
+    waits, _, terminated = model._draw_next_times_continuing_censored(
+        times, deltas, types, model._next_event_window(deltas))
+    assert len(calls) == 1
+    assert not terminated.any()
+    torch.testing.assert_close(waits[:, 0, 0], model._next_event_window(deltas)[:, -1] * 0.5)
+
+
+def test_never_ending_censoring_terminates_only_affected_streams():
+    torch.manual_seed(2)
+    model = RMTPP(make_model_config('RMTPP'))
+    model.max_censor_rounds = 3
+    batch = make_padded_batch()
+    # Row 0 never gets an event; row 1 has hazard right away.
+    def stub(times, dtimes, types, samples, **kwargs):
+        if kwargs.get('compute_last_step_only'):
+            samples = samples[:, -1:]
+        out = times.new_zeros(*samples.shape, 3)
+        # Rows are processed in per-length groups, so identify row 1 by its history
+        # (its second interval is 0.3; row 0's is 0.4), not by its batch index.
+        has_hazard = (dtimes[:, 1] < 0.35).to(samples.dtype)
+        rate = 5.0 * has_hazard.view(-1, *([1] * (samples.dim() - 1))) * torch.ones_like(samples)
+        out[..., 0] = rate
+        return out
+    model.compute_intensities_at_sample_times = stub
+    with pytest.warns(RuntimeWarning, match='terminated') as record:
+        pred_dt, pred_type, _, _ = model.predict_multi_step_since_last_event(batch)
+    assert len([w for w in record if issubclass(w.category, RuntimeWarning)]) == 1
+    assert torch.isnan(pred_dt[0]).all()
+    assert (pred_type[0] == model.pad_token_id).all()
+    assert torch.isfinite(pred_dt[1]).all() and (pred_dt[1] > 0).all()
+    assert (pred_type[1] != model.pad_token_id).all()

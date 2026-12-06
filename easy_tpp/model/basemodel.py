@@ -458,8 +458,7 @@ class BaseModel(nn.Module):
         time_seq, time_delta_seq, event_seq = time_seq[:, :-1], time_delta_seq[:, :-1], event_seq[:, :-1]
 
         # [batch_size, seq_len]
-        dtime_boundary = torch.max(time_delta_seq * self.event_sampler.dtime_max,
-                                   time_delta_seq + self.event_sampler.dtime_max)
+        dtime_boundary = self._next_event_window(time_delta_seq)
         if batch_non_pad_mask is not None:
             # Each prediction is labelled by the next event. The last real
             # event before padding therefore has no prediction window either.
@@ -595,6 +594,72 @@ class BaseModel(nn.Module):
         predictions = (mean, types)
         return predictions + (median,) if median is not None else predictions
 
+    def _next_event_window(self, time_delta_seq):
+        """Thinning window [batch_size, seq_len] after each event.
+
+        Shared by one-step prediction and multi-step generation so both use the
+        same window (and hence the same censoring) for the same history.
+        """
+        return torch.max(time_delta_seq * self.event_sampler.dtime_max,
+                         time_delta_seq + self.event_sampler.dtime_max)
+
+    def _draw_next_times_continuing_censored(self, time_seq, time_delta_seq, event_seq,
+                                             dtime_boundary):
+        """Draw next-event waits after the last event, never returning a censored value.
+
+        The sampler returns the window end W for a stream with no event in
+        [0, W] (censored). The exact continuation is to advance the clock to W
+        with the history unchanged and sample again from W: the intensity at
+        offset s of the new draw is the intensity at offset W + s after the same
+        last event. This repeats (one window of width W per round, shared by all
+        censored streams of a row) until every stream has an event, so the
+        returned waits are exact draws of the time to the next event, strictly
+        positive, and are never the boundary value of a censored draw. With
+        num_sample > 1 each stream is continued independently, so the
+        sample-weighted mean is a mean of true next-event waits (it is no
+        longer biased by boundary values). Uncensored draws, and the random
+        stream consumed when nothing is censored, are unchanged.
+
+        If any stream of a row is still censored after ``max_censor_rounds``
+        windows, the row is reported as terminated: the model's next-event
+        distribution is defective there (probability mass at infinity, e.g.
+        FullyNN with a saturated cumulative hazard, or an intensity that is
+        effectively zero), so no finite next-event time exists within the
+        searched horizon. No synthetic event is created for it.
+
+        Returns:
+            tuple: waits [batch_size, 1, num_sample] (placeholders for
+                terminated rows), weights, and terminated [batch_size, 1] bool.
+        """
+        window = dtime_boundary[:, -1:].clamp_min(0)  # [batch_size, 1]
+        draws, weights = self.event_sampler.draw_next_time_one_step(
+            time_seq, time_delta_seq, event_seq, dtime_boundary,
+            self.compute_intensities_at_sample_times, compute_last_step_only=True)
+        censored = (draws >= window[..., None]) & (window[..., None] > 0)
+        cursor = torch.zeros_like(window)
+        rounds = 0
+        while censored.any():
+            if rounds >= self.max_censor_rounds:
+                break
+            rounds += 1
+            cursor = cursor + window
+            shift = cursor[..., None]
+
+            def shifted_intensity(times, deltas, types, samples, **kwargs):
+                return self.compute_intensities_at_sample_times(
+                    times, deltas, types, samples + shift, **kwargs)
+
+            redraws, _ = self.event_sampler.draw_next_time_one_step(
+                time_seq, time_delta_seq, event_seq, dtime_boundary,
+                shifted_intensity, compute_last_step_only=True)
+            draws = torch.where(censored, shift + redraws, draws)
+            censored = censored & (redraws >= window[..., None])
+        terminated = censored.any(dim=-1)
+        draws = torch.where(censored, window[..., None], draws)
+        return draws.clamp_min(torch.finfo(draws.dtype).eps), weights, terminated
+
+    max_censor_rounds = 20
+
     def predict_multi_step_since_last_event(self, batch=None, forward=False, **kwargs):
         """Multi-step prediction since last event in the sequence.
 
@@ -611,6 +676,11 @@ class BaseModel(nn.Module):
                 Labels contain the last num_step_gen real observed events.
                 With forward=True, shorter histories are right-aligned with
                 leading NaN dtimes and pad_token_id types for missing events.
+                A generated stream whose next-event distribution is defective
+                (no event found within max_censor_rounds + 1 windows, e.g.
+                FullyNN with a saturated hazard) is terminated: its current and
+                remaining steps are NaN dtimes with pad_token_id types, and one
+                RuntimeWarning reports the count and searched horizon.
         """
         time_seq_label, time_delta_seq_label, event_seq_label, batch_non_pad_mask, _ = \
             self.resolve_batch_inputs(batch, kwargs)
@@ -629,6 +699,8 @@ class BaseModel(nn.Module):
         label_dtimes = time_delta_seq_label.new_full(output_shape, float('nan'))
         label_types = event_seq_label.new_full(output_shape, self.pad_token_id)
 
+        terminated_rows = torch.zeros(batch_size, dtype=torch.bool, device=true_lengths.device)
+        terminated_horizon = 0.
         for true_length in torch.unique(true_lengths):
             length = int(true_length.item())
             row_indices = torch.nonzero(true_lengths == true_length, as_tuple=False).squeeze(-1)
@@ -648,24 +720,33 @@ class BaseModel(nn.Module):
             else:
                 time_seq, time_delta_seq, event_seq = time_seq_group, time_delta_seq_group, event_seq_group
 
+            dead = torch.zeros(time_seq.size(0), 1, dtype=torch.bool, device=time_seq.device)
+            dead_steps = []
             for i in range(num_step):
                 # [batch_size, seq_len]
-                dtime_boundary = time_delta_seq + self.event_sampler.dtime_max
+                dtime_boundary = self._next_event_window(time_delta_seq)
                 # Generation predicts after the current anchor, so only the
                 # current mask applies (the future event has no label in forward mode).
                 dtime_boundary = dtime_boundary.masked_fill(~group_non_pad_mask, 0)
+                # Terminated rows draw nothing (window 0) and are masked at the end.
+                dtime_boundary = dtime_boundary.masked_fill(dead, 0)
 
-                # [batch_size, 1, num_sample]
-                accepted_dtimes, weights = \
-                    self.event_sampler.draw_next_time_one_step(time_seq,
-                                                               time_delta_seq,
-                                                               event_seq,
-                                                               dtime_boundary,
-                                                               self.compute_intensities_at_sample_times,
-                                                               compute_last_step_only=True)
+                # [batch_size, 1, num_sample]; censored streams are continued
+                # past the window, so every entry is a real next-event wait.
+                accepted_dtimes, weights, newly_dead = self._draw_next_times_continuing_censored(
+                    time_seq, time_delta_seq, event_seq, dtime_boundary)
+                if newly_dead.any():
+                    terminated_horizon = max(
+                        terminated_horizon,
+                        (self.max_censor_rounds + 1) * dtime_boundary[:, -1].max().item())
+                dead = dead | newly_dead
+                terminated_rows = terminated_rows | torch.zeros_like(terminated_rows).index_fill_(
+                    0, row_indices[dead[:, 0]], True)
+                dead_steps.append(dead)
 
-                # [batch_size, 1]
-                dtimes_pred = torch.sum(accepted_dtimes * weights, dim=-1)
+                # [batch_size, 1]; placeholder 0 for terminated rows (their
+                # outputs are masked below and their window stays 0)
+                dtimes_pred = torch.sum(accepted_dtimes * weights, dim=-1).masked_fill(dead, 0.)
 
                 # [batch_size, seq_len, 1, event_num]
                 intensities_at_times = self.compute_intensities_at_sample_times(time_seq,
@@ -693,14 +774,23 @@ class BaseModel(nn.Module):
                 group_non_pad_mask = torch.cat(
                     [group_non_pad_mask, torch.ones_like(types_pred_, dtype=torch.bool)], dim=-1)
 
-            pred_dtimes.index_copy_(0, row_indices, time_delta_seq[:, -num_step:])
-            pred_types.index_copy_(0, row_indices, event_seq[:, -num_step:])
+            dead_mask = torch.cat(dead_steps, dim=-1)
+            pred_dtimes.index_copy_(0, row_indices,
+                                    time_delta_seq[:, -num_step:].masked_fill(dead_mask, float('nan')))
+            pred_types.index_copy_(0, row_indices,
+                                   event_seq[:, -num_step:].masked_fill(dead_mask, self.pad_token_id))
             label_count = min(length, num_step)
             label_start = length - label_count
             output_start = num_step - label_count
             label_dtimes[row_indices, output_start:num_step] = time_delta_seq_group[:, label_start:length]
             label_types[row_indices, output_start:num_step] = event_seq_group[:, label_start:length]
 
+        if terminated_rows.any():
+            warnings.warn(
+                f'{int(terminated_rows.sum())} generated stream(s) terminated: no next event was '
+                f'found within a searched horizon of {terminated_horizon:.6g} time units (the '
+                'model\'s next-event distribution looks defective). Their remaining steps are '
+                'NaN times with pad types.', RuntimeWarning, stacklevel=2)
         return pred_dtimes, pred_types, label_dtimes, label_types
 
 

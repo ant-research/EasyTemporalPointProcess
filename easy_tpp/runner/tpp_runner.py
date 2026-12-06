@@ -237,7 +237,8 @@ class TPPRunner(Runner):
         for name, (dtime, mark) in constants.items():
             if dtime is None and mark is None:
                 continue
-            preds = [np.full(np.shape(time_label), np.nan if dtime is None else dtime),
+            # A finite placeholder time for the type baseline: NaN marks a terminated stream.
+            preds = [np.full(np.shape(time_label), stats['mean_dtime'] if dtime is None else dtime),
                      np.full(np.shape(type_label), -1 if mark is None else mark)]
             scores = self.metric_functions(preds, epoch_label, seq_mask=epoch_mask)
             keep = ('acc',) if dtime is None else ('rmse', 'mae', 'medae')

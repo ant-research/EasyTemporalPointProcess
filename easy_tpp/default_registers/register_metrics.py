@@ -26,7 +26,11 @@ def rmse_metric_function(predictions, labels, **kwargs):
 
     pred = np.reshape(pred, [-1])
     label = np.reshape(label, [-1])
-    return np.sqrt(np.mean((pred - label) ** 2))
+    # Terminated generated streams carry NaN times: score only finite pairs.
+    valid = np.isfinite(pred) & np.isfinite(label)
+    if not valid.any():
+        return float('nan')
+    return np.sqrt(np.mean((pred[valid] - label[valid]) ** 2))
 
 
 def _masked_time_errors(predictions, labels, seq_mask):
@@ -81,4 +85,12 @@ def acc_metric_function(predictions, labels, **kwargs):
         label = labels[PredOutputIndex.TypePredIndex][seq_mask]
     pred = np.reshape(pred, [-1])
     label = np.reshape(label, [-1])
-    return np.mean(pred == label)
+    # Skip steps of terminated generated streams (NaN predicted time).
+    if seq_mask is None or len(seq_mask) == 0:
+        time_pred = np.reshape(predictions[PredOutputIndex.TimePredIndex], [-1])
+    else:
+        time_pred = np.reshape(predictions[PredOutputIndex.TimePredIndex][seq_mask], [-1])
+    valid = ~np.isnan(time_pred)
+    if not valid.any():
+        return float('nan')
+    return np.mean(pred[valid] == label[valid])
