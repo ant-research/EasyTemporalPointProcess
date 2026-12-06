@@ -113,6 +113,14 @@ trigger stopping at epoch 4 (five training epochs in total). An improvement
 resets patience. The INFO stop message reports both the validation count and
 the number of epochs since the last improvement.
 
+Set ``trainer_config.early_stopping_unit: epochs`` to count patience in epochs
+instead (default ``validations``). Training then stops at the first validation
+point where at least ``early_stopping_patience`` epochs have passed since the
+last improvement; stopping is still only checked at validation points. With
+``valid_freq: 2``, ``early_stopping_unit: epochs`` and patience 3, a best
+result at epoch 0 stops training at epoch 4, the first validation with at
+least three stalled epochs. Other values raise ``ValueError``.
+
 
 Run the experiment
 ==================
