@@ -84,6 +84,55 @@ Internally, either input format becomes ``time_seqs`` (from
 ``time_since_last_event``), and ``type_seqs`` (from ``type_event``).
 
 
+Beginning-of-stream event
+-------------------------
+
+By default the first event of every sequence only conditions the model: it is
+never scored, and by convention the data start with ``time_since_start`` 0 and
+``time_since_last_event`` 0. Setting ``data_specs.prepend_bos: true`` (default
+``false``; with it off, batches are unchanged) lets the models score the first
+real event as well.
+
+The loader prepends to every sequence a synthetic beginning-of-stream (BOS)
+event placed at the start of the observation window:
+
+* type id ``bos_token_id = num_event_types + 1``; the padding id stays
+  ``num_event_types``. ``data_specs.num_event_types_pad`` becomes
+  ``num_event_types + 2`` so the type embedding has a row for the BOS id (the
+  runner copies it into the model config; set it the same way when you build a
+  model by hand);
+* time ``window_start``: an optional per-sequence column of the records
+  (``null`` or missing means 0; JSON/JSONL/Hub data and pickle files whose first
+  event dictionary carries ``window_start``). It must not exceed the first event
+  time;
+* ``time_since_last_event`` of the BOS event is 0 and that of the first real event
+  becomes ``t_1 - window_start`` (the absolute event times are unchanged). The
+  data therefore no longer need to start at time 0;
+* structured fields of the BOS event hold the padding id of their vocabulary (an
+  empty set, ``set_size`` 0, when the field is set-valued), and ``score_mask`` is
+  false there.
+
+Position 0 only conditions, so every real event is scored and the number of
+scored events grows by one per sequence. The BOS id is an input id only: the
+intensities, the mark distributions and the predictions cover the
+``num_event_types`` real types, and labels start at position 1, so the BOS event
+is never a label or a prediction.
+
+The BOS event is added after the tie policy is applied and after time rescaling
+(its time is rescaled with the other times and the automatic time scale does not
+depend on it). ``max_len`` counts the BOS event, and ``truncation_side: left`` is
+rejected because it would drop it. Split files produced by ``time_split`` keep a
+copy of the source record: set ``window_start`` per split yourself if the BOS
+event should sit at the split start instead of the start of the source sequence.
+
+.. code-block:: yaml
+
+    data_specs:
+      num_event_types: 10
+      pad_token_id: 10      # BOS id is 11, num_event_types_pad is 12
+      prepend_bos: true
+
+
 Simultaneous events
 -------------------
 

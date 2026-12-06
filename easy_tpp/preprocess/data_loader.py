@@ -4,6 +4,7 @@ import re
 from urllib.parse import urlsplit
 
 import numpy as np
+from easy_tpp.preprocess.bos import bos_token_id, prepend_bos
 from easy_tpp.preprocess.dataset import TPPDataset
 from easy_tpp.preprocess.dataset import get_data_loader
 from easy_tpp.preprocess.event_tokenizer import EventTokenizer
@@ -27,6 +28,7 @@ class TPPDataLoader:
         self.kwargs = kwargs
         self.rescale_time = getattr(data_config.data_specs, 'rescale_time', False)
         self.time_scale = getattr(data_config.data_specs, 'time_scale', None)
+        self.prepend_bos = getattr(data_config.data_specs, 'prepend_bos', False)
         self.tie_policy = getattr(data_config, 'tie_policy', 'keep')
         self.tie_stats = {'policy': self.tie_policy, 'splits': {}}
 
@@ -82,6 +84,13 @@ class TPPDataLoader:
             if 'score_start' in data:
                 data['score_start'] = [None if value is None else value / time_scale
                                        for value in data['score_start']]
+            if 'window_start' in data:
+                data['window_start'] = [None if value is None else value / time_scale
+                                        for value in data['window_start']]
+
+        if self.prepend_bos:
+            # after ties and rescaling, so the time scale never depends on the BOS gap
+            data = prepend_bos(data, self.data_config.data_specs)
 
         return data
 
@@ -230,6 +239,8 @@ class TPPDataLoader:
         for name, key in self._optional_columns().items():
             if any(name in x for seq in source_data for x in seq):
                 result[key] = [[x[name] for x in seq] for seq in source_data]
+        if any('window_start' in seq[0] for seq in source_data if seq):
+            result['window_start'] = [seq[0].get('window_start') if seq else None for seq in source_data]
         return self._ensure_type_column(result, has_type)
 
     @staticmethod
@@ -295,6 +306,8 @@ class TPPDataLoader:
             result = self._ensure_type_column(result, has_type)
         if 'window_end' in getattr(data, 'column_names', data):
             result['window_end'] = data['window_end']
+        if 'window_start' in getattr(data, 'column_names', data):
+            result['window_start'] = data['window_start']
         for key in ('score_mask', 'score_start'):
             if key in getattr(data, 'column_names', data):
                 result[key] = data[key]
@@ -402,7 +415,8 @@ class TPPDataLoader:
         num_sequences = len(data['time_seqs'])
         sequence_lengths = [len(seq) for seq in data['time_seqs']]
         avg_sequence_length = sum(sequence_lengths) / num_sequences
-        all_event_types = [event for seq in data['type_seqs'] for event in seq]
+        bos = bos_token_id(self.num_event_types) if self.prepend_bos else None
+        all_event_types = [event for seq in data['type_seqs'] for event in seq if event != bos]
         event_type_counts = Counter(all_event_types)
 
         # Calculate time_delta_seqs statistics

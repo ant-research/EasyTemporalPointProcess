@@ -34,6 +34,7 @@ class DataSpecs:
     model_input_names: Optional[List[str]] = None
     rescale_time: bool = False
     time_scale: Optional[float] = None
+    prepend_bos: bool = False  # prepend a beginning-of-stream event (id num_event_types + 1) to every sequence
     # structured / set-valued events; the padding id of each field is its vocabulary size
     dim_subject: Optional[int] = None
     dim_object: Optional[int] = None
@@ -43,7 +44,9 @@ class DataSpecs:
     max_set_size: Optional[int] = None  # larger sets are truncated (one warning per split)
 
     def __post_init__(self):
+        from easy_tpp.preprocess.bos import validate_bos_specs
         from easy_tpp.preprocess.structured import validate_structured_specs
+        validate_bos_specs(self.prepend_bos, self.num_event_types, self.pad_token_id, self.truncation_side)
         validate_structured_specs(self.dim_subject, self.dim_object, self.dim_entity, self.dim_predicate,
                                   self.mark_projection, self.max_set_size)
 

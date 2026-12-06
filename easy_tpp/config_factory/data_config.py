@@ -11,7 +11,10 @@ class DataSpecConfig(Config):
         """
         vars(self).update(schema.validate(schema.DataSpecs, kwargs, 'data_config.data_specs'))
         if self.num_event_types is not None:
-            self.num_event_types_pad = self.num_event_types + 1
+            # [PAD] = num_event_types; the optional [BOS] = num_event_types + 1
+            self.num_event_types_pad = self.num_event_types + 1 + int(self.prepend_bos)
+        self.bos_token_id = None if self.num_event_types is None or not self.prepend_bos \
+            else self.num_event_types + 1
 
         if self.padding_side is not None and self.padding_side not in ["right", "left"]:
             raise ValueError(
@@ -41,6 +44,7 @@ class DataSpecConfig(Config):
             'rescale_time': self.rescale_time,
             'model_input_names': deepcopy(self.model_input_names),
             'time_scale': self.time_scale,
+            'prepend_bos': self.prepend_bos,
             'dim_subject': self.dim_subject,
             'dim_object': self.dim_object,
             'dim_entity': self.dim_entity,
