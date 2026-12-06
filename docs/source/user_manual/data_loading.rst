@@ -155,8 +155,9 @@ sets), ``type_set_seqs`` [B, L, M] for set-valued ``type_event``, ``set_mask``
 The model-facing ``type_seqs`` stays [B, L] integers: it is the projected field
 (``type_event`` or, with ``mark_projection: predicate``, the predicate), and for
 set events the first element after the canonical sort. It is a representative
-id only. Models currently use this flat projection alone; the extra batch keys
-are ignored until structured likelihoods and embeddings land.
+id only. Models use this flat projection alone unless ``model_config.structured_marks``
+is on (see :ref:`structured-marks`); set-valued fields are not supported by the
+models yet.
 
 ``tie_policy: group`` merges events with equal timestamps into one event.
 Multiplicities are kept, so the group ``{a, a, b}`` stays three elements, ordered
@@ -170,6 +171,54 @@ multiplicities are reported in ``TPPDataLoader.tie_stats['splits'][split]['group
 Use ``group`` for truly concurrent, unordered events; use ``keep`` with a tie
 head or ``jitter`` when the order is real and only the time is rounded.
 ``time_split`` slices the new per-event fields together with the events.
+
+.. _structured-marks:
+
+Structured marks in the models
+------------------------------
+
+With ``model_config.structured_marks: true`` and data with ``subject`` and ``object``
+fields (``data_specs.mark_projection: predicate``, plus ``dim_subject``/``dim_object``
+or ``dim_entity``) every model gains the following; models without the flag, and
+batches without the fields, are unchanged (same parameters and numbers).
+
+*Input.* ``layer_type_emb`` becomes a ``MarkEmbedding`` (still an ``nn.Embedding`` with
+the same ``weight``). Inside ``loglike_loss`` and the prediction calls the batch is bound
+to it, so the model's own lookups of the flat marks return
+a linear map of the concatenation of ``E_k[k_i]``, ``E_s[s_i]`` and ``E_o[o_i]``
+(``embed_combine: concat``, the default) or their sum (``sum``; it triples the input
+variance, which some models such as RMTPP train poorly on); subject and object tables share weights with
+``dim_entity``. Padding ids (the vocabulary size) embed to zero. Lookups that are not
+the bound ``type_seqs`` (or a prefix or extension of them) use the flat table, so
+generated events in multi-step prediction carry no subject and object.
+
+*Likelihood.* The base model scores the flat mark, which is the predicate ``p``; the heads add the
+other fields conditionally, for every event scored by the base likelihood (including
+``score_mask``)::
+
+    log L = sum_i [ log lambda_p_i(t_i | H_i) ] - integral of lambda
+            + sum_i [ log P(s_i | p_i, h_i) + log P(o_i | s_i, p_i, h_i) ]
+    P(s | p, h)    = softmax(W_s [h; E_k[p]])
+    P(o | s, p, h) = softmax(W_o [h; E_k[p]; E_s[s]])
+
+``h_i`` is the state of a GRU over the embedded events and ``log1p`` gaps strictly
+before event ``i`` (a learned initial state for ``i = 0``). ``loglike_loss`` returns the
+sum of both parts; the parts of the last call are in ``model.last_loss_parts``
+(``base``, ``subject``, ``object``). The event count is unchanged.
+
+*Prediction.* ``predict_one_step_at_every_event`` returns two more arrays when the batch
+has subject and object fields: the argmax subject given the predicted predicate and the
+argmax object given both, always the last two elements of the tuple. The runner
+adds ``subject`` and ``object`` labels; register ``subject_acc``, ``object_acc`` and
+``triple_acc`` (predicate, subject and object all right) under ``trainer_config.metrics``.
+
+Keys of ``model_config.structured`` (vocabulary sizes come from ``data_specs``):
+``factorisation: pso`` (the only value: predicate, then subject, then object),
+``history_encoder: gru``, ``history_hidden`` (default ``hidden_size``) and
+``embed_combine: sum | concat``. S2P2 does not support the flag (it has no mark
+embedding) and raises a ``ValueError``; set-valued fields raise
+``NotImplementedError``. With ``loglike_window: observation`` or ``score_mask`` the
+regrouped histories use the flat embedding (a warning is issued once).
 
 
 Time rescaling

@@ -74,7 +74,9 @@ class MetricsHelper:
             """ call metrics functions """
             res = dict()
             for metric_name, metric_func in zip(metric_names_, metric_functions):
-                res[metric_name.lower()] = metric_func(preds, labels, **kwargs)
+                value = metric_func(preds, labels, **kwargs)
+                if value is not None:  # a metric returns None when its inputs are absent
+                    res[metric_name.lower()] = value
             return res
 
         return metrics

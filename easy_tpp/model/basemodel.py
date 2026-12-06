@@ -1,5 +1,6 @@
 """ Base model with common functionality  """
 
+import contextlib
 import functools
 import warnings
 from collections.abc import Mapping
@@ -9,6 +10,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from easy_tpp.config_factory.config import validate_model_id
+from easy_tpp.model.structured_marks import MarkEmbedding, StructuredHeads
 from easy_tpp.model.thinning import EventSampler
 from easy_tpp.utils import set_device
 
@@ -36,14 +38,111 @@ def _shapes(value):
     return type(value).__name__
 
 
+_SET_VALUED_KEYS = ('type_set_seqs', 'set_mask', 'subject_seqs', 'predicate_seqs', 'object_seqs')
+
+
+def _call_inputs(args, kwargs):
+    """The mapping of model inputs of a public call (`batch` positional or keyword, else the kwargs)."""
+    batch = args[0] if args else kwargs.get('batch')
+    return batch if isinstance(batch, Mapping) else kwargs
+
+
+def _structured_loglike(fn):
+    """Add the subject/object negative log-likelihood to a model's ``loglike_loss``.
+
+    A no-op unless ``model_config.structured_marks`` is on and the batch has subject and object
+    fields. Otherwise the batch is bound to the mark embedding for the duration of the call, so
+    the model embeds ``E_k + E_s + E_o`` through its own ``layer_type_emb`` lookups, and the heads'
+    negative log-likelihood is added to the loss (not to the event count). The two parts of the
+    last call are kept in ``self.last_loss_parts``.
+    """
+    @functools.wraps(fn)
+    def wrapper(self, *args, **kwargs):
+        if not self.structured_marks or self._struct_depth:
+            return fn(self, *args, **kwargs)
+        inputs = _call_inputs(args, kwargs)
+        fields = self._structured_fields(inputs)
+        if fields is None:
+            return fn(self, *args, **kwargs)
+        if inputs.get('score_mask') is not None or self.loglike_window == 'observation':
+            self._warn_flat_embedding_once()
+        self._struct_depth += 1
+        try:
+            with self.layer_type_emb.bind(inputs['type_seqs'], fields['subject'], fields['object']):
+                loss, num_events = fn(self, *args, **kwargs)
+            mask = inputs.get('seq_non_pad_mask')
+            if mask is None:
+                mask = inputs.get('batch_non_pad_mask')
+            if mask is None:
+                mask = inputs['type_seqs'].ne(self.pad_token_id)
+            nll, parts = self.structured_heads.nll(
+                self.layer_type_emb, inputs['type_seqs'], fields['subject'], fields['object'],
+                inputs['time_delta_seqs'], fields['predicate'], mask, inputs.get('score_mask'))
+        finally:
+            self._struct_depth -= 1
+        self.last_loss_parts = {'base': float(loss.detach()),
+                                **{key: float(value.detach()) for key, value in parts.items()}}
+        return loss + nll, num_events
+    wrapper._structured_wrapped = True
+    return wrapper
+
+
+def _structured_one_step(fn):
+    """Bind structured fields during one-step prediction and append predicted subject and object.
+
+    With structured fields in the batch the result is the base tuple plus two tensors
+    ``(subject_pred, object_pred)``, each [batch_size, seq_len - 1], always the last two elements
+    (after the optional median). Nested calls (the base class regroups padded batches) only bind.
+    """
+    @functools.wraps(fn)
+    def wrapper(self, *args, **kwargs):
+        if not self.structured_marks:
+            return fn(self, *args, **kwargs)
+        inputs = _call_inputs(args, kwargs)
+        fields = self._structured_fields(inputs)
+        if fields is None:
+            return fn(self, *args, **kwargs)
+        outer = not self._struct_depth
+        self._struct_depth += 1
+        try:
+            with self.layer_type_emb.bind(inputs['type_seqs'], fields['subject'], fields['object']):
+                result = fn(self, *args, **kwargs)
+            if not outer:
+                return result
+            mask = inputs.get('seq_non_pad_mask')
+            if mask is None:
+                mask = inputs.get('batch_non_pad_mask')
+            s, o = self.structured_heads.predict(
+                self.layer_type_emb, inputs['type_seqs'], fields['subject'], fields['object'],
+                inputs['time_delta_seqs'], result[1], mask)
+        finally:
+            self._struct_depth -= 1
+        return tuple(result) + (s, o)
+    wrapper._structured_wrapped = True
+    return wrapper
+
+
 class BaseModel(nn.Module):
     forecast_intensity = True
     supports_tie_head = False
+    supports_structured_marks = True
+    structured_marks = False
+    _struct_depth = 0
     _debug_hook_handles = ()
 
     def __init_subclass__(cls, **kwargs):
-        """Install the optional non-finite hooks once a subclass is fully built."""
+        """Install the optional non-finite hooks once a subclass is fully built.
+
+        Also wraps ``loglike_loss`` and ``predict_one_step_at_every_event`` where a subclass
+        defines them, for structured marks (see ``_structured_loglike``); both wrappers return
+        the plain result when ``structured_marks`` is off.
+        """
         super().__init_subclass__(**kwargs)
+        for name, wrap in (('loglike_loss', _structured_loglike),
+                           ('predict_one_step_at_every_event', _structured_one_step)):
+            method = cls.__dict__.get(name)
+            if callable(method) and not getattr(method, '_structured_wrapped', False):
+                setattr(cls, name, wrap(method))
         if '__init__' not in cls.__dict__:
             return
         init = cls.__dict__['__init__']
@@ -56,6 +155,65 @@ class BaseModel(nn.Module):
             if type(self).__init__ is wrapped and getattr(self, '_debug_nonfinite', False):
                 self.enable_nonfinite_debug()
         cls.__init__ = wrapped
+
+    def _init_structured_marks(self, model_config):
+        """Mark embedding with subject/object tables and the history encoder with its heads."""
+        specs = dict(getattr(model_config, 'structured', None) or {})
+        num_subjects, num_objects = specs.get('num_subjects'), specs.get('num_objects')
+        num_predicates = specs.get('num_predicates') or self.num_event_types
+        if num_subjects is None or num_objects is None:
+            raise ValueError('model_config.structured_marks needs the subject and object vocabulary sizes '
+                             '(data_specs.dim_subject/dim_object or dim_entity; direct users set '
+                             'model_config.structured.num_subjects/num_objects)')
+        if num_predicates != self.num_event_types:
+            raise ValueError('model_config.structured_marks scores the predicate as the flat mark: '
+                             f'num_predicates={num_predicates} must equal num_event_types={self.num_event_types} '
+                             "(use data_specs.mark_projection='predicate')")
+        self.layer_type_emb = MarkEmbedding(
+            self.num_event_types_pad, self.hidden_size, self.pad_token_id, num_subjects, num_objects,
+            bool(specs.get('shared_entity', False)), specs.get('embed_combine') or 'concat')
+        self.structured_heads = StructuredHeads(
+            self.hidden_size, specs.get('history_hidden') or self.hidden_size,
+            num_subjects, num_objects, num_predicates)
+        self.last_loss_parts = {}
+        self._warned_flat_embedding = False
+
+    def _warn_flat_embedding_once(self):
+        if not self._warned_flat_embedding:
+            warnings.warn('structured_marks: score_mask and loglike_window=\'observation\' evaluate part of '
+                          'the history through regrouped sequences, which use the flat mark embedding; the '
+                          'subject/object terms are still scored.', UserWarning, stacklevel=3)
+            self._warned_flat_embedding = True
+
+    def _structured_fields(self, inputs):
+        """Subject, object and predicate id tensors [B, L] of a call, or None without structured fields.
+
+        Raises NotImplementedError for set-valued (3-D) fields and ValueError for only one of
+        subject and object.
+        """
+        if not isinstance(inputs, Mapping):
+            return None
+        for key in _SET_VALUED_KEYS:
+            value = inputs.get(key)
+            if value is not None and (key in ('type_set_seqs', 'set_mask') or value.dim() != 2):
+                raise NotImplementedError('set-valued marks: phase 3')
+        subject, obj = inputs.get('subject_seqs'), inputs.get('object_seqs')
+        if subject is None and obj is None:
+            return None
+        if subject is None or obj is None:
+            raise ValueError('structured_marks needs both subject_seqs and object_seqs')
+        predicate = inputs.get('predicate_seqs')
+        return {'subject': subject, 'object': obj,
+                'predicate': inputs['type_seqs'] if predicate is None else predicate}
+
+    def _structured_binding(self, inputs, rows, positions, types):
+        """Context binding the gathered ``rows``/``positions`` of a regrouped batch (no-op if flat)."""
+        fields = self._structured_fields(inputs) if self.structured_marks else None
+        if fields is None:
+            return contextlib.nullcontext()
+        gathered = [fields[key].index_select(0, rows).gather(1, positions)[:, :types.shape[1]]
+                    for key in ('subject', 'object')]
+        return self.layer_type_emb.bind(types, *gathered)
 
     def enable_nonfinite_debug(self):
         """Raise FloatingPointError naming the first submodule whose output is NaN/inf.
@@ -101,9 +259,16 @@ class BaseModel(nn.Module):
             raise ValueError(f'model_config.tie_head is not supported by {type(self).__name__}; '
                              'it is only available for IntensityFree')
 
-        self.layer_type_emb = nn.Embedding(self.num_event_types_pad,  # have padding
-                                           self.hidden_size,
-                                           padding_idx=self.pad_token_id)
+        self.structured_marks = bool(getattr(model_config, 'structured_marks', False))
+        if self.structured_marks and not self.supports_structured_marks:
+            raise ValueError(f'model_config.structured_marks is not supported by {type(self).__name__} '
+                             '(it has no mark embedding)')
+        if self.structured_marks:
+            self._init_structured_marks(model_config)
+        else:
+            self.layer_type_emb = nn.Embedding(self.num_event_types_pad,  # have padding
+                                               self.hidden_size,
+                                               padding_idx=self.pad_token_id)
 
         self.gen_config = model_config.thinning
         self.event_sampler = None
@@ -450,6 +615,7 @@ class BaseModel(nn.Module):
         """
         time_seq, time_delta_seq, event_seq, batch_non_pad_mask, _ = \
             self.resolve_batch_inputs(batch, kwargs)
+        struct_inputs = batch if isinstance(batch, Mapping) else kwargs
 
         # remove the last event, as the prediction based on the last event has no label
         # note: the first dts is 0
@@ -481,10 +647,17 @@ class BaseModel(nn.Module):
                     positions = torch.nonzero(
                         batch_non_pad_mask.index_select(0, rows).bool(),
                         as_tuple=True)[1].reshape(rows.numel(), length)
+                    group_structured = {}
+                    group_fields = self._structured_fields(struct_inputs) if self.structured_marks else None
+                    if group_fields is not None:
+                        group_structured = {
+                            'subject_seqs': group_fields['subject'].index_select(0, rows).gather(1, positions),
+                            'object_seqs': group_fields['object'].index_select(0, rows).gather(1, positions)}
                     group_predictions = self.predict_one_step_at_every_event(
                         time_seqs=full_time_seq.index_select(0, rows).gather(1, positions),
                         time_delta_seqs=full_time_delta_seq.index_select(0, rows).gather(1, positions),
-                        type_seqs=full_event_seq.index_select(0, rows).gather(1, positions))
+                        type_seqs=full_event_seq.index_select(0, rows).gather(1, positions),
+                        **group_structured)
                     dtimes_pred[rows[:, None], positions[:, :-1]] = group_predictions[0]
                     types_pred[rows[:, None], positions[:, :-1]] = group_predictions[1]
                     if with_median:
@@ -692,6 +865,7 @@ class BaseModel(nn.Module):
         if not forward and torch.any(true_lengths <= num_step):
             raise ValueError('All sequences must contain more events than num_step_gen for multi-step prediction.')
 
+        multi_inputs = batch if isinstance(batch, Mapping) else kwargs
         batch_size = time_seq_label.size(0)
         output_shape = (batch_size, num_step)
         pred_dtimes = time_delta_seq_label.new_empty(output_shape)
@@ -722,57 +896,59 @@ class BaseModel(nn.Module):
 
             dead = torch.zeros(time_seq.size(0), 1, dtype=torch.bool, device=time_seq.device)
             dead_steps = []
-            for i in range(num_step):
-                # [batch_size, seq_len]
-                dtime_boundary = self._next_event_window(time_delta_seq)
-                # Generation predicts after the current anchor, so only the
-                # current mask applies (the future event has no label in forward mode).
-                dtime_boundary = dtime_boundary.masked_fill(~group_non_pad_mask, 0)
-                # Terminated rows draw nothing (window 0) and are masked at the end.
-                dtime_boundary = dtime_boundary.masked_fill(dead, 0)
+            # structured marks: the history keeps its subjects and objects, generated events have none
+            with self._structured_binding(multi_inputs, row_indices, positions, event_seq):
+                for i in range(num_step):
+                    # [batch_size, seq_len]
+                    dtime_boundary = self._next_event_window(time_delta_seq)
+                    # Generation predicts after the current anchor, so only the
+                    # current mask applies (the future event has no label in forward mode).
+                    dtime_boundary = dtime_boundary.masked_fill(~group_non_pad_mask, 0)
+                    # Terminated rows draw nothing (window 0) and are masked at the end.
+                    dtime_boundary = dtime_boundary.masked_fill(dead, 0)
 
-                # [batch_size, 1, num_sample]; censored streams are continued
-                # past the window, so every entry is a real next-event wait.
-                accepted_dtimes, weights, newly_dead = self._draw_next_times_continuing_censored(
-                    time_seq, time_delta_seq, event_seq, dtime_boundary)
-                if newly_dead.any():
-                    terminated_horizon = max(
-                        terminated_horizon,
-                        (self.max_censor_rounds + 1) * dtime_boundary[:, -1].max().item())
-                dead = dead | newly_dead
-                terminated_rows = terminated_rows | torch.zeros_like(terminated_rows).index_fill_(
-                    0, row_indices[dead[:, 0]], True)
-                dead_steps.append(dead)
+                    # [batch_size, 1, num_sample]; censored streams are continued
+                    # past the window, so every entry is a real next-event wait.
+                    accepted_dtimes, weights, newly_dead = self._draw_next_times_continuing_censored(
+                        time_seq, time_delta_seq, event_seq, dtime_boundary)
+                    if newly_dead.any():
+                        terminated_horizon = max(
+                            terminated_horizon,
+                            (self.max_censor_rounds + 1) * dtime_boundary[:, -1].max().item())
+                    dead = dead | newly_dead
+                    terminated_rows = terminated_rows | torch.zeros_like(terminated_rows).index_fill_(
+                        0, row_indices[dead[:, 0]], True)
+                    dead_steps.append(dead)
 
-                # [batch_size, 1]; placeholder 0 for terminated rows (their
-                # outputs are masked below and their window stays 0)
-                dtimes_pred = torch.sum(accepted_dtimes * weights, dim=-1).masked_fill(dead, 0.)
+                    # [batch_size, 1]; placeholder 0 for terminated rows (their
+                    # outputs are masked below and their window stays 0)
+                    dtimes_pred = torch.sum(accepted_dtimes * weights, dim=-1).masked_fill(dead, 0.)
 
-                # [batch_size, seq_len, 1, event_num]
-                intensities_at_times = self.compute_intensities_at_sample_times(time_seq,
-                                                                                time_delta_seq,
-                                                                                event_seq,
-                                                                                dtimes_pred[:, :, None],
-                                                                                max_steps=event_seq.size()[1],
-                                                                                compute_last_step_only=True)
+                    # [batch_size, seq_len, 1, event_num]
+                    intensities_at_times = self.compute_intensities_at_sample_times(time_seq,
+                                                                                    time_delta_seq,
+                                                                                    event_seq,
+                                                                                    dtimes_pred[:, :, None],
+                                                                                    max_steps=event_seq.size()[1],
+                                                                                    compute_last_step_only=True)
 
-                # [batch_size, seq_len, event_num]
-                intensities_at_times = intensities_at_times.squeeze(dim=-2)
+                    # [batch_size, seq_len, event_num]
+                    intensities_at_times = intensities_at_times.squeeze(dim=-2)
 
-                # [batch_size, seq_len]
-                types_pred = torch.argmax(intensities_at_times, dim=-1)
+                    # [batch_size, seq_len]
+                    types_pred = torch.argmax(intensities_at_times, dim=-1)
 
-                # [batch_size, 1]
-                types_pred_ = types_pred[:, -1:]
-                dtimes_pred_ = dtimes_pred[:, -1:]
-                time_pred_ = time_seq[:, -1:] + dtimes_pred_
+                    # [batch_size, 1]
+                    types_pred_ = types_pred[:, -1:]
+                    dtimes_pred_ = dtimes_pred[:, -1:]
+                    time_pred_ = time_seq[:, -1:] + dtimes_pred_
 
-                # concat to the prefix sequence
-                time_seq = torch.cat([time_seq, time_pred_], dim=-1)
-                time_delta_seq = torch.cat([time_delta_seq, dtimes_pred_], dim=-1)
-                event_seq = torch.cat([event_seq, types_pred_], dim=-1)
-                group_non_pad_mask = torch.cat(
-                    [group_non_pad_mask, torch.ones_like(types_pred_, dtype=torch.bool)], dim=-1)
+                    # concat to the prefix sequence
+                    time_seq = torch.cat([time_seq, time_pred_], dim=-1)
+                    time_delta_seq = torch.cat([time_delta_seq, dtimes_pred_], dim=-1)
+                    event_seq = torch.cat([event_seq, types_pred_], dim=-1)
+                    group_non_pad_mask = torch.cat(
+                        [group_non_pad_mask, torch.ones_like(types_pred_, dtype=torch.bool)], dim=-1)
 
             dead_mask = torch.cat(dead_steps, dim=-1)
             pred_dtimes.index_copy_(0, row_indices,
@@ -794,4 +970,5 @@ class BaseModel(nn.Module):
         return pred_dtimes, pred_types, label_dtimes, label_types
 
 
+BaseModel.predict_one_step_at_every_event = _structured_one_step(BaseModel.predict_one_step_at_every_event)
 TorchBaseModel = BaseModel
