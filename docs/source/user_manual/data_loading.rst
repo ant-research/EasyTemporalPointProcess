@@ -84,6 +84,37 @@ Internally, either input format becomes ``time_seqs`` (from
 ``time_since_last_event``), and ``type_seqs`` (from ``type_event``).
 
 
+Simultaneous events
+-------------------
+
+Some datasets contain several events with an identical timestamp. Under a
+simple (orderly) point process such an outcome has probability zero, and the
+intensity likelihood is unbounded for it because a zero inter-event time pairs
+with a finite density; models such as IntensityFree only avoid this through
+the floor applied to inter-event times. The loader therefore reports ties and
+lets you choose how to handle them with ``data_config.tie_policy``:
+
+* ``keep`` (default): data are unchanged; one warning per split gives the tie
+  statistics (zero gaps, events in tie groups, sequences with ties, largest
+  group, smallest positive gap).
+* ``error``: raise ``ValueError`` with the statistics and the first offending
+  sequence index.
+* ``jitter``: the first event of a tie group stays at ``t``; the others are
+  spread uniformly inside ``[t, t + tie_resolution)``, clipped so the group stays
+  before the next distinct timestamp. ``tie_resolution`` is required and
+  ``tie_seed`` makes the draws reproducible per sequence.
+* ``epsilon``: the k-th event of a group moves to ``t + k * tie_epsilon``
+  (required); a ``ValueError`` is raised if the group would reach the next
+  distinct time.
+* ``group`` is reserved for set-valued marks and currently raises
+  ``NotImplementedError``.
+
+``tie_order`` (``original`` or ``type``) sets the order inside a group. The
+policy is applied to every split before tokenization and time rescaling, and
+the statistics are stored in ``TPPDataLoader.tie_stats``. Policies change the
+data, so metrics are not comparable across policies.
+
+
 Time rescaling
 --------------
 

@@ -14,6 +14,10 @@
   schema default is unchanged.
 
 ### Added
+- `data_config.tie_policy` (`keep` default | `error` | `jitter` | `epsilon`; `group` is reserved) with
+  `tie_resolution`, `tie_epsilon`, `tie_order` (`original` | `type`) and `tie_seed`: handles simultaneous
+  events in every split before tokenization and rescaling. `keep` logs one warning per split with tie
+  statistics; per-split statistics are available as `TPPDataLoader.tie_stats`. See `easy_tpp/preprocess/ties.py`.
 - `model_config.debug_nonfinite` (default `false`): registers forward hooks that
   raise `FloatingPointError` naming the first module (qualified name, input and
   output shapes) whose output contains NaN or inf; no hooks and no overhead when off.

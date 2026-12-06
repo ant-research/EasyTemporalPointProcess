@@ -7,6 +7,7 @@ import numpy as np
 from easy_tpp.preprocess.dataset import TPPDataset
 from easy_tpp.preprocess.dataset import get_data_loader
 from easy_tpp.preprocess.event_tokenizer import EventTokenizer
+from easy_tpp.preprocess.ties import apply_tie_policy, format_tie_statistics, tie_statistics
 from easy_tpp.utils import load_pickle, logger, py_assert
 
 
@@ -24,6 +25,8 @@ class TPPDataLoader:
         self.kwargs = kwargs
         self.rescale_time = getattr(data_config.data_specs, 'rescale_time', False)
         self.time_scale = getattr(data_config.data_specs, 'time_scale', None)
+        self.tie_policy = getattr(data_config, 'tie_policy', 'keep')
+        self.tie_stats = {'policy': self.tie_policy, 'splits': {}}
 
     def _resolve_time_scale(self):
         """Resolve and cache the divisor used to normalize event times."""
@@ -128,6 +131,42 @@ class TPPDataLoader:
 
     def _load_input(self, source_dir, data_format, split):
         """Load unscaled input while retaining the supported data_format values."""
+        data = self._load_raw_input(source_dir, data_format, split)
+        return self._apply_ties(data, split)
+
+    def _apply_ties(self, data, split):
+        """Apply data_config.tie_policy to one split before tokenization and rescaling."""
+        cfg = self.data_config
+        split = 'valid' if split in ('dev', 'validation', 'valid') else split
+        columns = {'time_since_start': 'time_seqs', 'type_event': 'type_seqs',
+                   'time_since_last_event': 'time_delta_seqs'}
+        records = []
+        for i in range(len(data['time_seqs'])):
+            record = {name: list(data[col][i]) for name, col in columns.items()}
+            if data.get('window_end') is not None:
+                record['window_end'] = data['window_end'][i]
+            if data.get('score_mask') is not None:
+                record['score_mask'] = list(data['score_mask'][i])
+            records.append(record)
+        stats = tie_statistics(records)
+        out = apply_tie_policy(
+            records, self.tie_policy, getattr(cfg, 'tie_resolution', None), getattr(cfg, 'tie_epsilon', None),
+            getattr(cfg, 'tie_order', 'original'), getattr(cfg, 'tie_seed', 0))
+        if split not in self.tie_stats['splits']:
+            self.tie_stats['splits'][split] = stats
+            if stats['zero_gaps']:
+                logger.warning(f"Split {split!r} has simultaneous events (tie_policy={self.tie_policy!r}): "
+                               f"{format_tie_statistics(stats)}")
+        if out is records:
+            return data
+        data = dict(data)
+        for name, col in columns.items():
+            data[col] = [r[name] for r in out]
+        if data.get('score_mask') is not None:
+            data['score_mask'] = [r['score_mask'] for r in out]
+        return data
+
+    def _load_raw_input(self, source_dir, data_format, split):
         source_dir, source = self._resolve_source(source_dir, split)
         if data_format is None:
             data_format = 'pkl' if source == 'pkl' else 'json'

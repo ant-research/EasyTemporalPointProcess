@@ -93,6 +93,11 @@ class DataConfig(Config):
             'test_dir': self.test_dir,
             'data_format': self.data_format,
             'source': self.source,
+            'tie_policy': self.tie_policy,
+            'tie_resolution': self.tie_resolution,
+            'tie_epsilon': self.tie_epsilon,
+            'tie_order': self.tie_order,
+            'tie_seed': self.tie_seed,
             'data_specs': self.data_specs.get_yaml_config(),
         }
 
