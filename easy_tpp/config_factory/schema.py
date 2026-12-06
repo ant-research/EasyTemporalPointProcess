@@ -121,6 +121,33 @@ class ThinningConfig:
 
 
 @dataclass
+class StructuredConfig:
+    """model_config.structured: heads and embeddings of structured marks (#155).
+
+    The vocabulary sizes and shared_entity are filled from data_specs by the runner;
+    set them by hand only when building a model directly.
+    """
+    factorisation: str = 'pso'  # predicate (the flat mark) first, then subject, then object
+    history_encoder: str = 'gru'
+    history_hidden: Optional[int] = None  # default: model_config.hidden_size
+    embed_combine: str = 'concat'  # concat (learned merge, default) | sum
+    num_subjects: Optional[int] = None
+    num_objects: Optional[int] = None
+    num_predicates: Optional[int] = None
+    shared_entity: bool = False
+
+    def __post_init__(self):
+        if self.factorisation != 'pso':
+            raise ValueError("model_config.structured.factorisation must be 'pso'")
+        if self.history_encoder != 'gru':
+            raise ValueError("model_config.structured.history_encoder must be 'gru'")
+        if self.embed_combine not in ('sum', 'concat'):
+            raise ValueError("model_config.structured.embed_combine must be 'sum' or 'concat'")
+        if self.history_hidden is not None and self.history_hidden < 1:
+            raise ValueError('model_config.structured.history_hidden must be a positive integer')
+
+
+@dataclass
 class ModelConfig:
     rnn_type: str = 'LSTM'
     hidden_size: int = 32
@@ -153,6 +180,8 @@ class ModelConfig:
     debug_nonfinite: bool = False  # forward hooks raise FloatingPointError at the first NaN/inf module
     tie_head: bool = False  # IntensityFree only: zero-inflated head for P(tau = 0 | history)
     tie_tolerance: float = 0.0  # inter-event times <= tie_tolerance count as ties when tie_head is on
+    structured_marks: bool = False  # subject/predicate/object heads and embeddings (see model_config.structured)
+    structured: Optional[StructuredConfig] = None
 
     def __post_init__(self):
         if self.loglike_window not in ('last_event', 'observation'):
@@ -161,6 +190,8 @@ class ModelConfig:
             raise ValueError('model_config.tie_tolerance must be a non-negative number')
         if self.tie_head and self.model_id not in (None, 'IntensityFree'):
             raise ValueError(f"model_config.tie_head is only supported by IntensityFree, not {self.model_id!r}")
+        if self.structured_marks and self.model_id == 'S2P2':
+            raise ValueError('model_config.structured_marks is not supported by S2P2 (it has no mark embedding)')
 
 
 @dataclass
@@ -182,7 +213,7 @@ def validate(schema, values, section):
         raise ValueError(f'Invalid value for {section}: expected a mapping, got {type(values).__name__}')
     values = {} if values is None else dict(values)
     nested = {DataConfig: {'data_specs': DataSpecs, 'specs': DataSpecs},
-              ModelConfig: {'thinning': ThinningConfig}}.get(schema, {})
+              ModelConfig: {'thinning': ThinningConfig, 'structured': StructuredConfig}}.get(schema, {})
     known = {item.name for item in fields(schema)}
     result = OmegaConf.structured(schema)
     for key, value in values.items():
@@ -200,6 +231,6 @@ def validate(schema, values, section):
         except OmegaConfBaseException as exc:
             raise ValueError(f'Invalid value for {section}.{key}: {exc}') from exc
     validated = OmegaConf.to_container(result, resolve=True)
-    if schema in (TrainerConfig, ThinningConfig, ModelConfig, DataConfig, DataSpecs):
+    if schema in (TrainerConfig, ThinningConfig, StructuredConfig, ModelConfig, DataConfig, DataSpecs):
         schema(**validated)
     return validated

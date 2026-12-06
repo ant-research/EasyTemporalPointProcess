@@ -94,3 +94,40 @@ def acc_metric_function(predictions, labels, **kwargs):
     if not valid.any():
         return float('nan')
     return np.mean(pred[valid] == label[valid])
+
+
+def _structured_field_scores(predictions, labels, seq_mask):
+    """Per-position hits of the predicted subject, predicate and object; None without structured outputs.
+
+    Structured predictions end with (subject, object) and labels hold (dtime, type, subject, object).
+    """
+    if len(labels) < 4 or len(predictions) < 4:
+        return None
+    select = (lambda a: np.reshape(a, [-1])) if seq_mask is None or len(seq_mask) == 0 \
+        else (lambda a: np.reshape(a[seq_mask], [-1]))
+    hits = {'subject': select(predictions[-2]) == select(labels[2]),
+            'predicate': select(predictions[PredOutputIndex.TypePredIndex])
+            == select(labels[PredOutputIndex.TypePredIndex]),
+            'object': select(predictions[-1]) == select(labels[3])}
+    return hits
+
+
+@MetricsHelper.register(name='subject_acc', direction=MetricsHelper.MAXIMIZE, overwrite=False)
+def subject_acc_metric_function(predictions, labels, **kwargs):
+    """Accuracy of the predicted subject (given the predicted predicate); None without structured marks."""
+    hits = _structured_field_scores(predictions, labels, kwargs.get('seq_mask'))
+    return None if hits is None else np.mean(hits['subject'])
+
+
+@MetricsHelper.register(name='object_acc', direction=MetricsHelper.MAXIMIZE, overwrite=False)
+def object_acc_metric_function(predictions, labels, **kwargs):
+    """Accuracy of the predicted object (given predicted predicate and subject); None without structured marks."""
+    hits = _structured_field_scores(predictions, labels, kwargs.get('seq_mask'))
+    return None if hits is None else np.mean(hits['object'])
+
+
+@MetricsHelper.register(name='triple_acc', direction=MetricsHelper.MAXIMIZE, overwrite=False)
+def triple_acc_metric_function(predictions, labels, **kwargs):
+    """Exact-triple accuracy: predicate (the flat type prediction), subject and object all right."""
+    hits = _structured_field_scores(predictions, labels, kwargs.get('seq_mask'))
+    return None if hits is None else np.mean(hits['subject'] & hits['predicate'] & hits['object'])

@@ -14,6 +14,13 @@
   schema default is unchanged.
 
 ### Added
+- Structured marks in the models (`model_config.structured_marks`, default off and bit-identical when off):
+  subject/object embeddings added to the mark embedding of every model (`MarkEmbedding`), a causal GRU
+  history encoder with subject and object heads whose negative log-likelihood is added to `loglike_loss`
+  (`model.last_loss_parts`), subject/object predictions appended to `predict_one_step_at_every_event`, and the
+  metrics `subject_acc`, `object_acc` and `triple_acc`. Keys under `model_config.structured`:
+  `factorisation`, `history_encoder`, `history_hidden`, `embed_combine`. Not supported by S2P2; set-valued
+  fields raise `NotImplementedError`.
 - Data format for structured and set-valued events (data only; models still see the flat projection).
   Optional record fields: `type` (alias of `type_event`), `subject`/`predicate`/`object` (an int per event, or
   equally long lists for a set of triples), `type_event` as a list of ints (set/multiset of marks) and `text`.

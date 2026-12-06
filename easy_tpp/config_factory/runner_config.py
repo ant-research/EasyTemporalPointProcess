@@ -124,6 +124,8 @@ class RunnerConfig(Config):
         self.model_config.num_event_types = self.data_config.data_specs.num_event_types
         self.model_config.pad_token_id = self.data_config.data_specs.pad_token_id
         self.model_config.max_len = self.data_config.data_specs.max_len
+        if getattr(self.model_config, 'structured_marks', False):
+            self._set_structured_vocabularies()
 
         # update base config => model config
         model_id = self.base_config.model_id
@@ -151,6 +153,24 @@ class RunnerConfig(Config):
         logger.info(info_msg)
 
         return
+
+    def _set_structured_vocabularies(self):
+        """Pass the subject/object/predicate vocabulary sizes of data_specs to model_config.structured."""
+        from easy_tpp.preprocess.structured import vocab_sizes
+        specs = self.data_config.data_specs
+        dims = vocab_sizes(specs)
+        if getattr(specs, 'mark_projection', 'type_event') != 'predicate':
+            raise ValueError("model_config.structured_marks requires data_specs.mark_projection='predicate' "
+                             '(the flat mark scored by the base model is the predicate)')
+        if dims['subject'] is None or dims['object'] is None:
+            raise ValueError('model_config.structured_marks requires data_specs.dim_subject and dim_object '
+                             '(or dim_entity)')
+        structured = dict(self.model_config.structured or {})
+        structured.update(num_subjects=dims['subject'], num_objects=dims['object'],
+                          num_predicates=dims['predicate'] if dims['predicate'] is not None
+                          else specs.num_event_types,
+                          shared_entity=getattr(specs, 'dim_entity', None) is not None)
+        self.model_config.structured = structured
 
     def _maybe_set_max_observed_time(self):
         """Resolve the observation-window end T for WSM models."""

@@ -131,6 +131,7 @@ class ModelWrapper:
 
             # Assume we dont do prediction on train set
             label_dtime, label_type, mask = None, None, None
+            label_extra = ()
             predictions = (None, None)
 
             # update grad
@@ -158,6 +159,12 @@ class ModelWrapper:
                         if batch['time_delta_seqs'] is not None and batch['type_seqs'] is not None:
                             label_dtime = batch['time_delta_seqs'][:, 1:].cpu().numpy()
                             label_type = batch['type_seqs'][:, 1:].cpu().numpy()
+                            if (getattr(self.model, 'structured_marks', False)
+                                    and batch.get('subject_seqs') is not None
+                                    and batch.get('object_seqs') is not None):
+                                # predictions then end with (subject, object); see BaseModel
+                                label_extra = (batch['subject_seqs'][:, 1:].cpu().numpy(),
+                                               batch['object_seqs'][:, 1:].cpu().numpy())
                         if batch['seq_non_pad_mask'] is not None:
                             non_pad = batch['seq_non_pad_mask'].bool()
                             # A target needs a real preceding event to predict it.
@@ -166,7 +173,7 @@ class ModelWrapper:
                                 mask &= batch['score_mask'][:, 1:].bool().cpu().numpy()
                         predictions = tuple(value.detach().cpu().numpy() for value in
                                             self.model.predict_one_step_at_every_event(**batch))
-            return loss.item(), num_event, predictions, (label_dtime, label_type), (mask,)
+            return loss.item(), num_event, predictions, (label_dtime, label_type) + label_extra, (mask,)
         else:
             self.model.eval()
             with torch.no_grad():
