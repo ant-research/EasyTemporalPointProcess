@@ -4,8 +4,16 @@ from typing import Optional, Union, Dict, Any, List, Mapping
 
 import numpy as np
 
+from easy_tpp.preprocess.structured import vocab_sizes
 from easy_tpp.utils import logger, TruncationStrategy, PaddingStrategy, \
     TensorType, is_torch_device, requires_backends, is_numpy_array, py_assert
+
+
+# batch entries that are carried as python lists and never tensorised
+NON_TENSOR_KEYS = ('text',)
+# (batch key, field name) of the optional structured-event fields, in set_mask priority order
+STRUCTURED_PAD_FIELDS = (('type_set_seqs', 'type_event'), ('predicate_seqs', 'predicate'),
+                         ('subject_seqs', 'subject'), ('object_seqs', 'object'))
 
 
 class BatchEncoding(UserDict):
@@ -80,6 +88,8 @@ class BatchEncoding(UserDict):
 
         # Do the tensor conversion in batch
         for key, value in self.items():
+            if key in NON_TENSOR_KEYS:
+                continue  # python lists (e.g. per-event text) are passed through untouched
             try:
                 if prepend_batch_axis:
                     value = [value]
@@ -119,7 +129,7 @@ class BatchEncoding(UserDict):
         # Otherwise it passes the casts down and casts the LongTensor containing the token idxs
         # into a HalfTensor
         if isinstance(device, str) or is_torch_device(device) or isinstance(device, int):
-            self.data = {k: v.to(device=device) for k, v in self.data.items()}
+            self.data = {k: v.to(device=device) if hasattr(v, 'to') else v for k, v in self.data.items()}
         else:
             logger.warning(f"Attempting to cast a BatchEncoding to type {str(device)}. This is not supported.")
         return self
@@ -137,6 +147,8 @@ class EventTokenizer:
         config = copy.deepcopy(config)
         self.num_event_types = config.num_event_types
         self.pad_token_id = config.pad_token_id
+        # vocabulary size = padding id of each structured field (None when not declared)
+        self.vocab_sizes = vocab_sizes(config)
 
         self.model_max_length = config.max_len
 
@@ -496,7 +508,60 @@ class EventTokenizer:
             batch_output['score_mask'] = self.make_pad_sequence(
                 encoded_inputs['score_mask'], False, self.padding_side,
                 max_len=batch_output[self.model_input_names[2]].shape[1], dtype=bool)
+        batch_output.update(self._pad_structured(encoded_inputs, batch_output[self.model_input_names[2]].shape[1]))
+        if 'text' in encoded_inputs:
+            batch_output['text'] = [list(seq) for seq in encoded_inputs['text']]
         return batch_output
+
+    def _pad_structured(self, encoded_inputs, max_len):
+        """Pad subject/predicate/object/type-set fields; empty dict for flat data.
+
+        A field is [B, L] when every event holds one id and [B, L, M] when any event is a list
+        (then ``set_mask`` [B, L, M] and ``set_size`` [B, L] come from the first set-valued field in
+        the order type_set, predicate, subject, object). Padding id = the field's vocabulary size.
+        """
+        names = [(key, field) for key, field in STRUCTURED_PAD_FIELDS if key in encoded_inputs]
+        if not names:
+            return {}
+        out = {}
+        set_fields = [(k, f) for k, f in names
+                      if any(isinstance(e, (list, tuple, np.ndarray)) for seq in encoded_inputs[k] for e in seq)]
+        width = max((np.size(e) for k, _ in set_fields for seq in encoded_inputs[k] for e in seq), default=1)
+        batch = len(encoded_inputs[names[0][0]])
+        for key, field in names:
+            pad_id = self.vocab_sizes[field]
+            if pad_id is None:
+                raise ValueError(f'data_specs must declare the vocabulary size of {field!r} to pad {key}')
+            seqs = encoded_inputs[key]
+            if (key, field) in set_fields:
+                arr = np.full((batch, max_len, width), pad_id, dtype=np.int64)
+                for b, seq in enumerate(seqs):
+                    off = max_len - len(seq) if self.padding_side == 'left' else 0
+                    for t, event in enumerate(seq):
+                        ids = np.asarray(event, dtype=np.int64).reshape(-1)
+                        arr[b, off + t, :len(ids)] = ids
+                out[key] = arr
+            else:
+                out[key] = self.make_pad_sequence([list(seq) for seq in seqs], pad_id, self.padding_side,
+                                                  max_len=max_len, dtype=np.int64)
+        if set_fields:
+            ref = set_fields[0][0]
+            size = np.zeros((batch, max_len), dtype=np.int64)
+            for b, seq in enumerate(encoded_inputs[ref]):
+                off = max_len - len(seq) if self.padding_side == 'left' else 0
+                for t, event in enumerate(seq):
+                    size[b, off + t] = np.size(event)
+            for key, _ in set_fields[1:]:
+                other = np.zeros_like(size)
+                for b, seq in enumerate(encoded_inputs[key]):
+                    off = max_len - len(seq) if self.padding_side == 'left' else 0
+                    for t, event in enumerate(seq):
+                        other[b, off + t] = np.size(event)
+                if not np.array_equal(other, size):
+                    raise ValueError(f'{key} and {ref} must hold the same number of elements per event')
+            out['set_mask'] = np.arange(width)[None, None, :] < size[:, :, None]
+            out['set_size'] = size
+        return out
 
     @staticmethod
     def make_pad_sequence(seqs,

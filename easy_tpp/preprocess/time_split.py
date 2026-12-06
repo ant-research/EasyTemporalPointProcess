@@ -2,7 +2,10 @@
 import copy
 import math
 
+from easy_tpp.preprocess.structured import ID_FIELDS, as_list, is_set_value
 from easy_tpp.simulation.base import events
+
+_PER_EVENT_EXTRAS = ('subject', 'predicate', 'object', 'text')
 
 
 def time_split(records, train_end, valid_end):
@@ -20,7 +23,12 @@ def time_split(records, train_end, valid_end):
     splits = {'train': [], 'valid': [], 'test': []}
     for record in records:
         has_end = record.get('window_end') is not None
-        ts, ks, observed_end = events(record['time_since_start'], record['type_event'],
+        raw_types = record['type_event']
+        structured = (any(is_set_value(e) for e in raw_types)
+                      or any(record.get(key) is not None for key in _PER_EVENT_EXTRAS))
+        # set-valued marks: the flat mark (first element of the canonically sorted event) checks ranges
+        flat_types = [as_list(e)[0] for e in raw_types] if structured else raw_types
+        ts, ks, observed_end = events(record['time_since_start'], flat_types,
                                       record['dim_process'], record.get('window_end'))
         if len(record['time_since_last_event']) != len(ts):
             raise ValueError('time_since_last_event must contain one interval per event')
@@ -38,5 +46,12 @@ def time_split(records, train_end, valid_end):
                           seq_len=len(times), window_end=end,
                           score_start=max(times[0], min(start, end)) if times else min(start, end),
                           score_mask=[t >= start for t in times])
+            if structured:
+                # per-event fields follow the retained events; set-valued marks keep their lists
+                kept = retained.tolist()
+                result['type_event'] = [v for v, keep in zip(raw_types, kept) if keep]
+                for key in _PER_EVENT_EXTRAS:
+                    if record.get(key) is not None:
+                        result[key] = [v for v, keep in zip(record[key], kept) if keep]
             splits[name].append(result)
     return splits

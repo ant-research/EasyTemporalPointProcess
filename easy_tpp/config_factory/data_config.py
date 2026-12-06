@@ -40,7 +40,13 @@ class DataSpecConfig(Config):
             'num_event_types_pad': self.num_event_types_pad,
             'rescale_time': self.rescale_time,
             'model_input_names': deepcopy(self.model_input_names),
-            'time_scale': self.time_scale
+            'time_scale': self.time_scale,
+            'dim_subject': self.dim_subject,
+            'dim_object': self.dim_object,
+            'dim_entity': self.dim_entity,
+            'dim_predicate': self.dim_predicate,
+            'mark_projection': self.mark_projection,
+            'max_set_size': self.max_set_size,
         }
 
     @staticmethod

@@ -7,6 +7,8 @@ import numpy as np
 from easy_tpp.preprocess.dataset import TPPDataset
 from easy_tpp.preprocess.dataset import get_data_loader
 from easy_tpp.preprocess.event_tokenizer import EventTokenizer
+from easy_tpp.preprocess.structured import (SEQ_KEYS, STRUCT_FIELDS, finalize_structured, group_tie_statistics,
+                                            resolve_type_alias)
 from easy_tpp.preprocess.ties import apply_tie_policy, format_tie_statistics, tie_statistics
 from easy_tpp.utils import load_pickle, logger, py_assert
 
@@ -132,7 +134,15 @@ class TPPDataLoader:
     def _load_input(self, source_dir, data_format, split):
         """Load unscaled input while retaining the supported data_format values."""
         data = self._load_raw_input(source_dir, data_format, split)
-        return self._apply_ties(data, split)
+        data = self._apply_ties(data, split)
+        return finalize_structured(data, self.data_config.data_specs, self._mark_key(data), split)
+
+    def _mark_key(self, data):
+        """Field that provides the flat mark: 'type_event' or 'predicate'."""
+        specs = self.data_config.data_specs
+        if getattr(specs, 'mark_projection', 'type_event') == 'predicate' or data.get('type_from_predicate'):
+            return 'predicate'
+        return 'type_event'
 
     def _apply_ties(self, data, split):
         """Apply data_config.tie_policy to one split before tokenization and rescaling."""
@@ -140,18 +150,25 @@ class TPPDataLoader:
         split = 'valid' if split in ('dev', 'validation', 'valid') else split
         columns = {'time_since_start': 'time_seqs', 'type_event': 'type_seqs',
                    'time_since_last_event': 'time_delta_seqs'}
+        extras = [name for name in STRUCT_FIELDS + ('text',)
+                  if data.get('text_seqs' if name == 'text' else SEQ_KEYS[name]) is not None]
         records = []
         for i in range(len(data['time_seqs'])):
             record = {name: list(data[col][i]) for name, col in columns.items()}
+            for name in extras:
+                record[name] = list(data[SEQ_KEYS[name] if name != 'text' else 'text_seqs'][i])
             if data.get('window_end') is not None:
                 record['window_end'] = data['window_end'][i]
             if data.get('score_mask') is not None:
                 record['score_mask'] = list(data['score_mask'][i])
             records.append(record)
         stats = tie_statistics(records)
+        mark_key = self._mark_key(data)
+        if self.tie_policy == 'group':
+            stats['groups'] = group_tie_statistics(records, mark_key)
         out = apply_tie_policy(
             records, self.tie_policy, getattr(cfg, 'tie_resolution', None), getattr(cfg, 'tie_epsilon', None),
-            getattr(cfg, 'tie_order', 'original'), getattr(cfg, 'tie_seed', 0))
+            getattr(cfg, 'tie_order', 'original'), getattr(cfg, 'tie_seed', 0), mark_key=mark_key)
         if split not in self.tie_stats['splits']:
             self.tie_stats['splits'][split] = stats
             if stats['zero_gaps']:
@@ -164,6 +181,8 @@ class TPPDataLoader:
             data[col] = [r[name] for r in out]
         if data.get('score_mask') is not None:
             data['score_mask'] = [r['score_mask'] for r in out]
+        for name in extras:
+            data[SEQ_KEYS[name] if name != 'text' else 'text_seqs'] = [r[name] for r in out]
         return data
 
     def _load_raw_input(self, source_dir, data_format, split):
@@ -196,11 +215,41 @@ class TPPDataLoader:
         if split in ('dev', 'validation', 'valid') and split not in data:
             split_key = next((name for name in ('dev', 'validation', 'valid') if name in data), split)
         source_data = data[split_key]
-        return {
+        has_type = any('type_event' in x or 'type' in x for seq in source_data for x in seq)
+        for seq_index, seq in enumerate(source_data):
+            for x in seq:
+                if 'type_event' in x and 'type' in x:
+                    resolve_type_alias([x['type_event']], [x['type']], f'{split} sequence {seq_index}')
+        result = {
             'time_seqs': [[x["time_since_start"] for x in seq] for seq in source_data],
-            'type_seqs': [[x["type_event"] for x in seq] for seq in source_data],
             'time_delta_seqs': [[x["time_since_last_event"] for x in seq] for seq in source_data]
         }
+        if has_type:
+            result['type_seqs'] = [[x["type_event"] if 'type_event' in x else x['type'] for x in seq]
+                                   for seq in source_data]
+        for name, key in self._optional_columns().items():
+            if any(name in x for seq in source_data for x in seq):
+                result[key] = [[x[name] for x in seq] for seq in source_data]
+        return self._ensure_type_column(result, has_type)
+
+    @staticmethod
+    def _optional_columns():
+        columns = {name: SEQ_KEYS[name] for name in STRUCT_FIELDS}
+        columns['text'] = 'text_seqs'
+        return columns
+
+    @staticmethod
+    def _ensure_type_column(result, has_type):
+        """Without type_event/type the predicate is the flat mark (records stay valid)."""
+        if not has_type:
+            if 'predicate_seqs' not in result:
+                raise KeyError("type_event (or its alias 'type', or 'predicate')")
+            result['type_seqs'] = result['predicate_seqs']
+            result['type_from_predicate'] = True
+        # column order of flat data is unchanged: time, type, delta
+        ordered = {key: result[key] for key in ('time_seqs', 'type_seqs', 'time_delta_seqs')}
+        ordered.update({key: value for key, value in result.items() if key not in ordered})
+        return ordered
 
     def _build_input_from_json(self, source_dir, split, source=None):
         """Load and process data from a JSON file.
@@ -227,11 +276,23 @@ class TPPDataLoader:
         py_assert(data['dim_process'][0] == self.num_event_types,
                   ValueError, "Inconsistent dim_process in different splits.")
 
+        columns = set(getattr(data, 'column_names', data))
+        type_column = data['type_event'] if 'type_event' in columns else None
+        if 'type' in columns:
+            type_column = resolve_type_alias(type_column, data['type'], f'{split} data')
+        has_type = type_column is not None
+        if not has_type and 'predicate' not in columns:
+            type_column = data['type_event']  # raise the usual missing-column error
         result = {
             'time_seqs': data['time_since_start'],
-            'type_seqs': data['type_event'],
+            'type_seqs': type_column,
             'time_delta_seqs': data['time_since_last_event']
         }
+        for name, key in self._optional_columns().items():
+            if name in columns:
+                result[key] = data[name]
+        if not has_type:
+            result = self._ensure_type_column(result, has_type)
         if 'window_end' in getattr(data, 'column_names', data):
             result['window_end'] = data['window_end']
         for key in ('score_mask', 'score_start'):
