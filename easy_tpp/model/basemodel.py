@@ -1,5 +1,6 @@
 """ Base model with common functionality  """
 
+import functools
 import warnings
 from collections.abc import Mapping
 
@@ -12,8 +13,73 @@ from easy_tpp.model.thinning import EventSampler
 from easy_tpp.utils import set_device
 
 
+def _nonfinite_tensors(value, path='output'):
+    """Yield (path, tensor) for every floating or complex tensor holding NaN/inf."""
+    if isinstance(value, torch.Tensor):
+        if (value.is_floating_point() or value.is_complex()) and not torch.isfinite(value).all():
+            yield path, value
+    elif isinstance(value, Mapping):
+        for key, item in value.items():
+            yield from _nonfinite_tensors(item, f'{path}[{key!r}]')
+    elif isinstance(value, (tuple, list)):
+        for index, item in enumerate(value):
+            yield from _nonfinite_tensors(item, f'{path}[{index}]')
+
+
+def _shapes(value):
+    if isinstance(value, torch.Tensor):
+        return tuple(value.shape)
+    if isinstance(value, Mapping):
+        return {key: _shapes(item) for key, item in value.items()}
+    if isinstance(value, (tuple, list)):
+        return [_shapes(item) for item in value]
+    return type(value).__name__
+
+
 class BaseModel(nn.Module):
     forecast_intensity = True
+    _debug_hook_handles = ()
+
+    def __init_subclass__(cls, **kwargs):
+        """Install the optional non-finite hooks once a subclass is fully built."""
+        super().__init_subclass__(**kwargs)
+        if '__init__' not in cls.__dict__:
+            return
+        init = cls.__dict__['__init__']
+
+        @functools.wraps(init)
+        def wrapped(self, *args, **kw):
+            init(self, *args, **kw)
+            # Only the outermost __init__ installs hooks: the one the instance's class
+            # resolves to (also covers subclasses that do not define __init__).
+            if type(self).__init__ is wrapped and getattr(self, '_debug_nonfinite', False):
+                self.enable_nonfinite_debug()
+        cls.__init__ = wrapped
+
+    def enable_nonfinite_debug(self):
+        """Raise FloatingPointError naming the first submodule whose output is NaN/inf.
+
+        Forward hooks fire in completion order, so the innermost module that
+        first produces a non-finite value is the one reported. Idempotent.
+        """
+        self.disable_nonfinite_debug()
+        handles = []
+        for name, module in self.named_modules():
+            def hook(mod, inputs, output, name=name or type(self).__name__):
+                bad = next(_nonfinite_tensors(output), None)
+                if bad is not None:
+                    where, tensor = bad
+                    raise FloatingPointError(
+                        f"Non-finite value in output of module '{name}' ({type(mod).__name__}) at {where}: "
+                        f"{int((~torch.isfinite(tensor)).sum())} of {tensor.numel()} entries are NaN/inf; "
+                        f"input shapes {_shapes(inputs)}, output shapes {_shapes(output)}.")
+            handles.append(module.register_forward_hook(hook))
+        self._debug_hook_handles = handles
+
+    def disable_nonfinite_debug(self):
+        for handle in self._debug_hook_handles:
+            handle.remove()
+        self._debug_hook_handles = ()
 
     def __init__(self, model_config):
         """Initialize the BaseModel
@@ -28,6 +94,8 @@ class BaseModel(nn.Module):
         self.num_event_types_pad = model_config.num_event_types_pad  # include [PAD], [BOS], [EOS]
         self.pad_token_id = model_config.pad_token_id
         self.eps = torch.finfo(torch.float32).eps
+        # Checked by __init_subclass__ once the concrete model has built all layers.
+        self._debug_nonfinite = bool(getattr(model_config, 'debug_nonfinite', False))
 
         self.layer_type_emb = nn.Embedding(self.num_event_types_pad,  # have padding
                                            self.hidden_size,
@@ -245,7 +313,9 @@ class BaseModel(nn.Module):
 
         # Compute non-event LL [batch_size, seq_len]
         # interval_integral = length_interval * average of sampled lambda(t)
-        non_event_ll = self.integrate_samples(total_sampled_lambdas, time_delta_seq) * seq_mask
+        # where (not *) so a padded step whose intensity overflowed cannot give inf * 0 = NaN
+        integral = self.integrate_samples(total_sampled_lambdas, time_delta_seq)
+        non_event_ll = torch.where(seq_mask.bool(), integral, torch.zeros_like(integral))
 
         num_events = torch.masked_select(event_ll, event_ll.ne(0.0)).size()[0]
         return event_ll, non_event_ll, num_events

@@ -128,6 +128,7 @@ class ModelConfig:
     mean_log_inter_time: Optional[float] = None
     std_log_inter_time: Optional[float] = None
     time_scale: Optional[float] = None
+    debug_nonfinite: bool = False  # forward hooks raise FloatingPointError at the first NaN/inf module
 
     def __post_init__(self):
         if self.loglike_window not in ('last_event', 'observation'):

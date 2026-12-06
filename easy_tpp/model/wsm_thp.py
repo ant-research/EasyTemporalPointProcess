@@ -471,7 +471,7 @@ class WSMTHP(BaseModel):
             time_to_end = (T - time_seqs[:, :-1]).clamp_min(0.0)
             lambda_t_end = self._get_intensity(self.make_dtime_loss_samples(time_to_end), cond)
             integral_to_end = self._compute_non_event_integral(lambda_t_end, time_to_end, mask)
-            continue_logprob = torch.log((1.0 - torch.exp(-integral_to_end)).clamp_min(self.eps)) * mask
+            continue_logprob = torch.log((-torch.expm1(-integral_to_end)).clamp_min(self.eps)) * mask
             survival_logprob = self._get_survival_temporal_log_prob(enc_out, non_pad_mask_f)
             ll = ll - continue_logprob.sum() + survival_logprob
 
