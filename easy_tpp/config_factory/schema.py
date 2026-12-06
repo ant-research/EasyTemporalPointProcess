@@ -64,6 +64,7 @@ class TrainerConfig:
     valid_freq: int = 1
     use_tfb: bool = False
     metrics: Optional[List[str]] = field(default_factory=lambda: ['acc', 'rmse'])
+    report_baselines: bool = False  # add training-split baselines to evaluation output
 
     def __post_init__(self):
         if self.early_stopping_unit not in ('validations', 'epochs'):

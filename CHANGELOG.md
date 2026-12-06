@@ -11,6 +11,9 @@
 - `trainer_config.early_stopping_unit` (`validations` default, or `epochs`)
   selects whether `early_stopping_patience` counts validations or epochs since
   the last improvement.
+- `mae` and `medae` next-interval metrics (original time units, same scored positions as
+  `rmse`) and `trainer_config.report_baselines`, which adds training-split mean/median
+  interval and most-frequent-type baselines under `baselines` in the evaluation result.
 - `BaseModel.forecast` and `ForecastResult` provide survival-conditioned
   time-point forecasts, marked sample paths, occurrence probabilities, count
   and waiting-time quantiles, original-unit outputs, and seeded sampling.

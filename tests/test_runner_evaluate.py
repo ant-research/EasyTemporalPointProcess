@@ -103,3 +103,67 @@ def test_validation_with_prediction_metrics_calls_prediction(
     for name in expected_metrics:
         expected_value = {'rmse': 0., 'acc': 1., 'mae': 0.25}[name]
         assert metrics[name] == pytest.approx(expected_value)
+
+
+def _scored(pred_dt, label_dt, mask):
+    import numpy as np
+    return ([np.array(pred_dt, dtype=float), np.zeros(np.shape(pred_dt), dtype=int)],
+            [np.array(label_dt, dtype=float), np.zeros(np.shape(pred_dt), dtype=int)],
+            np.array(mask, dtype=bool))
+
+
+def test_mae_medae_hand_computed_with_padding_and_nan():
+    import numpy as np
+    # errors at scored steps: 1, 3, 2, (nan dropped); padded step has error 100
+    preds, labels, mask = _scored([[1., 2., 3., 4.], [5., 6., 7., 9.]],
+                                  [[0., 5., 5., 4.], [np.nan, 6., 107., 9.]],
+                                  [[1, 1, 1, 0], [1, 0, 0, 0]])
+    mask = np.array([[1, 1, 1, 0], [1, 0, 0, 0]], dtype=bool)
+    fn = MetricsHelper.get_metrics_callback_from_names(['mae', 'medae', 'rmse'])
+    res = fn(preds, labels, seq_mask=mask)
+    assert res['mae'] == pytest.approx(2.0)
+    assert res['medae'] == pytest.approx(2.0)
+    preds, labels, mask = _scored([[1., 2., 3., 4.]], [[1., 5., 5., 10.]], [[1, 1, 1, 1]])
+    res = fn(preds, labels, seq_mask=mask)
+    assert res['mae'] == pytest.approx(11 / 4)
+    assert res['medae'] == pytest.approx(2.5)
+    empty = fn(preds, labels, seq_mask=np.zeros((1, 4), dtype=bool))
+    assert empty['mae'] != empty['mae']
+
+
+def test_compute_baseline_stats_tiny_split():
+    from easy_tpp.utils.metrics import compute_baseline_stats
+    stats = compute_baseline_stats([[0., 1., 3.], [0., 2., 10.]], [[0, 1, 1], [1, 1, 0]])
+    assert stats['mean_dtime'] == pytest.approx(4.0)
+    assert stats['median_dtime'] == pytest.approx(2.5)
+    assert stats['mode_type'] == 1
+
+
+def test_baselines_scored_from_training_split_only(tmp_path):
+    import numpy as np
+    config = tiny_runner_config(tmp_path)
+    config.trainer_config.metrics = ['acc', 'rmse', 'mae', 'medae']
+    config.trainer_config.report_baselines = True
+    runner = Runner.build_from_config(config)
+    # training intervals are all [1.0, 1.5]: mean = median = 1.25; types [1, 0] tie -> 0
+    labels = [np.array([[1.0, 1.5, 0.]]), np.array([[1, 0, 2]])]
+    mask = np.array([[True, True, False]])
+    base = runner._baseline_metrics(labels, mask)
+    assert base['train_mean']['rmse'] == pytest.approx(0.25)
+    assert base['train_mean']['mae'] == pytest.approx(0.25)
+    assert base['train_median']['medae'] == pytest.approx(0.25)
+    assert base['train_mode_type']['acc'] == pytest.approx(0.5)
+    assert runner._baseline_stats is runner._training_baseline_stats()  # cached
+
+
+def test_baselines_only_for_requested_metrics_and_default_off(tmp_path):
+    import numpy as np
+    config = tiny_runner_config(tmp_path)
+    assert config.trainer_config.report_baselines is False
+    config.trainer_config.metrics = ['rmse']
+    runner = Runner.build_from_config(config)
+    labels = [np.array([[1.0, 1.5]]), np.array([[1, 0]])]
+    base = runner._baseline_metrics(labels, np.array([[True, True]]))
+    assert set(base) == {'train_mean', 'train_median'}
+    assert set(base['train_mean']) == {'rmse'}
+    assert 'baselines' not in runner.evaluate()

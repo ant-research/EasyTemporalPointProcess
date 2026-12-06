@@ -80,6 +80,29 @@ class MetricsHelper:
         return metrics
 
 
+def compute_baseline_stats(time_delta_seqs, type_seqs):
+    """Training-split constants used as data baselines.
+
+    The first element of each sequence has no predecessor and terminal marks
+    (type -1) are not events, so neither is a scored target.
+
+    Returns:
+        dict: ``mean_dtime``, ``median_dtime`` (input time units) and ``mode_type``;
+        values are NaN / None when the split has no targets.
+    """
+    dts, types = [], []
+    for seq_dts, seq_types in zip(time_delta_seqs, type_seqs):
+        for dt, mark in zip(list(seq_dts)[1:], list(seq_types)[1:]):
+            if mark != -1 and np.isfinite(dt):
+                dts.append(float(dt))
+                types.append(int(mark))
+    if not dts:
+        return {'mean_dtime': float('nan'), 'median_dtime': float('nan'), 'mode_type': None}
+    values, counts = np.unique(types, return_counts=True)
+    return {'mean_dtime': float(np.mean(dts)), 'median_dtime': float(np.median(dts)),
+            'mode_type': int(values[np.argmax(counts)])}  # ties: smallest type
+
+
 class MetricsTracker:
     """Track and record the metrics.
     """

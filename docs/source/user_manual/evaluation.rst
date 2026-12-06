@@ -86,6 +86,46 @@ time rescaling is active, predicted and target times are restored to their
 original units before RMSE is calculated.
 
 
+Next-event time metrics and baselines
+=====================================
+
+Next-event time is scored against the true interval at every scored position
+(padding and positions outside ``score_mask`` are skipped), in original time
+units. Available metric names for ``trainer_config.metrics``:
+
+* ``rmse``: root mean squared error; dominated by heavy-tailed gaps.
+* ``mae``: mean absolute error.
+* ``medae``: median absolute error; robust to heavy tails.
+* ``acc``: next-event type accuracy.
+
+``mae`` and ``medae`` ignore NaN steps and return NaN if nothing is scored.
+
+Each metric pairs with a predictor. Squared error is minimised by the
+predictive mean, absolute error by the predictive median. The default
+thinning predictor returns a sample mean, so ``rmse`` is its natural score and
+``mae``/``medae`` are best read with a median predictor. The deterministic
+quadrature predictor provides one: set
+``model_config.thinning.one_step_predictor: quadrature`` and
+``predict_median: true``, then use ``BaseModel.predict_median``.
+
+Set ``trainer_config.report_baselines: true`` (default ``false``) to add
+data baselines to the evaluation result under ``baselines``. They are computed
+from the training split only (cached per runner), scored at the same
+positions as the model, and only for metrics listed in ``metrics``:
+
+.. code-block:: python
+
+    metrics = runner.evaluate()
+    metrics["baselines"]
+    # {"train_mean": {"rmse": ..., "mae": ..., "medae": ...},
+    #  "train_median": {"rmse": ..., "mae": ..., "medae": ...},
+    #  "train_mode_type": {"acc": ...}}
+
+``train_mean`` and ``train_median`` always predict the training mean and median
+interval; ``train_mode_type`` predicts the most frequent training type. A
+model that does not beat them adds little over the data distribution.
+
+
 To evaluate the Hub test split, replace ``runner.run()`` with:
 
 .. code-block:: python

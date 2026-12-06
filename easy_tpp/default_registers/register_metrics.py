@@ -29,6 +29,37 @@ def rmse_metric_function(predictions, labels, **kwargs):
     return np.sqrt(np.mean((pred - label) ** 2))
 
 
+def _masked_time_errors(predictions, labels, seq_mask):
+    """Absolute next-interval errors at the scored positions, without NaN steps."""
+    pred = predictions[PredOutputIndex.TimePredIndex]
+    label = labels[PredOutputIndex.TimePredIndex]
+    if seq_mask is not None and len(seq_mask) != 0:
+        pred = pred[seq_mask]
+        label = label[seq_mask]
+    errors = np.abs(np.reshape(pred, [-1]) - np.reshape(label, [-1]))
+    return errors[np.isfinite(errors)]
+
+
+@MetricsHelper.register(name='mae', direction=MetricsHelper.MINIMIZE, overwrite=False)
+def mae_metric_function(predictions, labels, **kwargs):
+    """Mean absolute error of the next-interval prediction, in original time units.
+
+    Scores the same positions as rmse; NaN steps are ignored. NaN if nothing is scored.
+    """
+    errors = _masked_time_errors(predictions, labels, kwargs.get('seq_mask'))
+    return np.mean(errors) if errors.size else float('nan')
+
+
+@MetricsHelper.register(name='medae', direction=MetricsHelper.MINIMIZE, overwrite=False)
+def medae_metric_function(predictions, labels, **kwargs):
+    """Median absolute error of the next-interval prediction, in original time units.
+
+    Scores the same positions as rmse; NaN steps are ignored. NaN if nothing is scored.
+    """
+    errors = _masked_time_errors(predictions, labels, kwargs.get('seq_mask'))
+    return np.median(errors) if errors.size else float('nan')
+
+
 @MetricsHelper.register(name='acc', direction=MetricsHelper.MAXIMIZE, overwrite=False)
 def acc_metric_function(predictions, labels, **kwargs):
     """Compute accuracy ratio metrics of the type predictions.
