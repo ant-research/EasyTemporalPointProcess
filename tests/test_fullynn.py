@@ -113,3 +113,45 @@ def test_predict_one_step_inside_no_grad(proper_marked_intensities):
         assert torch.isfinite(value).all()
         assert not value.requires_grad
     assert prediction[0].shape == prediction[1].shape == (1, 2)
+
+
+def test_multi_step_first_step_uses_one_step_intensity_and_window(monkeypatch):
+    torch.manual_seed(5)
+    config = ModelConfig.parse_from_yaml_config({
+        **make_model_config().get_yaml_config(),
+        'thinning': {'num_sample': 2, 'num_exp': 4, 'dtime_max': 3, 'num_step_gen': 1},
+    })
+    model = FullyNN(config).eval()
+    dtimes = torch.tensor([[0.0, 0.4, 1.7, 0.9]])
+    times = dtimes.cumsum(-1)
+    types = torch.tensor([[0, 1, 2, 1]])
+    mask = torch.ones_like(types, dtype=torch.bool)
+    captured = {}
+    real = model.compute_intensities_at_sample_times
+
+    def spy(t, d, k, samples, **kwargs):
+        captured.setdefault('calls', []).append((t.shape[1], kwargs.get('compute_last_step_only')))
+        return real(t, d, k, samples, **kwargs)
+
+    def spy_draw(t, d, k, boundary, fn, compute_last_step_only, **kw):
+        captured['window'] = boundary[:, -1].clone()
+        captured['history'] = (t.clone(), d.clone(), k.clone())
+        out = boundary[:, -1:, None].expand(-1, -1, 2) * 0.1
+        return out, torch.full_like(out, 0.5)
+
+    monkeypatch.setattr(model.event_sampler, 'draw_next_time_one_step', spy_draw)
+    model.compute_intensities_at_sample_times = spy
+    with torch.no_grad():
+        model.predict_multi_step_since_last_event(
+            time_seqs=times, time_delta_seqs=dtimes, type_seqs=types, seq_non_pad_mask=mask)
+        # The anchor of the first generated step is event index 2 (history 0..2).
+        t, d, k = captured['history']
+        assert t.shape[1] == 3
+        probe = torch.tensor([[[0.05, 0.3, 1.0, 2.5]]])
+        one = real(times[:, :3], dtimes[:, :3], types[:, :3], probe.expand(1, 3, 4).clone())
+        last_only = real(t, d, k, probe, compute_last_step_only=True)
+    torch.testing.assert_close(last_only[:, -1], one[:, -1])
+    torch.testing.assert_close(captured['window'], model._next_event_window(dtimes[:, :3])[:, -1])
+    # Same window as one-step prediction at that event (dt * dtime_max > dt + dtime_max here).
+    expected = torch.max(dtimes[:, 2] * 3, dtimes[:, 2] + 3)
+    torch.testing.assert_close(captured['window'], expected)

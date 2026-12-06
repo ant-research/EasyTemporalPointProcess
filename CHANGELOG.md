@@ -60,6 +60,16 @@
   IntensityFree computes survival in log space, preserving extreme-tail penalties.
 
 ### Fixed
+- Multi-step generation no longer appends a fake event at the thinning window
+  end for censored draws (no event in the window): censored streams are
+  continued from the window end with the history unchanged, so generated waits
+  are exact, strictly positive and strictly increasing, and the sample-weighted
+  mean no longer mixes boundary values with accepted times. If no event is found
+  within `max_censor_rounds + 1` windows (a defective next-event distribution,
+  e.g. FullyNN with a saturated hazard) the stream is terminated: its current and
+  remaining steps are NaN times with pad types, one `RuntimeWarning` is issued,
+  and the `rmse`/`acc` metrics skip those steps. Multi-step and one-step
+  prediction now share the same window, `max(dt * dtime_max, dt + dtime_max)`.
 - Forward multi-step prediction supports histories shorter than the generation
   horizon, right-aligning real observed labels with leading NaN time labels and
   padding type labels only for missing events; longer histories retain their labels.

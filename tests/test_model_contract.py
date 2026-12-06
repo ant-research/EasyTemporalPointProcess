@@ -77,10 +77,18 @@ def test_model_contract(name, check, model_config_factory, contract_batch, contr
                       else model.predict_multi_step_since_last_event(**batch))
         shape = (2, batch['type_seqs'].shape[1] - 1) if check == 'one_step' else (2, 2)
         assert len(result) == (2 if check == 'one_step' else 4)
+        # A defective next-event distribution (FullyNN's saturated hazard) may
+        # terminate generated streams: NaN dtimes with pad types, FullyNN only.
+        terminated = torch.zeros(shape, dtype=torch.bool)
+        if check == 'multi_step' and name == 'FullyNN':
+            terminated = torch.isnan(result[0])
+            assert torch.equal(terminated, result[1] == model.pad_token_id)
         for tensor in result:
-            assert tensor.shape == shape and torch.isfinite(tensor).all()
-        assert (result[0] >= 0).all()
-        assert ((result[1] >= 0) & (result[1] < 3)).all()
+            assert tensor.shape == shape
+        assert torch.isfinite(result[0][~terminated]).all()
+        assert all(torch.isfinite(t).all() for t in result[1:])
+        assert (result[0][~terminated] >= 0).all()
+        assert ((result[1][~terminated] >= 0) & (result[1][~terminated] < 3)).all()
         if check == 'multi_step':
             for row, length in enumerate(batch['seq_non_pad_mask'].sum(-1).tolist()):
                 torch.testing.assert_close(result[2][row], batch['time_delta_seqs'][row, length-2:length])
