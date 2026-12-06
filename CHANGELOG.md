@@ -7,6 +7,14 @@
   prepends to every sequence an event at the observation start with the type id `num_event_types + 1`, so the
   first real event is scored by every model. `num_event_types_pad` grows by one, the optional per-sequence
   `window_start` column sets the BOS time (default 0), and data no longer need to start at time 0.
+- Set-valued and multiset marks in the models (`model_config.set_marks`, default off and bit-identical when
+  off; `set_distribution: count | bernoulli`, `set_pooling: mean | sum`): the embedding of a group is the pooled
+  embedding of its elements (`SetMarkEmbedding`), the likelihood of a group event is
+  `log lambda(t) + log p(X | t, H)` with exact conditioned-on-non-empty Poisson-count (multiset) or Bernoulli
+  (set) terms built from the model's per-type intensities (one hook in `compute_loglikelihood`) and a causal GRU
+  head, one-step prediction appends the predicted counts per mark, and the metrics `set_f1`, `set_jaccard` and
+  `set_exact`. Not supported by S2P2, IntensityFree and FullyNN; multi-step generation, `forecast()`,
+  `score_mask` and sets of structured triples raise `NotImplementedError`.
 
 ### Fixed
 - `data_specs.padding_side: left` no longer changes results: every model's `loglike_loss` scored the first real

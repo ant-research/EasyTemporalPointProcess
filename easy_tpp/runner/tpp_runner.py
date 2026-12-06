@@ -325,8 +325,8 @@ class TPPRunner(Runner):
             time_scale = self._data_loader.time_scale
             epoch_pred[PredOutputIndex.TimePredIndex] = \
                 epoch_pred[PredOutputIndex.TimePredIndex] * time_scale
-            # Structured marks append (subject, object) to predictions and labels.
-            n_struct = 2 if len(epoch_label) > 2 else 0
+            # Structured marks append (subject, object), set marks the predicted counts, to predictions and labels.
+            n_struct = len(epoch_label) - 2
             if len(epoch_pred) - n_struct > 2:
                 # Optional quadrature median is another interval prediction.
                 epoch_pred[2] = epoch_pred[2] * time_scale

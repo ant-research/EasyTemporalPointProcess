@@ -116,6 +116,7 @@ class IntensityFree(BaseModel):
 
     forecast_intensity = False
     supports_tie_head = True
+    supports_set_marks = False  # no per-type intensities
 
     def __init__(self, model_config):
         """Initialize the model

@@ -36,6 +36,7 @@ class IntensityNet(nn.Module):
 
 class S2P2(BaseModel):
     supports_structured_marks = False  # no layer_type_emb to extend (v1)
+    supports_set_marks = False
 
     def __init__(self, model_config):
         """Initialize the model

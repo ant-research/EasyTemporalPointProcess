@@ -270,6 +270,69 @@ embedding) and raises a ``ValueError``; set-valued fields raise
 regrouped histories use the flat embedding (a warning is issued once).
 
 
+.. _set-marks:
+
+Set-valued and multiset marks
+-----------------------------
+
+Groups of simultaneous events (``tie_policy: group``, see above) can be modelled as one event
+whose mark is a set or multiset of flat marks. Set ``model_config.set_marks: true`` (default
+``false``; everything else is unchanged and bit-identical when it is off). The batch must carry
+``type_set_seqs`` and ``set_mask`` ([batch, len, max_set_size]); batches without them are scored by
+the flat likelihood. Models: all except S2P2, IntensityFree and FullyNN (they need a mark
+embedding and per-type intensities at the events); ``set_marks`` cannot be combined with
+``structured_marks``, and sets of structured triples (3-D subject/predicate/object fields) raise
+``NotImplementedError``.
+
+Keys: ``model_config.set_distribution`` (``count``, the default: multisets; ``bernoulli``: sets
+without repeated marks, data with a repeated mark raise ``ValueError``) and
+``model_config.set_pooling`` (``mean``, the default, or ``sum``).
+
+*Input.* ``layer_type_emb`` becomes a ``SetMarkEmbedding`` (an ``nn.Embedding`` with the same
+``weight``). The model's own lookups of the bound ``type_seqs`` return the mean (or sum) of the
+embeddings of the elements of each group, so singleton groups embed as the flat mark.
+
+*Likelihood.* With the model's own per-type intensities ``lambda_k(t | H)``,
+``lambda = sum_k lambda_k`` and ``p_k = lambda_k / lambda``, a group ``X`` at time ``t`` has the
+exact likelihood, conditioned on a non-empty group::
+
+    log L = sum_i [ log lambda(t_i) + log p(X_i | t_i, H_i) ] - integral of lambda
+
+``count`` (``n_k`` = multiplicity of mark ``k``): independent Poisson counts conditioned on a
+non-empty group::
+
+    mu_k     = p_k * s(h)                                (s(h) > 0: expected group size, exp of a linear head)
+    log p(n) = sum_k [ n_k log mu_k - mu_k - log n_k! ] - log(1 - exp(-s(h)))
+
+``bernoulli``::
+
+    q_k      = sigmoid( b_k(h) + log p_k )
+    log p(X) = sum_k [ x_k log q_k + (1 - x_k) log(1 - q_k) ] - log(1 - prod_k (1 - q_k))
+
+``h`` is the state of a causal GRU over the pooled event embeddings and ``log1p`` gaps before
+the event. A singleton group reduces to the flat mark term ``log p_k`` plus a term that depends
+only on the size head. The window term of ``loglike_window: observation`` is unchanged; ``score_mask``
+raises ``NotImplementedError``. The model's ``compute_loglikelihood`` records the per-type
+intensities of the scored events when it is called in set mode (one hook, no per-model code). The
+two parts of the loss of the last call are in ``model.last_loss_parts`` (``base``, ``set``).
+
+*Prediction.* ``predict_one_step_at_every_event`` appends a tensor [batch, len - 1, num_event_types]
+of predicted counts per mark (the last element of the tuple): ``count``: ``round(mu_k)``, or just
+the predicted mark when all are zero; ``bernoulli``: ``{k : q_k >= 1/2}`` together with the
+predicted mark; intensities are evaluated at the predicted inter-event time. The runner adds the
+true counts to the labels; register ``set_f1`` (micro F1 over marks, ``2 sum min / (sum pred + sum
+true)``), ``set_jaccard`` (mean of ``sum min / sum max``) and ``set_exact`` under
+``trainer_config.metrics``. Multi-step generation and ``forecast()`` raise ``NotImplementedError``.
+
+.. code-block:: yaml
+
+    data_config:
+      tie_policy: group
+    model_config:
+      set_marks: true
+      set_distribution: count     # or bernoulli (sets)
+
+
 Time rescaling
 --------------
 

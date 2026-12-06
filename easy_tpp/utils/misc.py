@@ -203,7 +203,7 @@ def array_pad_cols(arr, max_num_cols, pad_index):
     Returns:
         np.array: the padded array.
     """
-    res = np.ones((arr.shape[0], max_num_cols)) * pad_index
+    res = np.ones((arr.shape[0], max_num_cols) + arr.shape[2:]) * pad_index
 
     res[:, :arr.shape[1]] = arr
 
