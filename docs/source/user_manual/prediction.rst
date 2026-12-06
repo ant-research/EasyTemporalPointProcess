@@ -45,6 +45,18 @@ computes ``integral_0^W S(t) dt`` for the mean. Padded prediction positions
 are zero and never reach the intensity API.
 
 Thinning estimates this same time mean with ``num_sample`` random draws.
+A single draw (``num_sample: 1``) is one sample from the predictive
+distribution, so RMSE then includes the predictive variance as well as the
+error of the mean. The packaged model presets therefore use
+``thinning.num_sample: 20``, which averages 20 draws per position; the schema
+default is unchanged, so configs that set ``num_sample`` themselves (or none)
+keep their behaviour. The trade-off is cost: the thinning samples and
+intensity queries scale with ``num_sample`` (proposal chunking by ``num_exp``
+bounds memory per query, but peak memory and time still grow), and the same
+sampler runs at every validation epoch, so lower ``num_sample`` or increase
+``valid_freq`` if validation is slow. For a deterministic, noise-free
+estimate of the same mean, use the quadrature predictor described here
+instead of raising ``num_sample`` further.
 With sufficiently fine quadrature and valid thinning bounds, differences
 in time means reflect Monte Carlo noise. Finite quadrature also introduces
 integration error: increase ``quadrature_points`` to check convergence,

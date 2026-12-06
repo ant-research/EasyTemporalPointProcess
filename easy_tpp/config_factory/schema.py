@@ -56,6 +56,7 @@ class TrainerConfig:
     batch_size: int = 256
     max_epoch: int = 10
     early_stopping_patience: Optional[int] = None
+    early_stopping_unit: str = 'validations'  # validations | epochs
     shuffle: bool = False
     optimizer: str = 'adam'
     learning_rate: float = 1.e-3
@@ -65,6 +66,9 @@ class TrainerConfig:
     metrics: Optional[List[str]] = field(default_factory=lambda: ['acc', 'rmse'])
 
     def __post_init__(self):
+        if self.early_stopping_unit not in ('validations', 'epochs'):
+            raise ValueError("trainer_config.early_stopping_unit must be 'validations' or 'epochs', "
+                             f"got {self.early_stopping_unit!r}")
         if self.grad_clip_norm is not None and not self.grad_clip_norm > 0:
             raise ValueError('trainer_config.grad_clip_norm must be None or > 0')
 

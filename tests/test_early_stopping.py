@@ -15,6 +15,24 @@ from easy_tpp.utils import RunnerPhase
     (None, 1, 12, [-5., -6., -4., -4., -7.], 2),
 ])
 def test_early_stopping(patience, valid_freq, expected_epochs, validation_values, expected_saves):
+    _run_early_stopping(patience, valid_freq, expected_epochs, validation_values, expected_saves)
+
+
+@pytest.mark.parametrize('patience,valid_freq,expected_epochs,validation_values,expected_saves', [
+    (4, 2, 5, [-5., -5., -5.], 1),  # Validations at 0, 2, 4: 4 epochs stalled at epoch 4.
+    (3, 2, 5, [-5., -5., -5.], 1),  # Checked only at validation points: epoch 4, not 3.
+    (1, 2, 3, [-5., -5., -5.], 1),
+    (4, 2, 9, [-5., -6., -4., -4., -7.], 2),  # Best at epoch 4, stalled 4 epochs at epoch 8.
+    (None, 2, 12, [-5., -5., -5.], 1),
+])
+def test_early_stopping_epochs_unit(patience, valid_freq, expected_epochs, validation_values,
+                                    expected_saves):
+    _run_early_stopping(patience, valid_freq, expected_epochs, validation_values, expected_saves,
+                        unit='epochs')
+
+
+def _run_early_stopping(patience, valid_freq, expected_epochs, validation_values, expected_saves,
+                        unit=None):
     validation_values = iter(validation_values + [-8.] * 12)
     tracker = SimpleNamespace(current_best={'loglike': float('-inf')}, episode_best=None)
 
@@ -40,7 +58,8 @@ def test_early_stopping(patience, valid_freq, expected_epochs, validation_values
     runner = SimpleNamespace(
         runner_config=SimpleNamespace(
             trainer_config=SimpleNamespace(max_epoch=12, valid_freq=valid_freq,
-                                           early_stopping_patience=patience),
+                                           early_stopping_patience=patience,
+                                           **({} if unit is None else {'early_stopping_unit': unit})),
             base_config=SimpleNamespace(specs={'saved_model_dir': 'unused'})),
         model_wrapper=Mock(), metrics_tracker=tracker,
         run_one_epoch=Mock(side_effect=run_one_epoch), _save_model=Mock())
@@ -59,8 +78,19 @@ def test_early_stopping(patience, valid_freq, expected_epochs, validation_values
     else:
         assert len(stop_messages) == 1
         assert f'epoch {expected_epochs - 1}' in stop_messages[0]
-        assert f'{patience} consecutive validations' in stop_messages[0]
-        assert f'{valid_freq * patience} epochs since the last improvement' in stop_messages[0]
+        if unit == 'epochs':
+            assert f'patience {patience} epochs' in stop_messages[0]
+        else:
+            assert f'{patience} consecutive validations' in stop_messages[0]
+            assert f'{valid_freq * patience} epochs since the last improvement' in stop_messages[0]
+
+
+def test_early_stopping_unit_validation():
+    from easy_tpp.config_factory.schema import TrainerConfig
+    assert TrainerConfig().early_stopping_unit == 'validations'
+    assert TrainerConfig(early_stopping_unit='epochs').early_stopping_unit == 'epochs'
+    with pytest.raises(ValueError, match='early_stopping_unit'):
+        TrainerConfig(early_stopping_unit='batches')
 
 
 @pytest.mark.parametrize('clip_norm', [None, 1.0])

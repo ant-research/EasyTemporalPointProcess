@@ -169,6 +169,10 @@ def test_schema_unknown_key_suggestions(cls, values, path, suggestion):
 
 def test_schema_coercion():
     assert TrainerConfig().early_stopping_patience is None
+    assert TrainerConfig().early_stopping_unit == 'validations'
+    assert TrainerConfig(early_stopping_unit='epochs').early_stopping_unit == 'epochs'
+    with pytest.raises(ValueError, match='early_stopping_unit'):
+        TrainerConfig(early_stopping_unit='steps')
     trainer = TrainerConfig(learning_rate='1e-3', max_epoch='5', shuffle='true',
                             early_stopping_patience='2')
     assert trainer.learning_rate == 0.001
@@ -220,6 +224,7 @@ def test_every_preset(model, dataset, tmp_path, runner_config_setup):
         assert config.trainer_config.gpu == -1
         assert config.model_config.thinning is not None
         assert config.model_config.thinning.num_samples_boundary == 21
+        assert config.model_config.thinning.num_sample == 20
         if f'{model}_train' in EXAMPLES:
             expected = EXAMPLES[f'{model}_train']
             trainer_values = OmegaConf.to_container(expected.trainer_config, resolve=True)
@@ -238,6 +243,8 @@ def test_every_preset(model, dataset, tmp_path, runner_config_setup):
                 values['thinning']['num_samples_boundary'] = 21
             else:
                 values['thinning'] = ThinningConfig().get_yaml_config()
+            # Presets average 20 thinning draws; legacy examples use one.
+            values['thinning']['num_sample'] = 20
             expected_model = ModelConfig(**values).get_yaml_config()
             for key in ('training', 'event_pad_index', 'num_event_types',
                         'num_event_types_pad', 'model_id', 'gpu', 'max_len'):

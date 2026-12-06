@@ -25,7 +25,7 @@ model_config:
     relative_time: True  # If True, predicts the scaling factor to be applied to the dynamics between each pair of subsequent events. See Sec. 3.3 of the paper.
   thinning:
     num_seq: 10
-    num_sample: 1
+    num_sample: 20
     num_exp: 500
     look_ahead_time: 10
     patience_counter: 5

@@ -107,6 +107,7 @@ class TPPRunner(Runner):
         """
         test_loader = kwargs.get('test_loader')
         patience = getattr(self.runner_config.trainer_config, 'early_stopping_patience', None)
+        unit = getattr(self.runner_config.trainer_config, 'early_stopping_unit', 'validations')
         validations_without_improvement = 0
         last_improvement_epoch = -1
         for i in range(self.runner_config.trainer_config.max_epoch):
@@ -144,11 +145,16 @@ class TPPRunner(Runner):
                     logger.info(message)
 
                 logger.info(message_valid)
-                if patience is not None and validations_without_improvement >= patience and not updated:
+                if unit == 'epochs':
+                    stalled = i - last_improvement_epoch
+                else:
+                    stalled = validations_without_improvement
+                if patience is not None and stalled >= patience and not updated:
                     logger.info(
                         f"Early stopping at epoch {i}: validation loglike has not improved "
                         f"for {validations_without_improvement} consecutive validations "
-                        f"({i - last_improvement_epoch} epochs since the last improvement)."
+                        f"({i - last_improvement_epoch} epochs since the last improvement; "
+                        f"patience {patience} {unit})."
                     )
                     break
 

@@ -2,7 +2,15 @@
 
 ## Unreleased
 
+### Changed
+- Packaged model presets set `thinning.num_sample: 20` so one-step time
+  predictions average several draws instead of a single random sample; the
+  schema default is unchanged.
+
 ### Added
+- `trainer_config.early_stopping_unit` (`validations` default, or `epochs`)
+  selects whether `early_stopping_patience` counts validations or epochs since
+  the last improvement.
 - `BaseModel.forecast` and `ForecastResult` provide survival-conditioned
   time-point forecasts, marked sample paths, occurrence probabilities, count
   and waiting-time quantiles, original-unit outputs, and seeded sampling.
