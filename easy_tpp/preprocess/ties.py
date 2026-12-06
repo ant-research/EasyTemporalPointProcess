@@ -9,18 +9,18 @@ from typing import Dict, List, Optional
 
 import numpy as np
 
+from easy_tpp.preprocess.structured import ID_FIELDS, as_list, group_tie_statistics, sort_event  # noqa: F401
+
 TIE_POLICIES = ('keep', 'error', 'jitter', 'epsilon', 'group')
 TIE_ORDERS = ('original', 'type')
 # Per-event fields that must follow a reordering of events inside a tie group.
-ALIGNED_FIELDS = ('type_event', 'score_mask')
+ALIGNED_FIELDS = ('type_event', 'score_mask', 'subject', 'predicate', 'object', 'text')
 
 
 def validate_tie_options(policy='keep', resolution=None, epsilon=None, order='original', seed=0):
-    """Validate tie options; raise ValueError (or NotImplementedError for 'group')."""
+    """Validate tie options; raise ValueError."""
     if policy not in TIE_POLICIES:
         raise ValueError(f"tie_policy must be one of {TIE_POLICIES}, got {policy!r}")
-    if policy == 'group':
-        raise NotImplementedError('tie_policy group requires set-valued marks, see #155')
     if order not in TIE_ORDERS:
         raise ValueError(f"tie_order must be one of {TIE_ORDERS}, got {order!r}")
     if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
@@ -37,7 +37,11 @@ def _n_events(record):
     """Number of events subject to tie handling (a trailing -1 end marker is excluded)."""
     types = record['type_event']
     n = len(record['time_since_start'])
-    return n - 1 if n and types and types[-1] == -1 else n
+    if n and types:
+        last = types[-1]
+        if last == -1 or (isinstance(last, (list, tuple)) and len(last) == 1 and last[0] == -1):
+            return n - 1
+    return n
 
 
 def _groups(times, n):
@@ -136,8 +140,53 @@ def _resolve_sequence(record, index, policy, resolution, epsilon, order, seed):
     return result
 
 
+def _group_sequence(record, mark_key):
+    """Merge events with equal timestamps into one event with list-valued fields (multiset)."""
+    times = record['time_since_start']
+    total = len(times)
+    n = _n_events(record)
+    fields = [f for f in ID_FIELDS if record.get(f) is not None]
+    has_text = record.get('text') is not None
+    new_times, merged, texts, scores = [], {f: [] for f in fields}, [], []
+    merged_any = False
+    i = 0
+    while i < total:
+        j = i + 1
+        while i < n and j < n and times[j] == times[i]:
+            j += 1
+        merged_any |= j - i > 1
+        event = {f: [x for k in range(i, j) for x in as_list(record[f][k])] for f in fields}
+        if has_text:
+            event['text'] = [x for k in range(i, j) for x in as_list(record['text'][k])]
+        event = sort_event(event, mark_key)
+        for f in fields:
+            merged[f].append(event[f])
+        if has_text:
+            texts.append(event['text'])
+        if record.get('score_mask') is not None:
+            scores.append(any(record['score_mask'][i:j]))
+        new_times.append(times[i])
+        i = j
+    result = dict(record)
+    result.update(merged)
+    result['time_since_start'] = new_times
+    if has_text:
+        result['text'] = texts
+    if record.get('score_mask') is not None:
+        result['score_mask'] = scores
+    deltas = list(record['time_since_last_event'])
+    if merged_any:
+        deltas = deltas[:1] + [new_times[k] - new_times[k - 1] for k in range(1, len(new_times))]
+        deltas = deltas[:len(new_times)]
+    result['time_since_last_event'] = deltas
+    if 'seq_len' in record:
+        result['seq_len'] = len(new_times)
+    return result
+
+
 def apply_tie_policy(records: List[Dict], policy='keep', resolution: Optional[float] = None,
-                     epsilon: Optional[float] = None, order='original', seed=0) -> List[Dict]:
+                     epsilon: Optional[float] = None, order='original', seed=0,
+                     mark_key='type_event') -> List[Dict]:
     """Return records with simultaneous events handled according to ``policy``.
 
     keep: unchanged. error: ValueError when any tie exists. jitter: the first event
@@ -145,6 +194,14 @@ def apply_tie_policy(records: List[Dict], policy='keep', resolution: Optional[fl
     [t, t + min(resolution, gap to next distinct time)). epsilon: the k-th event of a
     group moves to t + k * epsilon. Records without ties are returned unchanged
     (same objects). time_since_last_event is recomputed; the first entry is kept.
+
+    group: events with equal timestamps become ONE event whose per-event fields (type_event,
+    subject, predicate, object, text) are lists, keeping multiplicities (multiset: repeated
+    identical marks/triples stay repeated). Every event of every record becomes list-valued
+    (singletons are one-element lists). Elements are sorted by (mark, subject, object, ...) where
+    mark is ``mark_key`` ('type_event' or 'predicate'); text follows its element when it has
+    one entry per element, else groups are concatenated in event order. score_mask of a group is
+    the ANY of its members; window_end is unchanged; time_since_last_event is recomputed.
     """
     validate_tie_options(policy, resolution, epsilon, order, seed)
     if policy == 'keep':
@@ -155,6 +212,8 @@ def apply_tie_policy(records: List[Dict], policy='keep', resolution: Optional[fl
             raise ValueError(f"Simultaneous events found (tie_policy='error'): {format_tie_statistics(stats)}; "
                              f"first offending sequence index {stats['first_tied_sequence']}")
         return records
+    if policy == 'group':
+        return [_group_sequence(record, mark_key) for record in records]
     out = []
     for index, record in enumerate(records):
         n = _n_events(record)

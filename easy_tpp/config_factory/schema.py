@@ -34,6 +34,18 @@ class DataSpecs:
     model_input_names: Optional[List[str]] = None
     rescale_time: bool = False
     time_scale: Optional[float] = None
+    # structured / set-valued events; the padding id of each field is its vocabulary size
+    dim_subject: Optional[int] = None
+    dim_object: Optional[int] = None
+    dim_entity: Optional[int] = None  # shared subject/object vocabulary
+    dim_predicate: Optional[int] = None
+    mark_projection: str = 'type_event'  # type_event | predicate: field behind the flat type_seqs
+    max_set_size: Optional[int] = None  # larger sets are truncated (one warning per split)
+
+    def __post_init__(self):
+        from easy_tpp.preprocess.structured import validate_structured_specs
+        validate_structured_specs(self.dim_subject, self.dim_object, self.dim_entity, self.dim_predicate,
+                                  self.mark_projection, self.max_set_size)
 
 
 @dataclass
@@ -45,7 +57,7 @@ class DataConfig:
     source: str = 'auto'  # auto | hub | json | jsonl | pkl
     data_specs: DataSpecs = field(default_factory=DataSpecs)
     specs: Optional[DataSpecs] = None  # public constructor alias
-    tie_policy: str = 'keep'  # keep | error | jitter | epsilon (group is reserved)
+    tie_policy: str = 'keep'  # keep | error | jitter | epsilon | group
     tie_resolution: Optional[float] = None  # jitter window; required for jitter
     tie_epsilon: Optional[float] = None  # spacing for epsilon; required for epsilon
     tie_order: str = 'original'  # original | type
@@ -188,6 +200,6 @@ def validate(schema, values, section):
         except OmegaConfBaseException as exc:
             raise ValueError(f'Invalid value for {section}.{key}: {exc}') from exc
     validated = OmegaConf.to_container(result, resolve=True)
-    if schema in (TrainerConfig, ThinningConfig, ModelConfig, DataConfig):
+    if schema in (TrainerConfig, ThinningConfig, ModelConfig, DataConfig, DataSpecs):
         schema(**validated)
     return validated

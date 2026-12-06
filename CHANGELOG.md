@@ -14,7 +14,18 @@
   schema default is unchanged.
 
 ### Added
-- `data_config.tie_policy` (`keep` default | `error` | `jitter` | `epsilon`; `group` is reserved) with
+- Data format for structured and set-valued events (data only; models still see the flat projection).
+  Optional record fields: `type` (alias of `type_event`), `subject`/`predicate`/`object` (an int per event, or
+  equally long lists for a set of triples), `type_event` as a list of ints (set/multiset of marks) and `text`.
+  New `data_specs` keys `dim_subject`, `dim_object`, `dim_entity` (shared vocabulary), `dim_predicate`,
+  `mark_projection` (`type_event` | `predicate`) and `max_set_size`; the padding id of each field is its
+  vocabulary size. Batches gain `subject_seqs`/`predicate_seqs`/`object_seqs` ([B, L] or [B, L, M]),
+  `type_set_seqs`, `set_mask`, `set_size` and `text` (python lists, never tensorised) only when such fields are
+  present; flat data produces identical batches.
+- `tie_policy: group`: events with equal timestamps become one event with list-valued fields, keeping
+  multiplicities (multiset) in canonical order; `group_tie_statistics` reports group sizes and multiplicities
+  (`TPPDataLoader.tie_stats[...]['groups']`). `time_split` slices the new per-event fields.
+- `data_config.tie_policy` (`keep` default | `error` | `jitter` | `epsilon` | `group`) with
   `tie_resolution`, `tie_epsilon`, `tie_order` (`original` | `type`) and `tie_seed`: handles simultaneous
   events in every split before tokenization and rescaling. `keep` logs one warning per split with tie
   statistics; per-split statistics are available as `TPPDataLoader.tie_stats`. See `easy_tpp/preprocess/ties.py`.

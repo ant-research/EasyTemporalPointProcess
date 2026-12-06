@@ -48,9 +48,10 @@ def test_error_reports_first_sequence():
     assert apply_tie_policy(clean, 'error') is clean
 
 
-def test_group_not_implemented():
-    with pytest.raises(NotImplementedError, match='#155'):
-        apply_tie_policy(tied_records(), 'group')
+def test_group_merges_ties():
+    out = apply_tie_policy(tied_records(), 'group')
+    assert out[1]['time_since_start'] == [0., 1., 4., 6.]
+    assert out[1]['type_event'] == [[0], [0, 1, 2], [0, 1], [2]]
 
 
 def test_jitter_properties():
@@ -119,8 +120,7 @@ def test_config_validation():
                 dict(tie_policy='jitter', tie_resolution=-1.), dict(tie_order='x'), dict(tie_seed=-1)):
         with pytest.raises(ValueError):
             DataConfig(train_dir='a.json', **bad)
-    with pytest.raises(NotImplementedError):
-        DataConfig(train_dir='a.json', tie_policy='group')
+    assert DataConfig(train_dir='a.json', tie_policy='group').tie_policy == 'group'
     cfg = DataConfig(train_dir='a.json', tie_policy='jitter', tie_resolution=0.1, tie_seed=5)
     again = DataConfig.parse_from_yaml_config(cfg.get_yaml_config())
     assert (again.tie_policy, again.tie_resolution, again.tie_seed) == ('jitter', 0.1, 5)

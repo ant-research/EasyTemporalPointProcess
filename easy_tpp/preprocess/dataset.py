@@ -9,6 +9,10 @@ from easy_tpp.preprocess.event_tokenizer import EventTokenizer
 from easy_tpp.utils import py_assert
 
 
+# data-dict columns of structured events; text_seqs is batched under the key 'text'
+STRUCTURED_BATCH_KEYS = ('subject_seqs', 'predicate_seqs', 'object_seqs', 'type_set_seqs', 'text_seqs')
+
+
 class TPPDataset(Dataset):
     def __init__(self, data: Dict):
         self.data_dict = data
@@ -18,6 +22,11 @@ class TPPDataset(Dataset):
         self.window_end = self.data_dict.get('window_end')
         if self.window_end is not None and len(self.window_end) != len(self.time_seqs):
             raise ValueError('window_end must contain one value per sequence')
+        # optional structured / set-valued fields; absent for flat data
+        self.structured = {key: self.data_dict[key] for key in STRUCTURED_BATCH_KEYS if key in self.data_dict}
+        for key, value in self.structured.items():
+            if len(value) != len(self.time_seqs):
+                raise ValueError(f'{key} must contain one entry per sequence')
 
     def __len__(self):
         """
@@ -50,6 +59,8 @@ class TPPDataset(Dataset):
         for key in ('score_mask', 'score_start'):
             if key in self.data_dict:
                 item[key] = self.data_dict[key][idx]
+        for key, value in self.structured.items():
+            item['text' if key == 'text_seqs' else key] = value[idx]
         return item
 
     def get_dt_stats(self, exclude_ties=False, tie_tolerance=0.0):

@@ -106,13 +106,70 @@ lets you choose how to handle them with ``data_config.tie_policy``:
 * ``epsilon``: the k-th event of a group moves to ``t + k * tie_epsilon``
   (required); a ``ValueError`` is raised if the group would reach the next
   distinct time.
-* ``group`` is reserved for set-valued marks and currently raises
-  ``NotImplementedError``.
+* ``group``: events with an identical timestamp are merged into one event whose
+  per-event fields become lists; see :ref:`structured-events` below.
 
 ``tie_order`` (``original`` or ``type``) sets the order inside a group. The
 policy is applied to every split before tokenization and time rescaling, and
 the statistics are stored in ``TPPDataLoader.tie_stats``. Policies change the
 data, so metrics are not comparable across policies.
+
+
+.. _structured-events:
+
+Structured and set-valued events
+--------------------------------
+
+Besides the flat integer mark ``type_event``, records may carry optional
+per-event fields (all optional, flat data is unaffected):
+
+* ``type`` is accepted as an alias of ``type_event`` (an error if both are
+  present and differ).
+* ``subject``, ``predicate``, ``object``: one integer per event, or, for a set
+  of triples at one time, equally long lists (element ``j`` is the triple
+  ``(subject[j], predicate[j], object[j])``).
+* ``type_event`` may also be a list of integers per event (a set or multiset of
+  flat marks).
+* ``text``: a string per event, or a list of strings for set events. It is
+  carried as a Python list per sequence and never tensorised.
+
+Within one column an event is either always an integer or always a list
+(write singletons as one-element lists when a column holds sets). Set events
+must be non-empty. Without ``type_event`` the predicate is the flat mark.
+
+``data_specs`` keys: ``dim_subject`` and ``dim_object`` (or ``dim_entity`` for a
+shared vocabulary; mutually exclusive with the other two), ``dim_predicate``,
+``mark_projection`` (``type_event``, default, or ``predicate``) and
+``max_set_size`` (larger sets keep the first elements after the canonical sort;
+one warning per split). The vocabulary size of a field is also its padding id,
+like ``pad_token_id = num_event_types``; declare the size of every field present
+in the data. Ids must lie in ``[0, size)`` (``-1`` is tolerated as an end marker).
+
+Elements of a set event are sorted canonically by (projected mark, subject,
+object, predicate, type); repeated identical elements are kept (multiset).
+
+Batches contain, only when the fields exist: ``subject_seqs``,
+``predicate_seqs``, ``object_seqs`` ([B, L] for one id per event, [B, L, M] for
+sets), ``type_set_seqs`` [B, L, M] for set-valued ``type_event``, ``set_mask``
+[B, L, M] (bool), ``set_size`` [B, L] and ``text`` (list of lists, not padded).
+The model-facing ``type_seqs`` stays [B, L] integers: it is the projected field
+(``type_event`` or, with ``mark_projection: predicate``, the predicate), and for
+set events the first element after the canonical sort. It is a representative
+id only. Models currently use this flat projection alone; the extra batch keys
+are ignored until structured likelihoods and embeddings land.
+
+``tie_policy: group`` merges events with equal timestamps into one event.
+Multiplicities are kept, so the group ``{a, a, b}`` stays three elements, ordered
+canonically; ``time_since_last_event`` is recomputed; the ``score_mask`` of a group
+is true if any member is scored (``any``); ``window_end`` is unchanged; ``text``
+follows its element (or is concatenated in event order when it has one entry per
+event). With ``group`` every event becomes list-valued, so ``type_set_seqs``,
+``set_mask`` and ``set_size`` are produced even for flat data. Group sizes and
+multiplicities are reported in ``TPPDataLoader.tie_stats['splits'][split]['groups']``
+(also available as ``easy_tpp.preprocess.structured.group_tie_statistics``).
+Use ``group`` for truly concurrent, unordered events; use ``keep`` with a tie
+head or ``jitter`` when the order is real and only the time is rounded.
+``time_split`` slices the new per-event fields together with the events.
 
 
 Time rescaling
