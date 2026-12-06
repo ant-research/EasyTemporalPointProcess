@@ -2,9 +2,12 @@ from collections import OrderedDict
 import json
 from pathlib import Path
 
+import numpy as np
+
 from easy_tpp.runner.base_runner import Runner
 from easy_tpp.utils import RunnerPhase, logger, MetricsHelper, MetricsTracker, concat_element, save_pickle
 from easy_tpp.utils.const import Backend, PredOutputIndex
+from easy_tpp.utils.metrics import compute_baseline_stats
 
 
 @Runner.register(name='std_tpp')
@@ -172,7 +175,9 @@ class TPPRunner(Runner):
             dict: metrics dict.
         """
 
-        eval_metrics = self.run_one_epoch(data_loader, RunnerPhase.VALIDATE)
+        report_baselines = bool(getattr(self.runner_config.trainer_config, 'report_baselines', False))
+        eval_metrics = self.run_one_epoch(data_loader, RunnerPhase.VALIDATE, with_baselines=report_baselines)
+        baselines = eval_metrics.pop('baselines', None)
 
         self.model_wrapper.write_summary(0, eval_metrics, RunnerPhase.VALIDATE)
 
@@ -181,6 +186,10 @@ class TPPRunner(Runner):
         message = f"Evaluation result: " + MetricsHelper.metrics_dict_to_str(eval_metrics)
 
         logger.info(message)
+        if baselines is not None:
+            eval_metrics['baselines'] = baselines
+            for name, values in baselines.items():
+                logger.info(f"Baseline {name}: " + MetricsHelper.metrics_dict_to_str(values))
 
         return eval_metrics
 
@@ -200,7 +209,44 @@ class TPPRunner(Runner):
 
         return
 
-    def run_one_epoch(self, data_loader, phase, epoch=None):
+    def _training_baseline_stats(self):
+        """Baseline constants from the training split only, in original units; cached."""
+        if getattr(self, '_baseline_stats', None) is None:
+            dataset = self._data_loader.train_loader().dataset
+            stats = compute_baseline_stats(dataset.time_delta_seqs, dataset.type_seqs)
+            if getattr(self._data_loader, 'rescale_time', False) \
+                    and getattr(self._data_loader, 'time_scale', None) is not None:
+                for key in ('mean_dtime', 'median_dtime'):
+                    stats[key] *= self._data_loader.time_scale
+            self._baseline_stats = stats
+        return self._baseline_stats
+
+    def _baseline_metrics(self, epoch_label, epoch_mask):
+        """Score constant training-split predictors with the configured metrics at the same positions."""
+        if getattr(self, 'metric_functions', None) is None:
+            return {}
+        stats = self._training_baseline_stats()
+        time_label = epoch_label[PredOutputIndex.TimePredIndex]
+        type_label = epoch_label[PredOutputIndex.TypePredIndex]
+        constants = {
+            'train_mean': (stats['mean_dtime'], None),
+            'train_median': (stats['median_dtime'], None),
+            'train_mode_type': (None, stats['mode_type']),
+        }
+        result = {}
+        for name, (dtime, mark) in constants.items():
+            if dtime is None and mark is None:
+                continue
+            preds = [np.full(np.shape(time_label), np.nan if dtime is None else dtime),
+                     np.full(np.shape(type_label), -1 if mark is None else mark)]
+            scores = self.metric_functions(preds, epoch_label, seq_mask=epoch_mask)
+            keep = ('acc',) if dtime is None else ('rmse', 'mae', 'medae')
+            scores = {key: value for key, value in scores.items() if key in keep}
+            if scores:
+                result[name] = scores
+        return result
+
+    def run_one_epoch(self, data_loader, phase, epoch=None, with_baselines=False):
         """Run one complete epoch.
 
         Args:
@@ -286,6 +332,8 @@ class TPPRunner(Runner):
 
         if pred_exists and label_exists:
             metrics_dict.update(self.metric_functions(epoch_pred, epoch_label, seq_mask=epoch_mask))
+            if with_baselines:
+                metrics_dict['baselines'] = self._baseline_metrics(epoch_label, epoch_mask)
 
         if phase == RunnerPhase.PREDICT:
             metrics_dict.update({'pred': epoch_pred, 'label': epoch_label})
