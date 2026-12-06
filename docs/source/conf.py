@@ -8,7 +8,7 @@ sys.path.insert(0, str(REPO_ROOT))
 project = "EasyTPP"
 copyright = "2026, Machine Intelligence, Alipay"
 author = "Machine Intelligence, Alipay"
-version = release = "0.6.0"
+version = release = "0.7.0"
 
 extensions = [
     "sphinx.ext.autodoc",
