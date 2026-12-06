@@ -57,6 +57,8 @@ def forecast(model, history, t0, horizon, num_paths, quantiles, grid, generator,
 
 def _forecast(model, history, t0, horizon, num_paths, quantiles, grid, generator):
     model._validate_prefix_intensity('forecast')
+    if getattr(model, 'tie_head', False):
+        raise NotImplementedError('forecast with tie_head')
     intensity_fn = getattr(model, 'compute_intensities_at_sample_times', None)
     if model.event_sampler is None or not callable(intensity_fn):
         raise NotImplementedError(

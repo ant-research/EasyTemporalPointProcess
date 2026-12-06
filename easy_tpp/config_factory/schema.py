@@ -139,10 +139,16 @@ class ModelConfig:
     std_log_inter_time: Optional[float] = None
     time_scale: Optional[float] = None
     debug_nonfinite: bool = False  # forward hooks raise FloatingPointError at the first NaN/inf module
+    tie_head: bool = False  # IntensityFree only: zero-inflated head for P(tau = 0 | history)
+    tie_tolerance: float = 0.0  # inter-event times <= tie_tolerance count as ties when tie_head is on
 
     def __post_init__(self):
         if self.loglike_window not in ('last_event', 'observation'):
             raise ValueError("model_config.loglike_window must be 'last_event' or 'observation'")
+        if not self.tie_tolerance >= 0:
+            raise ValueError('model_config.tie_tolerance must be a non-negative number')
+        if self.tie_head and self.model_id not in (None, 'IntensityFree'):
+            raise ValueError(f"model_config.tie_head is only supported by IntensityFree, not {self.model_id!r}")
 
 
 @dataclass

@@ -1,5 +1,6 @@
 import torch
 import torch.distributions as D
+import torch.nn.functional as F
 from torch import nn
 from torch.distributions import Categorical, TransformedDistribution
 from torch.distributions import MixtureSameFamily as TorchMixtureSameFamily
@@ -114,6 +115,7 @@ class IntensityFree(BaseModel):
     """
 
     forecast_intensity = False
+    supports_tie_head = True
 
     def __init__(self, model_config):
         """Initialize the model
@@ -139,6 +141,51 @@ class IntensityFree(BaseModel):
 
         self.mark_linear = nn.Linear(self.hidden_size, self.num_event_types)
         self.linear = nn.Linear(self.hidden_size, 3 * self.num_mix_components)
+
+        # Optional zero-inflation: logit of pi(H) = P(tau = 0 | H) on the same context.
+        self.tie_head = bool(getattr(model_config, 'tie_head', False))
+        tolerance = getattr(model_config, 'tie_tolerance', 0.0)
+        self.tie_tolerance = 0.0 if tolerance is None else float(tolerance)
+        if self.tie_head:
+            self.tie_linear = nn.Linear(self.hidden_size, 1)
+            self.to(self.device)
+
+    def tie_logit(self, context):
+        """Logit of P(tau = 0 | history), [batch_size, seq_len]. Requires tie_head."""
+        return self.tie_linear(context).squeeze(-1)
+
+    def _validate_prefix_intensity(self, operation):
+        if self.tie_head:
+            raise NotImplementedError(f'{operation} with tie_head')
+
+    def predict_multi_step_since_last_event(self, *args, **kwargs):
+        if self.tie_head:
+            raise NotImplementedError('multi-step generation with tie_head')
+        return super().predict_multi_step_since_last_event(*args, **kwargs)
+
+    def sample_inter_times(self, context, sample_shape=()):
+        """Sample next inter-event times: a tie ~ Bernoulli(pi) first, then the mixture.
+
+        Returns:
+            tensor: sample_shape + context.shape[:-1]; exact zeros on ties when tie_head is on.
+        """
+        locs, log_scales, log_weights = self._mixture_params(context)
+        draws = LogNormalMixtureDistribution(
+            locs=locs, log_scales=log_scales, log_weights=log_weights,
+            mean_log_inter_time=self.mean_log_inter_time,
+            std_log_inter_time=self.std_log_inter_time).sample(torch.Size(sample_shape))
+        if not self.tie_head:
+            return draws
+        ties = torch.bernoulli(torch.sigmoid(self.tie_logit(context)).expand(draws.shape))
+        return draws.masked_fill(ties.bool(), 0.0)
+
+    def _mixture_params(self, context):
+        raw_params = self.linear(context)
+        locs = raw_params[..., :self.num_mix_components]
+        log_scales = raw_params[..., self.num_mix_components: (2 * self.num_mix_components)]
+        log_weights = raw_params[..., (2 * self.num_mix_components):]
+        return (locs, clamp_preserve_gradients(log_scales, -5.0, 3.0),
+                torch.log_softmax(log_weights, dim=-1))
 
     def _load_from_state_dict(self, state_dict, prefix, local_metadata, strict,
                               missing_keys, unexpected_keys, error_msgs):
@@ -212,10 +259,20 @@ class IntensityFree(BaseModel):
             std_log_inter_time=self.std_log_inter_time
         )
 
-        inter_times = time_delta_seqs[:, 1:].clamp(min=1e-5)
-        # [batch_size, seq_len]
         event_mask = torch.logical_and(batch_non_pad_mask[:, 1:], type_seqs[:, 1:] != self.pad_token_id)
-        time_ll = inter_time_dist.log_prob(inter_times) * event_mask
+        if self.tie_head:
+            raw_times = time_delta_seqs[:, 1:]
+            is_tie = raw_times <= self.tie_tolerance
+            # Ties never reach the density; a harmless value keeps its gradients finite.
+            inter_times = torch.where(is_tie, torch.ones_like(raw_times), raw_times).clamp(min=1e-5)
+            logit = self.tie_logit(context)
+            time_ll = torch.where(is_tie, F.logsigmoid(logit),
+                                  F.logsigmoid(-logit) + inter_time_dist.log_prob(inter_times))
+            time_ll = time_ll * event_mask
+        else:
+            inter_times = time_delta_seqs[:, 1:].clamp(min=1e-5)
+            # [batch_size, seq_len]
+            time_ll = inter_time_dist.log_prob(inter_times) * event_mask
 
         # [batch_size, seq_len, num_marks]
         mark_logits = torch.log_softmax(self.mark_linear(context), dim=-1)
@@ -244,7 +301,11 @@ class IntensityFree(BaseModel):
             log_weights=torch.log_softmax(log_weights, dim=-1),
             mean_log_inter_time=self.mean_log_inter_time,
             std_log_inter_time=self.std_log_inter_time)
-        return -distribution.log_survival_function(gaps)
+        compensator = -distribution.log_survival_function(gaps)
+        if self.tie_head:
+            # Survival past a positive gap also requires "no tie": (1 - pi) * S(gap).
+            compensator = compensator - F.logsigmoid(-self.tie_logit(context))
+        return compensator
 
     def compute_intensities_at_sample_times(self,
                                             time_seqs,
@@ -333,6 +394,9 @@ class IntensityFree(BaseModel):
         # [num_samples, batch_size, seq_len]
         accepted_dtimes = inter_time_dist.sample((self.event_sampler.num_sample,))
         dtimes_pred = accepted_dtimes.mean(dim=0)
+        if self.tie_head:
+            # E[tau] = (1 - pi) * E[tau | no tie]
+            dtimes_pred = dtimes_pred * torch.sigmoid(-self.tie_logit(context))
 
         # [batch_size, seq_len, num_marks]
         mark_logits = torch.log_softmax(self.mark_linear(context), dim=-1)  # Marks are modeled conditionally independently from times

@@ -38,6 +38,7 @@ def _shapes(value):
 
 class BaseModel(nn.Module):
     forecast_intensity = True
+    supports_tie_head = False
     _debug_hook_handles = ()
 
     def __init_subclass__(cls, **kwargs):
@@ -96,6 +97,9 @@ class BaseModel(nn.Module):
         self.eps = torch.finfo(torch.float32).eps
         # Checked by __init_subclass__ once the concrete model has built all layers.
         self._debug_nonfinite = bool(getattr(model_config, 'debug_nonfinite', False))
+        if getattr(model_config, 'tie_head', False) and not self.supports_tie_head:
+            raise ValueError(f'model_config.tie_head is not supported by {type(self).__name__}; '
+                             'it is only available for IntensityFree')
 
         self.layer_type_emb = nn.Embedding(self.num_event_types_pad,  # have padding
                                            self.hidden_size,
