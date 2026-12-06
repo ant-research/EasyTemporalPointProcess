@@ -36,7 +36,9 @@ class ScaledSoftplus(nn.Module):
         # Same value as softplus(scaled, threshold) / beta, but the linear branch
         # returns x directly, so beta * x overflowing cannot give inf or NaN.
         linear = scaled > self.threshold
-        soft = F.softplus(scaled.clamp(max=self.threshold), threshold=self.threshold) / beta
+        # Mask with where, not clamp: clamp's gradient at the boundary is version dependent.
+        safe = torch.where(linear, torch.zeros_like(scaled), scaled)
+        soft = F.softplus(safe, threshold=self.threshold) / beta
         return torch.where(linear, x, soft)
 
 
