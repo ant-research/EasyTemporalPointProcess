@@ -41,7 +41,8 @@ dependency bounds with CI for Python 3.13 and the oldest supported torch.
 - `tests/test_numerical_stability.py`: extreme gaps and scaled-up weights per model.
 - Experiment notebooks 03 (synthetic data against the exact likelihood), 04 (trapezoid
   versus Monte Carlo likelihood integration) and 05 (one-step predictors, multi-step
-  generation, `model.forecast` and time-based splits).
+  generation, `model.forecast` and time-based splits), and 06 (simultaneous events: tie
+  policies and the IntensityFree tie head on simulated data).
 - `trainer_config.early_stopping_unit` (`validations` default, or `epochs`)
   selects whether `early_stopping_patience` counts validations or epochs since
   the last improvement.
