@@ -52,11 +52,16 @@ class TPPDataset(Dataset):
                 item[key] = self.data_dict[key][idx]
         return item
 
-    def get_dt_stats(self):
+    def get_dt_stats(self, exclude_ties=False, tie_tolerance=0.0):
+        """Log inter-event time statistics; with exclude_ties, gaps <= tie_tolerance are dropped."""
         all_dts = np.concatenate([
             np.array(dts[1:-1 if marks[-1] == -1 else None])
             for dts, marks in zip(self.time_delta_seqs, self.type_seqs)
         ])
+        if exclude_ties:
+            all_dts = all_dts[all_dts > tie_tolerance]
+            if all_dts.size == 0:
+                raise ValueError('tie_head: every inter-event time is a tie, no statistics can be computed')
         min_dt, max_dt = all_dts.min(), all_dts.max()
         log_dts = np.log(np.clip(all_dts, 1e-5, None))  # matches inter_times.clamp(min=1e-5) in IntensityFree.loglike_loss
         return log_dts.mean(), log_dts.std(), min_dt, max_dt

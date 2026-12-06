@@ -57,8 +57,12 @@ class Runner(Registrable):
     def _compute_training_statistics(self):
         """Use the historical training calculation, only when statistics are needed."""
         runner_config = self.runner_config
+        model_config_tie_head = runner_config.model_config.get('tie_head', False)
+        model_config_tie_tolerance = runner_config.model_config.get('tie_tolerance', 0.0)
         mean_log_inter_time, std_log_inter_time, min_dt, max_dt = (
-            self._data_loader.train_loader().dataset.get_dt_stats())
+            self._data_loader.train_loader().dataset.get_dt_stats(
+                exclude_ties=bool(model_config_tie_head),
+                tie_tolerance=float(model_config_tie_tolerance)))
         runner_config.model_config.set("mean_log_inter_time", float(mean_log_inter_time))
         runner_config.model_config.set("std_log_inter_time", float(std_log_inter_time))
         runner_config.model_config.set('time_scale', getattr(self._data_loader, 'time_scale', None) or 1.0)

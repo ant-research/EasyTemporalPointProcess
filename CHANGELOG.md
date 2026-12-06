@@ -18,6 +18,10 @@
   `tie_resolution`, `tie_epsilon`, `tie_order` (`original` | `type`) and `tie_seed`: handles simultaneous
   events in every split before tokenization and rescaling. `keep` logs one warning per split with tie
   statistics; per-split statistics are available as `TPPDataLoader.tie_stats`. See `easy_tpp/preprocess/ties.py`.
+- `model_config.tie_head` (default `false`, IntensityFree only) with `tie_tolerance`: an optional
+  zero-inflated head for `P(tau = 0 | history)`, so exactly simultaneous events are modelled as ties
+  (log-likelihood, observation-window survival, one-step prediction, log-time statistics); other
+  models reject the key, and `forecast` and `score_mask` likelihoods raise `NotImplementedError` with it.
 - `model_config.debug_nonfinite` (default `false`): registers forward hooks that
   raise `FloatingPointError` naming the first module (qualified name, input and
   output shapes) whose output contains NaN or inf; no hooks and no overhead when off.

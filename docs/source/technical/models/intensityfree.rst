@@ -34,6 +34,31 @@ Implementation: `easy_tpp/model/intensity_free.py <https://github.com/ant-resear
 The formulas above summarize this implementation, including its numerical
 choices, rather than asserting equivalence to every variant in the reference.
 
+Tie head (optional)
+-------------------
+
+Data with exactly simultaneous events (``tau = 0``) has no density under a
+log-normal mixture. With ``model_config.tie_head: true`` (IntensityFree only,
+default off) a linear head on the same context gives
+``pi(h) = P(tau = 0 | h)`` and the objective becomes zero-inflated:
+
+.. math::
+
+   \ell_i=\begin{cases}
+   \log\pi(h_i)+\log p(k_i\mid h_i), & u_i\le\epsilon,\\
+   \log(1-\pi(h_i))+\log f(u_i\mid h_i)+\log p(k_i\mid h_i), & u_i>\epsilon,
+   \end{cases}
+
+where ``epsilon`` is ``model_config.tie_tolerance`` (default ``0.0``, i.e.
+exact zeros). With ``loglike_window: observation`` the censored final interval
+contributes ``log(1-pi) + log S(u)``. One-step prediction returns
+``(1-pi) * E[tau | no tie]``; ``sample_inter_times`` draws the tie from
+Bernoulli(``pi``) first and then, if there is none, from the mixture. The
+log-time normalisation statistics computed by the runner exclude ties.
+Forecasting, multi-step generation and ``score_mask`` likelihoods are not
+supported with the tie head and raise ``NotImplementedError``. Method source:
+Yuan, Grigori and van der Aa (2026), arXiv:2609.21382.
+
 Original reference
 ------------------
 
