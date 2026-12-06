@@ -1,17 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
 
-### Fixed
-- `ScaledSoftplus` no longer returns inf or NaN when `beta * x` or `exp(log_beta)`
-  overflows (identical values otherwise); the non-event term of the shared
-  log-likelihood is masked with `where`, so an overflowed padded step cannot
-  produce `inf * 0 = NaN`; WSM-THP uses `expm1` for `1 - exp(-integral)`.
-
-### Changed
-- Packaged model presets set `thinning.num_sample: 20` so one-step time
-  predictions average several draws instead of a single random sample; the
-  schema default is unchanged.
+New prediction and forecasting tools (quadrature one-step prediction, `forecast()`,
+time-based splits, observation-window likelihood), exact multi-step generation,
+simultaneous events (tie policies, IntensityFree tie head, grouping), structured
+subject–predicate–object events, new metrics, numerical-stability fixes, and
+dependency bounds with CI for Python 3.13 and the oldest supported torch.
 
 ### Added
 - Structured marks in the models (`model_config.structured_marks`, default off and bit-identical when off):
@@ -66,7 +61,17 @@
   observation ends at the last retained event; left truncation preserves them.
   IntensityFree computes survival in log space, preserving extreme-tail penalties.
 
+### Changed
+- Packaged model presets set `thinning.num_sample: 20` so one-step time
+  predictions average several draws instead of a single random sample; the
+  schema default is unchanged.
+- Runtime dependencies now have lower bounds (`torch>=2.0`, `numpy>=1.23`, `datasets>=2.14`, `omegaconf>=2.3`); CI adds Python 3.13 and a job on the oldest supported versions.
+
 ### Fixed
+- `ScaledSoftplus` no longer returns inf or NaN when `beta * x` or `exp(log_beta)`
+  overflows (identical values otherwise); the non-event term of the shared
+  log-likelihood is masked with `where`, so an overflowed padded step cannot
+  produce `inf * 0 = NaN`; WSM-THP uses `expm1` for `1 - exp(-integral)`.
 - Multi-step generation no longer appends a fake event at the thinning window
   end for censored draws (no event in the window): censored streams are
   continued from the window end with the history unchanged, so generated waits
@@ -82,9 +87,6 @@
   padding type labels only for missing events; longer histories retain their labels.
 - One-step evaluation scores only adjacent real events, making RMSE and type
   accuracy independent of padding side for both thinning and quadrature.
-
-### Changed
-- Runtime dependencies now have lower bounds (`torch>=2.0`, `numpy>=1.23`, `datasets>=2.14`, `omegaconf>=2.3`); CI adds Python 3.13 and a job on the oldest supported versions.
 
 ## 0.6.0
 
