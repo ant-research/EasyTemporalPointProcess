@@ -60,7 +60,7 @@ Documentation: **https://ant-research.github.io/EasyTemporalPointProcess/**
 - **Prediction and generation**: next-event prediction by thinning or by exact quadrature, multi-step generation and forecasting from any time point.
 - **Simulation**: synthetic Poisson, Hawkes and self-correcting processes with exact log-likelihoods, for testing and benchmarking.
 - **Hyper-parameter optimisation** with [Optuna](https://github.com/optuna/optuna) (`pip install 'easy_tpp[hpo]'`).
-- **Tested**: contract and property tests on every model, CI on Python 3.10–3.12.
+- **Tested**: contract and property tests on every model, CI on Python 3.10–3.13.
 
 ## Model List <a href='#top'>[Back to Top]</a>
 <span id='model-list'/>

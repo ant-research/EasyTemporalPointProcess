@@ -1,8 +1,13 @@
 PyYAML>=5.1
-numpy
+# numpy 1.23 is the oldest release with wheels for every torch>=2.0 build
+numpy>=1.23
 pandas
-torch
+# torch>=1.13 is forced by Tensor.scatter_reduce_(reduce='amax', include_self=...) in
+# model/thinning.py (also torch.vmap, torch.special.log_ndtr); 2.0 is the oldest tested
+torch>=2.0
 tensorboard
 packaging
-datasets
-omegaconf
+# load_dataset('json', data_files=..., split=...) in preprocess/data_loader.py
+datasets>=2.14
+# OmegaConf.structured / merge with dataclass schemas in config_factory
+omegaconf>=2.3
