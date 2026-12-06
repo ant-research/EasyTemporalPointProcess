@@ -45,6 +45,16 @@ class DataConfig:
     source: str = 'auto'  # auto | hub | json | jsonl | pkl
     data_specs: DataSpecs = field(default_factory=DataSpecs)
     specs: Optional[DataSpecs] = None  # public constructor alias
+    tie_policy: str = 'keep'  # keep | error | jitter | epsilon (group is reserved)
+    tie_resolution: Optional[float] = None  # jitter window; required for jitter
+    tie_epsilon: Optional[float] = None  # spacing for epsilon; required for epsilon
+    tie_order: str = 'original'  # original | type
+    tie_seed: int = 0
+
+    def __post_init__(self):
+        from easy_tpp.preprocess.ties import validate_tie_options
+        validate_tie_options(self.tie_policy, self.tie_resolution, self.tie_epsilon,
+                             self.tie_order, self.tie_seed)
 
 
 @dataclass
@@ -172,6 +182,6 @@ def validate(schema, values, section):
         except OmegaConfBaseException as exc:
             raise ValueError(f'Invalid value for {section}.{key}: {exc}') from exc
     validated = OmegaConf.to_container(result, resolve=True)
-    if schema in (TrainerConfig, ThinningConfig, ModelConfig):
+    if schema in (TrainerConfig, ThinningConfig, ModelConfig, DataConfig):
         schema(**validated)
     return validated
