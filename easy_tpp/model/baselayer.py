@@ -30,8 +30,14 @@ class ScaledSoftplus(nn.Module):
         '''
         :param x: [..., num_marks]
         '''
-        beta = self.log_beta.exp()
-        return F.softplus(beta * x, threshold=self.threshold) / beta
+        # exp is bounded so beta stays finite; beyond e^60 the layer is a hard ReLU anyway.
+        beta = self.log_beta.clamp(-60., 60.).exp()
+        scaled = beta * x
+        # Same value as softplus(scaled, threshold) / beta, but the linear branch
+        # returns x directly, so beta * x overflowing cannot give inf or NaN.
+        linear = scaled > self.threshold
+        soft = F.softplus(scaled.clamp(max=self.threshold), threshold=self.threshold) / beta
+        return torch.where(linear, x, soft)
 
 
 class MultiHeadAttention(nn.Module):

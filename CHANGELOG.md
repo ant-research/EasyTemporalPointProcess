@@ -2,12 +2,22 @@
 
 ## Unreleased
 
+### Fixed
+- `ScaledSoftplus` no longer returns inf or NaN when `beta * x` or `exp(log_beta)`
+  overflows (identical values otherwise); the non-event term of the shared
+  log-likelihood is masked with `where`, so an overflowed padded step cannot
+  produce `inf * 0 = NaN`; WSM-THP uses `expm1` for `1 - exp(-integral)`.
+
 ### Changed
 - Packaged model presets set `thinning.num_sample: 20` so one-step time
   predictions average several draws instead of a single random sample; the
   schema default is unchanged.
 
 ### Added
+- `model_config.debug_nonfinite` (default `false`): registers forward hooks that
+  raise `FloatingPointError` naming the first module (qualified name, input and
+  output shapes) whose output contains NaN or inf; no hooks and no overhead when off.
+- `tests/test_numerical_stability.py`: extreme gaps and scaled-up weights per model.
 - `trainer_config.early_stopping_unit` (`validations` default, or `epochs`)
   selects whether `early_stopping_patience` counts validations or epochs since
   the last improvement.
