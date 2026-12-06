@@ -354,6 +354,11 @@ to the longest sequence in each batch. Setting ``padding_strategy`` to
             types:    e_0,      e_1,        e_2,       e_3，  type_pad, type_pad
 
 
+With ``padding_side: left`` the padding is placed before the events instead. Results do not depend on
+``padding_side``: ``loglike_loss`` and ``predict_one_step_at_every_event`` move left-padded events to the start of
+the sequence internally (and move per-position predictions back), so losses and predictions equal those of the
+right-padded batch of the same data.
+
 By default, we set the value of time_pad and type_pad to be the *num_event_types* (because we assume the event type index starts from 0, therefore the integer value of num_event_types is unused).
 
 Sequence masking

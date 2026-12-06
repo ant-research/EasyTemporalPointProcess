@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- `data_specs.padding_side: left` no longer changes results: every model's `loglike_loss` scored the first real
+  event of each left-padded row (and the recurrent/continuous-time models read the leading pads as history). Left-padded
+  batches are now shifted to start at position 0 at the entry of `loglike_loss` and
+  `predict_one_step_at_every_event` (per-position outputs are shifted back to the caller's layout), so losses and
+  predictions equal those of the right-padded batch of the same data. Right-padded and unpadded batches take the
+  unchanged code path (#175).
+
 ## 0.7.0
 
 New prediction and forecasting tools (quadrature one-step prediction, `forecast()`,

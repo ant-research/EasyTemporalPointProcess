@@ -47,6 +47,106 @@ def _call_inputs(args, kwargs):
     return batch if isinstance(batch, Mapping) else kwargs
 
 
+def _leading_pads(inputs):
+    """Per-row count of leading pads of a left-padded batch, or None when nothing needs rotating."""
+    mask = inputs.get('seq_non_pad_mask')
+    if mask is None:
+        mask = inputs.get('batch_non_pad_mask')
+    if not isinstance(mask, torch.Tensor) or mask.dim() != 2 or mask.size(1) < 2:
+        return None
+    mask = mask.bool()
+    if bool(mask[:, 0].all()):
+        return None
+    lead = (~mask).long().cumprod(dim=1).sum(dim=1)
+    lead = lead.masked_fill(~mask.any(dim=1), 0)
+    return lead if bool(lead.any()) else None
+
+
+def _shift_index(lead, length, backward=False):
+    """Gather index and validity of a per-row shift along the sequence dimension."""
+    positions = torch.arange(length, device=lead.device)[None, :]
+    if backward:
+        index = positions - lead[:, None]
+        return index.clamp(0, length - 1), (index >= 0) & (index < length)
+    index = positions + lead[:, None]
+    return index.clamp(0, length - 1), index < length
+
+
+def _gather_dim1(value, index):
+    shape = list(index.shape) + [1] * (value.dim() - 2)
+    return value.gather(1, index.reshape(shape).expand(-1, -1, *value.shape[2:]))
+
+
+def _left_align(inputs, lead):
+    """Copy of the batch with every [B, L, ...] tensor shifted so that real events start at 0."""
+    batch_size, length = inputs['type_seqs'].shape[:2]
+    index, valid = _shift_index(lead, length)
+    out = {}
+    for key, value in inputs.items():
+        if key == 'attention_mask' and isinstance(value, torch.Tensor) and value.dim() == 3:
+            continue
+        if isinstance(value, torch.Tensor) and value.dim() >= 2 and value.shape[:2] == (batch_size, length):
+            moved = _gather_dim1(value, index.to(value.device))
+            fill = valid.to(value.device).reshape(batch_size, length, *[1] * (value.dim() - 2))
+            # positions behind the last event are padding: take the pad values of the leading pads
+            pad_tail = _gather_dim1(value, torch.zeros_like(index).to(value.device))
+            out[key] = torch.where(fill, moved, pad_tail)
+        else:
+            out[key] = value
+    mask = out.get('seq_non_pad_mask', out.get('batch_non_pad_mask')).bool()
+    attention = inputs.get('attention_mask')
+    if isinstance(attention, torch.Tensor) and attention.dim() == 3 and attention.shape[1:] == (length, length):
+        causal = torch.triu(torch.ones(length, length, dtype=torch.bool, device=mask.device), diagonal=1)
+        out['attention_mask'] = (causal[None] | ~mask[:, None, :]).to(attention.dtype)
+    elif 'attention_mask' in inputs:
+        out['attention_mask'] = inputs['attention_mask']
+    return out
+
+
+def _align_back(result, lead, length):
+    """Shift per-position outputs [B, length - 1, ...] back to the caller's left-padded layout."""
+    index, valid = _shift_index(lead, length - 1, backward=True)
+
+    def move(value):
+        if isinstance(value, torch.Tensor) and value.dim() >= 2 and value.shape[:2] == (lead.numel(), length - 1):
+            keep = valid.to(value.device).reshape(*valid.shape, *[1] * (value.dim() - 2))
+            return _gather_dim1(value, index.to(value.device)).masked_fill(~keep, 0)
+        return value
+    return tuple(move(item) for item in result) if isinstance(result, tuple) else move(result)
+
+
+def _padding_invariant(fn, restore=False):
+    """Make a model entry point independent of the padding side.
+
+    A left-padded batch is rotated so that real events start at position 0 (the layout of a
+    right-padded batch of the same data) before the call, so no model scores a first event as a
+    transition or reads pads as history. With ``restore`` the per-position outputs of the call
+    are rotated back to the caller's layout. Right-padded and unpadded batches take the
+    unchanged code path (the same tensor objects are passed on).
+    """
+    @functools.wraps(fn)
+    def wrapper(self, *args, **kwargs):
+        batch = args[0] if args else kwargs.get('batch')
+        if batch is None or isinstance(batch, Mapping):
+            inputs = kwargs if batch is None else batch
+            if 'type_seqs' not in inputs:
+                return fn(self, *args, **kwargs)
+            lead = _leading_pads(inputs)
+            if lead is not None:
+                aligned = _left_align(dict(inputs), lead)
+                if batch is None:
+                    kwargs = {**kwargs, **aligned}
+                elif args:
+                    args = (aligned,) + tuple(args[1:])
+                else:
+                    kwargs = {**kwargs, 'batch': aligned}
+                result = fn(self, *args, **kwargs)
+                return _align_back(result, lead, inputs['type_seqs'].size(1)) if restore else result
+        return fn(self, *args, **kwargs)
+    wrapper._structured_wrapped = True
+    return wrapper
+
+
 def _structured_loglike(fn):
     """Add the subject/object negative log-likelihood to a model's ``loglike_loss``.
 
@@ -138,8 +238,9 @@ class BaseModel(nn.Module):
         the plain result when ``structured_marks`` is off.
         """
         super().__init_subclass__(**kwargs)
-        for name, wrap in (('loglike_loss', _structured_loglike),
-                           ('predict_one_step_at_every_event', _structured_one_step)):
+        for name, wrap in (('loglike_loss', lambda f: _padding_invariant(_structured_loglike(f))),
+                           ('predict_one_step_at_every_event',
+                            lambda f: _padding_invariant(_structured_one_step(f), restore=True))):
             method = cls.__dict__.get(name)
             if callable(method) and not getattr(method, '_structured_wrapped', False):
                 setattr(cls, name, wrap(method))
@@ -970,5 +1071,6 @@ class BaseModel(nn.Module):
         return pred_dtimes, pred_types, label_dtimes, label_types
 
 
-BaseModel.predict_one_step_at_every_event = _structured_one_step(BaseModel.predict_one_step_at_every_event)
+BaseModel.predict_one_step_at_every_event = _padding_invariant(
+    _structured_one_step(BaseModel.predict_one_step_at_every_event), restore=True)
 TorchBaseModel = BaseModel
