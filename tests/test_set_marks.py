@@ -1,3 +1,4 @@
+import inspect
 """Set-valued and multiset marks in the models (#155, phase 3)."""
 import itertools
 import math
@@ -136,7 +137,7 @@ def test_flat_batch_with_flag_on_is_base_loss(model_config_factory, tied):
     model = build(model_config_factory)
     flat = flat_part(tied)
     loss, _ = model.loglike_loss(**flat)
-    reference, _ = type(model).loglike_loss.__wrapped__.__wrapped__(model, **flat)
+    reference, _ = inspect.unwrap(type(model).loglike_loss)(model, **flat)
     assert torch.equal(loss, reference) and model.last_loss_parts == {}
 
 
@@ -252,7 +253,7 @@ def test_group_loss_is_total_intensity_term_plus_group_term(model_config_factory
     assert model.last_loss_parts['set'] == pytest.approx(nll, rel=1e-4, abs=1e-3)
     # event term: log of the total intensity, instead of the mark's intensity
     with torch.no_grad(), model.layer_type_emb.bind_set(types, tied['type_set_seqs'], tied['set_mask']):
-        flat, _ = type(model).loglike_loss.__wrapped__.__wrapped__(model, **tied)
+        flat, _ = inspect.unwrap(type(model).loglike_loss)(model, **tied)
     marked = sum(math.log(lam[b, i, types[b, i + 1]]) for b in range(3) for i in range(types.shape[1] - 1)
                  if mask[b, i + 1])
     total = sum(math.log(lam[b, i].sum()) for b in range(3) for i in range(types.shape[1] - 1) if mask[b, i + 1])
@@ -360,14 +361,15 @@ def test_head_prediction_rules():
     assert heads.predict(h, lam, torch.tensor([[0]])).tolist() == [[[1., 0., 1.]]]
 
 
+@pytest.mark.parametrize('name', ['NHP', 'THP', 'RMTPP', 'SAHP', 'AttNHP', 'ODETPP', 'WSMTHP', 'ITHP'])
 @pytest.mark.parametrize('dist', ['count', 'bernoulli'])
-def test_one_step_prediction_appends_counts(dist, model_config_factory, tmp_path):
+def test_one_step_prediction_appends_counts(dist, name, model_config_factory, tmp_path):
     batch = load(tmp_path, TIED if dist == 'count' else SINGLE)       # padded rows exercise the regrouping path
-    model = build(model_config_factory, 'NHP', dist)
+    model = build(model_config_factory, name, dist)
     randomise_head(model)
     with torch.no_grad():
         out = model.predict_one_step_at_every_event(**batch)
-        flat_out = build(model_config_factory, 'NHP', on=False).predict_one_step_at_every_event(**flat_part(batch))
+        flat_out = build(model_config_factory, name, on=False).predict_one_step_at_every_event(**flat_part(batch))
     assert len(out) == 3 and len(flat_out) == 2
     counts = out[-1]
     length = batch['type_seqs'].shape[1]
@@ -413,3 +415,19 @@ def test_loader_end_to_end_training_step(dist, model_config_factory, tied):
     with torch.no_grad():
         out = model.predict_one_step_at_every_event(**tied)
     assert len(out) == 3
+
+
+@pytest.mark.parametrize('dtype', [torch.float32, torch.float64])
+def test_count_term_gradient_is_finite_at_tiny_group_size(dtype):
+    """Singleton-heavy data drive s towards its floor; exp(-s) == 1 in float32 must not give NaN gradients."""
+    from easy_tpp.model.set_marks import count_log_prob, log1mexp
+    counts = torch.tensor([[1., 0., 0.]], dtype=dtype)
+    log_share = torch.log(torch.tensor([[0.5, 0.3, 0.2]], dtype=dtype))
+    for value in (-30.0, -25.0, -17.0, -5.0, 0.0, 3.0):
+        log_size = torch.tensor([value], dtype=dtype, requires_grad=True)
+        out = count_log_prob(counts, log_share, log_size)
+        out.sum().backward()
+        assert torch.isfinite(out).all() and torch.isfinite(log_size.grad).all(), value
+    a = torch.tensor([-1e-12, -1e-6, -0.5, -0.7, -2.0, -50.0], dtype=dtype, requires_grad=True)
+    log1mexp(a).sum().backward()
+    assert torch.isfinite(a.grad).all()

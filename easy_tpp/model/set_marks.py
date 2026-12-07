@@ -36,8 +36,16 @@ POOLINGS = ('mean', 'sum')
 
 
 def log1mexp(a):
-    """Stable ``log(1 - exp(a))`` for ``a < 0``."""
-    return torch.where(a > -0.6931471805599453, torch.log(-torch.expm1(a)), torch.log1p(-torch.exp(a)))
+    """Stable ``log(1 - exp(a))`` for ``a < 0``.
+
+    Each branch only sees inputs from its own range: ``torch.where`` evaluates both branches and
+    back-propagates ``0 * gradient`` through the unused one, which is NaN when that gradient is
+    infinite (e.g. ``log1p(-exp(a))`` at ``a`` so close to 0 that ``exp(a)`` rounds to 1).
+    """
+    near_zero = a > -0.6931471805599453
+    small = torch.where(near_zero, a, torch.full_like(a, -1.0))
+    large = torch.where(near_zero, torch.full_like(a, -1.0), a)
+    return torch.where(near_zero, torch.log(-torch.expm1(small)), torch.log1p(-torch.exp(large)))
 
 
 def set_counts(type_set, set_mask, num_types):
