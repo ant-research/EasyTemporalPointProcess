@@ -19,9 +19,13 @@ separately for each mark:
 
    \lambda_k(u\mid h)=\frac{\partial H_k(u\mid h)}{\partial u}.
 
-The shipped preset instead sets ``proper_marked_intensities: false``.
-That path differentiates the sum of the hazard outputs and divides it
-equally among the event types. With :math:`K` event types, it uses
+The shipped preset uses this setting (each output of the hazard network is
+non-decreasing in time, so every :math:`\lambda_k` is a valid intensity); it costs one
+backward pass per event type. With ``proper_marked_intensities: false`` the model
+differentiates the sum of the hazard outputs and divides it equally among the event
+types, which models event times only: every type has the same intensity, the
+likelihood's mark term is the constant :math:`-\log K`, and type predictions are not
+informative. With :math:`K` event types, that variant uses
 
 .. math::
 
