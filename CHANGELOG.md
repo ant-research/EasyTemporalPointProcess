@@ -16,6 +16,12 @@
   `set_exact`. Not supported by S2P2, IntensityFree and FullyNN; multi-step generation, `forecast()`,
   `score_mask` and sets of structured triples raise `NotImplementedError`.
 
+### Changed
+- FullyNN's preset (and the example config) set `proper_marked_intensities: true`, so every event type has its
+  own hazard and the model learns marks. With the previous `false` the total intensity was split equally among
+  the types: every type had the same intensity, the mark term of the likelihood was the constant `-log K`, and
+  type predictions always returned type 0. Training costs one backward pass per event type.
+
 ### Fixed
 - `data_specs.padding_side: left` no longer changes results: every model's `loglike_loss` scored the first real
   event of each left-padded row (and the recurrent/continuous-time models read the leading pads as history). Left-padded

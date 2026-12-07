@@ -56,9 +56,9 @@ def test_shipped_fullynn_train_model_config():
         'gpu': -1,
     })
 
-    assert config.model_specs['proper_marked_intensities'] is False
+    assert config.model_specs['proper_marked_intensities'] is True
     model = FullyNN(config)
-    assert model.layer_intensity.proper_marked_intensities is False
+    assert model.layer_intensity.proper_marked_intensities is True
 
 
 @pytest.mark.parametrize('subtract_zero_hazard', [None, True, False])
@@ -155,3 +155,31 @@ def test_multi_step_first_step_uses_one_step_intensity_and_window(monkeypatch):
     # Same window as one-step prediction at that event (dt * dtime_max > dt + dtime_max here).
     expected = torch.max(dtimes[:, 2] * 3, dtimes[:, 2] + 3)
     torch.testing.assert_close(captured['window'], expected)
+
+
+def test_preset_models_marks():
+    """The packaged preset gives each event type its own hazard, so type predictions can vary."""
+    from easy_tpp.config_factory import Config
+    config = Config.preset('FullyNN', 'taxi')
+    assert config.model_config.model_specs['proper_marked_intensities'] is True
+
+
+@pytest.mark.parametrize('proper', [False, True])
+def test_marked_intensities_are_uniform_only_without_proper_marks(proper):
+    config = make_model_config()
+    config.model_specs['proper_marked_intensities'] = proper
+    torch.manual_seed(0)
+    model = FullyNN(config)
+    with torch.no_grad():
+        for p in model.layer_intensity.layer_dense_3.parameters():
+            p.normal_()  # make the per-type hazard outputs differ
+    times = torch.tensor([[0.0, 0.4, 1.1, 1.5]])
+    types = torch.tensor([[0, 1, 2, 1]])
+    lam = model.compute_intensities_at_sample_times(
+        times, torch.diff(times, prepend=times[:, :1]), types, torch.full((1, 4, 3), 0.3))
+    spread = (lam.max(-1).values - lam.min(-1).values).abs().max().item()
+    if proper:
+        assert spread > 1e-6           # per-type intensities differ
+        assert (lam >= 0).all()        # each per-type hazard is non-decreasing in time
+    else:
+        assert spread < 1e-6           # the total is split equally among types
