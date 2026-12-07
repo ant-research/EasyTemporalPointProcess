@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+- Opt-in beginning-of-stream event (`data_specs.prepend_bos`, default off and unchanged when off): the loader
+  prepends to every sequence an event at the observation start with the type id `num_event_types + 1`, so the
+  first real event is scored by every model. `num_event_types_pad` grows by one, the optional per-sequence
+  `window_start` column sets the BOS time (default 0), and data no longer need to start at time 0.
+
 ### Fixed
 - `data_specs.padding_side: left` no longer changes results: every model's `loglike_loss` scored the first real
   event of each left-padded row (and the recurrent/continuous-time models read the leading pads as history). Left-padded
