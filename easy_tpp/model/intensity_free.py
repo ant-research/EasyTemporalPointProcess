@@ -392,14 +392,44 @@ class IntensityFree(BaseModel):
             std_log_inter_time=self.std_log_inter_time
         )
 
+        # Window-truncated mean, as the thinning and quadrature predictors of the intensity models:
+        # waits beyond the prediction window count at the window. The log-normal mixture has heavy
+        # tails, so the untruncated sample mean can be dominated by a few extreme draws.
+        window = self._next_event_window(time_delta_seq)
         # [num_samples, batch_size, seq_len]
         accepted_dtimes = inter_time_dist.sample((self.event_sampler.num_sample,))
+        accepted_dtimes = torch.minimum(accepted_dtimes, window[None])
         dtimes_pred = accepted_dtimes.mean(dim=0)
-        if self.tie_head:
+        tie_probability = torch.sigmoid(self.tie_logit(context)) if self.tie_head else None
+        if tie_probability is not None:
             # E[tau] = (1 - pi) * E[tau | no tie]
-            dtimes_pred = dtimes_pred * torch.sigmoid(-self.tie_logit(context))
+            dtimes_pred = dtimes_pred * (1 - tie_probability)
 
         # [batch_size, seq_len, num_marks]
         mark_logits = torch.log_softmax(self.mark_linear(context), dim=-1)  # Marks are modeled conditionally independently from times
         types_pred = torch.argmax(mark_logits, dim=-1)
+        if getattr(self.gen_config, 'predict_median', False):
+            median = self._mixture_median(inter_time_dist, tie_probability, window)
+            return dtimes_pred, types_pred, median
         return dtimes_pred, types_pred
+
+    @staticmethod
+    def _mixture_median(inter_time_dist, tie_probability, window, iterations=60):
+        """Median of the next inter-event time (exact, by bisection on the mixture CDF in log time).
+
+        With the tie head, the median is 0 when P(tie) >= 1/2 and otherwise the
+        (1/2 - pi) / (1 - pi) quantile of the continuous part. Medians beyond the
+        prediction window are reported at the window, as for the quadrature predictor.
+        """
+        level = torch.full_like(window, 0.5)
+        if tie_probability is not None:
+            level = ((0.5 - tie_probability) / (1 - tie_probability).clamp_min(1e-12)).clamp(min=0.0)
+        low = torch.full_like(window, -40.0)
+        high = torch.full_like(window, 40.0)
+        for _ in range(iterations):
+            middle = (low + high) / 2
+            below = inter_time_dist.log_cdf(middle.exp()).exp() < level
+            low = torch.where(below, middle, low)
+            high = torch.where(below, high, middle)
+        median = torch.minimum(((low + high) / 2).exp(), window)
+        return torch.where(level > 0, median, torch.zeros_like(median))

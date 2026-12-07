@@ -77,3 +77,13 @@ API
 ---
 
 :class:`easy_tpp.model.IntensityFree` · :doc:`/api/models`
+
+Prediction
+----------
+
+One-step prediction samples the mixture and averages the waits truncated at the
+prediction window (the same window as the thinning and quadrature predictors of the
+intensity models), so heavy-tailed components cannot dominate the mean. With
+``thinning.predict_median: true`` the exact median of the mixture is returned as a
+third tensor (bisection on the mixture CDF; with the tie head, 0 when the tie
+probability is at least one half).

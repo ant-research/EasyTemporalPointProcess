@@ -138,7 +138,9 @@ def test_sampling_and_mean_prediction(model_config_factory, contract_batch, cont
     from easy_tpp.model.intensity_free import LogNormalMixtureDistribution
     dist = LogNormalMixtureDistribution(locs, log_scales, log_weights,
                                         model.mean_log_inter_time, model.std_log_inter_time)
-    manual = dist.sample((model.event_sampler.num_sample,)).mean(0) * (1 - pi)
+    window = model._next_event_window(batch['time_delta_seqs'][:, :-1])
+    draws = torch.minimum(dist.sample((model.event_sampler.num_sample,)), window[None])  # window-truncated
+    manual = draws.mean(0) * (1 - pi)
     torch.testing.assert_close(dtimes, manual, rtol=1e-5, atol=1e-6)
     assert types.shape == dtimes.shape
 
