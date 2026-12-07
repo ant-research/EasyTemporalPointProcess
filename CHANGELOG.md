@@ -26,6 +26,8 @@
 - IntensityFree's one-step time prediction is the window-truncated mean, like the thinning and quadrature
   predictors of the intensity models: the untruncated sample mean of its heavy-tailed log-normal mixture could be
   dominated by a few extreme draws. With `thinning.predict_median` it also returns the exact median of the mixture.
+- `forecast()` no longer raises 'made no time progress' when a sampled waiting time is smaller than the float
+  spacing at the current time (bursty processes in float32); such events are placed at the next representable time.
 - `data_specs.padding_side: left` no longer changes results: every model's `loglike_loss` scored the first real
   event of each left-padded row (and the recurrent/continuous-time models read the leading pads as history). Left-padded
   batches are now shifted to start at position 0 at the entry of `loglike_loss` and

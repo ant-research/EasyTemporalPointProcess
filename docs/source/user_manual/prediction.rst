@@ -177,6 +177,12 @@ and is appended to its path before further sampling. A draw censored at the
 horizon ends the path without creating an event. Sampling continues through
 the horizon, independently of ``thinning.num_step_gen`` and ``num_sample``.
 The existing thinning grid and envelope limitations still apply.
+Times are accumulated in the model's float precision. A positive waiting time
+smaller than the float spacing at the current absolute time (for example in a
+burst, or with large absolute times in float32) is placed at the next
+representable time so paths stay strictly increasing. When typical waits are
+comparable to that spacing, rescale or shift time (``rescale_time``) to keep
+forecasts accurate.
 
 ``ForecastResult`` (exported from ``easy_tpp.model``) contains tensors on the
 model device, in event-type order:

@@ -171,8 +171,13 @@ def _forecast(model, history, t0, horizon, num_paths, quantiles, grid, generator
             active, ts, ds, ks, cursor, wait = (
                 value[keep] for value in (active, ts, ds, ks, cursor, wait))
             next_times = cursor + wait[:, None]
-            if (next_times <= cursor).any():
-                raise RuntimeError('forecast thinning made no time progress; use a smaller time scale')
+            # A positive wait below the float spacing at the current time rounds away (bursty
+            # processes, float32): move such events to the next representable time, a change
+            # smaller than the resolution of the time inputs, so paths stay strictly increasing.
+            stuck = next_times <= cursor
+            if stuck.any():
+                next_times = torch.where(stuck, torch.nextafter(cursor, torch.full_like(cursor, float('inf'))),
+                                         next_times)
             next_deltas = next_times - ts[:, -1:]
             intensities = query(ts, ds, ks, next_deltas[..., None])[:, 0, 0]
             next_marks = torch.multinomial(intensities, 1, generator=generator)
