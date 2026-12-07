@@ -236,3 +236,15 @@ def test_batch_and_record_preserve_intervals_and_restore_mode(model_config_facto
     with pytest.raises(RuntimeError, match='query failure'):
         model.forecast(history, 2., .5, seed=9)
     assert model.training
+
+
+def test_waits_below_float_resolution_do_not_stop_the_forecast(model_config_factory):
+    """At large absolute times a positive float32 wait can round away; paths must still advance."""
+    model = ConstantIntensity(model_config_factory('NHP'), rates=(1., 1., 1.))
+    t0 = 2.0 ** 24  # float32 spacing is 2 here, larger than most waits (mean 1/3)
+    grid = torch.tensor([t0, t0 + 8.])  # the default 101-point grid cannot increase strictly at this magnitude
+    result = model.forecast({'times': [0.], 'types': [0]}, t0, 8., num_paths=4, seed=3, grid=grid)
+    for times, marks in result.sample_paths:
+        assert all(b > a for a, b in zip(times, times[1:]))
+        assert all(t0 <= t <= t0 + 8. + 4. for t in times)
+    assert torch.isfinite(result.expected_count).all()
