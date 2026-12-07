@@ -1,3 +1,4 @@
+import inspect
 """Structured marks in the models (#155, phase 2): embeddings, heads, prediction, metrics."""
 import json
 
@@ -113,7 +114,7 @@ def test_loss_is_base_plus_head_nll(name, model_config_factory, batch):
     model = build(model_config_factory, name)
     loss, num_events = model.loglike_loss(**batch)
     with model.layer_type_emb.bind(batch['type_seqs'], batch['subject_seqs'], batch['object_seqs']):
-        base, base_events = type(model).loglike_loss.__wrapped__(model, **batch)
+        base, base_events = inspect.unwrap(type(model).loglike_loss)(model, **batch)
     assert num_events == base_events
     nll = hand_nll(model, batch)
     assert loss.item() == pytest.approx(base.item() + nll, rel=1e-5, abs=1e-4)
@@ -127,7 +128,7 @@ def test_flat_batch_with_flag_on_is_base_loss(model_config_factory, batch):
     model = build(model_config_factory)
     flat = {k: v for k, v in batch.items() if k not in ('subject_seqs', 'predicate_seqs', 'object_seqs')}
     loss, _ = model.loglike_loss(**flat)
-    reference, _ = type(model).loglike_loss.__wrapped__(model, **flat)
+    reference, _ = inspect.unwrap(type(model).loglike_loss)(model, **flat)
     assert torch.equal(loss, reference)
     assert model.last_loss_parts == {}
 
