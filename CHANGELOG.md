@@ -17,6 +17,9 @@
   `score_mask` and sets of structured triples raise `NotImplementedError`.
 
 ### Fixed
+- IntensityFree's one-step time prediction is the window-truncated mean, like the thinning and quadrature
+  predictors of the intensity models: the untruncated sample mean of its heavy-tailed log-normal mixture could be
+  dominated by a few extreme draws. With `thinning.predict_median` it also returns the exact median of the mixture.
 - `data_specs.padding_side: left` no longer changes results: every model's `loglike_loss` scored the first real
   event of each left-padded row (and the recurrent/continuous-time models read the leading pads as history). Left-padded
   batches are now shifted to start at position 0 at the entry of `loglike_loss` and

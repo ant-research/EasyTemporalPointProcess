@@ -304,7 +304,7 @@ def test_quadrature_model_contract(name, monkeypatch, model_config_factory,
             config.thinning.one_step_predictor = 'thinning'
             torch.manual_seed(17)
             second = model.predict_one_step_at_every_event(**contract_batch)
-        assert len(first) == 2
+        assert len(first) == 3  # IntensityFree returns its exact mixture median with predict_median
     else:
         state = torch.random.get_rng_state().clone()
         with torch.no_grad():
