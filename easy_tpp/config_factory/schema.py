@@ -185,8 +185,19 @@ class ModelConfig:
     tie_tolerance: float = 0.0  # inter-event times <= tie_tolerance count as ties when tie_head is on
     structured_marks: bool = False  # subject/predicate/object heads and embeddings (see model_config.structured)
     structured: Optional[StructuredConfig] = None
+    set_marks: bool = False  # events are groups of flat marks (data tie_policy: group); see model_config.set_distribution
+    set_distribution: str = 'count'  # count (multiset, Poisson counts) | bernoulli (set, no repeated marks)
+    set_pooling: str = 'mean'  # embedding of a group: mean | sum of its element embeddings
 
     def __post_init__(self):
+        if self.set_distribution not in ('count', 'bernoulli'):
+            raise ValueError("model_config.set_distribution must be 'count' or 'bernoulli'")
+        if self.set_pooling not in ('mean', 'sum'):
+            raise ValueError("model_config.set_pooling must be 'mean' or 'sum'")
+        if self.set_marks and self.model_id in ('S2P2', 'IntensityFree', 'FullyNN'):
+            raise ValueError(f'model_config.set_marks is not supported by {self.model_id}')
+        if self.set_marks and self.structured_marks:
+            raise ValueError('model_config.set_marks cannot be combined with structured_marks')
         if self.loglike_window not in ('last_event', 'observation'):
             raise ValueError("model_config.loglike_window must be 'last_event' or 'observation'")
         if not self.tie_tolerance >= 0:

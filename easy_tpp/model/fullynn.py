@@ -90,6 +90,7 @@ class CumulHazardFunctionNetwork(nn.Module):
 
 
 class FullyNN(BaseModel):
+    supports_set_marks = False  # no per-type intensities at the events
     """Torch implementation of
         Fully Neural Network based Model for General Temporal Point Processes, NeurIPS 2019.
         https://arxiv.org/abs/1905.09690

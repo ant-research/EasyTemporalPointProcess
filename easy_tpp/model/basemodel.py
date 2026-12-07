@@ -10,6 +10,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from easy_tpp.config_factory.config import validate_model_id
+from easy_tpp.model.set_marks import DISTRIBUTIONS, SetHeads, SetMarkEmbedding, set_counts
 from easy_tpp.model.structured_marks import MarkEmbedding, StructuredHeads
 from easy_tpp.model.thinning import EventSampler
 from easy_tpp.utils import set_device
@@ -222,12 +223,94 @@ def _structured_one_step(fn):
     return wrapper
 
 
+def _set_loglike(fn):
+    """Score set-valued (grouped) events in a model's ``loglike_loss`` (``model_config.set_marks``).
+
+    A no-op unless ``set_marks`` is on and the batch has ``type_set_seqs`` and ``set_mask``. Otherwise
+    the batch is bound to the pooled mark embedding, ``compute_loglikelihood`` is put in set mode
+    (event term ``log lambda(t)`` of the total intensity; it also records the per-type intensities
+    at the scored events), and ``-log p(X | t, H)`` of the group (see ``set_marks``) is added to the
+    loss, not to the event count. The two parts of the last call are in ``self.last_loss_parts``.
+    """
+    @functools.wraps(fn)
+    def wrapper(self, *args, **kwargs):
+        if not self.set_marks or self._set_depth:
+            return fn(self, *args, **kwargs)
+        inputs = _call_inputs(args, kwargs)
+        fields = self._set_fields(inputs)
+        if fields is None:
+            return fn(self, *args, **kwargs)
+        if inputs.get('score_mask') is not None:
+            raise NotImplementedError('set_marks: score_mask likelihood is not supported')
+        if self.loglike_window == 'observation':
+            self._warn_set_window_once()
+        type_set, set_mask = fields
+        self._set_depth += 1
+        self._set_mode, self._set_lambda = True, None
+        try:
+            with self.layer_type_emb.bind_set(inputs['type_seqs'], type_set, set_mask):
+                loss, num_events = fn(self, *args, **kwargs)
+                lam = self._set_lambda
+                if lam is None:
+                    raise NotImplementedError(
+                        f'set_marks: {type(self).__name__} does not expose per-type intensities at the '
+                        'events through compute_loglikelihood (e.g. IntensityFree, FullyNN, ITHP fixed_grid)')
+                types, dtimes = inputs['type_seqs'], inputs['time_delta_seqs']
+                mask = self._set_non_pad_mask(inputs)
+                h = self.set_heads.history(self.layer_type_emb(types[:, :-1]), dtimes, mask)
+            counts = set_counts(type_set[:, 1:], set_mask[:, 1:], self.num_event_types)
+            valid = types[:, 1:].ne(self.pad_token_id) & counts.sum(-1).gt(0)
+            nll = self.set_heads.nll(h, lam.log(), counts, valid)
+        finally:
+            self._set_depth -= 1
+            self._set_mode, self._set_lambda = False, None
+        self.last_loss_parts = {'base': float(loss.detach()), 'set': float(nll.detach())}
+        return loss + nll, num_events
+    wrapper._structured_wrapped = True
+    return wrapper
+
+
+def _set_one_step(fn):
+    """Bind set fields during one-step prediction and append the predicted group counts.
+
+    With ``set_marks`` and set fields in the batch the result is the base tuple plus one tensor
+    [batch_size, seq_len - 1, num_event_types] of predicted counts per mark (last element, after
+    the optional median); see ``SetHeads.predict``. Nested calls only bind.
+    """
+    @functools.wraps(fn)
+    def wrapper(self, *args, **kwargs):
+        if not self.set_marks:
+            return fn(self, *args, **kwargs)
+        inputs = _call_inputs(args, kwargs)
+        fields = self._set_fields(inputs)
+        if fields is None:
+            return fn(self, *args, **kwargs)
+        outer = not self._set_depth
+        self._set_depth += 1
+        try:
+            with self.layer_type_emb.bind_set(inputs['type_seqs'], *fields):
+                result = fn(self, *args, **kwargs)
+                if not outer:
+                    return result
+                counts = self._predict_set_counts(inputs, fields, result)
+        finally:
+            self._set_depth -= 1
+        return tuple(result) + (counts,)
+    wrapper._structured_wrapped = True
+    return wrapper
+
+
 class BaseModel(nn.Module):
     forecast_intensity = True
     supports_tie_head = False
     supports_structured_marks = True
     structured_marks = False
     _struct_depth = 0
+    supports_set_marks = True
+    set_marks = False
+    _set_depth = 0
+    _set_mode = False
+    _set_lambda = None
     _debug_hook_handles = ()
 
     def __init_subclass__(cls, **kwargs):
@@ -243,7 +326,9 @@ class BaseModel(nn.Module):
                             lambda f: _padding_invariant(_structured_one_step(f), restore=True))):
             method = cls.__dict__.get(name)
             if callable(method) and not getattr(method, '_structured_wrapped', False):
-                setattr(cls, name, wrap(method))
+                # structured outermost, so its __wrapped__ is the set wrapper (a pass-through unless set_marks)
+                setwrap = _set_loglike if name == 'loglike_loss' else _set_one_step
+                setattr(cls, name, wrap(setwrap(method)))
         if '__init__' not in cls.__dict__:
             return
         init = cls.__dict__['__init__']
@@ -278,6 +363,86 @@ class BaseModel(nn.Module):
             num_subjects, num_objects, num_predicates)
         self.last_loss_parts = {}
         self._warned_flat_embedding = False
+
+    def _init_set_marks(self, model_config):
+        """Pooled mark embedding and the group heads (``model_config.set_marks``)."""
+        distribution = getattr(model_config, 'set_distribution', 'count')
+        if distribution not in DISTRIBUTIONS:
+            raise ValueError(f"model_config.set_distribution must be 'count' or 'bernoulli', not {distribution!r}")
+        self.set_distribution = distribution
+        self.layer_type_emb = SetMarkEmbedding(
+            self.num_event_types_pad, self.hidden_size, self.pad_token_id,
+            getattr(model_config, 'set_pooling', 'mean'))
+        self.set_heads = SetHeads(self.hidden_size, self.hidden_size, self.num_event_types, distribution)
+        self.last_loss_parts = {}
+        self._warned_set_window = False
+
+    def _warn_set_window_once(self):
+        if not self._warned_set_window:
+            warnings.warn("set_marks: loglike_window='observation' evaluates the final window through a regrouped "
+                          'history, which embeds each group by its first mark (the intensity term is unchanged).',
+                          UserWarning, stacklevel=3)
+            self._warned_set_window = True
+
+    @staticmethod
+    def _set_non_pad_mask(inputs):
+        mask = inputs.get('seq_non_pad_mask')
+        return inputs.get('batch_non_pad_mask') if mask is None else mask
+
+    def _set_fields(self, inputs):
+        """(type_set_seqs, set_mask) [B, L, M] of a call, or None without set-valued marks.
+
+        Sets of structured triples (3-D subject/predicate/object) raise NotImplementedError.
+        """
+        if not isinstance(inputs, Mapping):
+            return None
+        for key in ('subject_seqs', 'predicate_seqs', 'object_seqs'):
+            value = inputs.get(key)
+            if value is not None and value.dim() != 2:
+                raise NotImplementedError('set_marks supports sets of flat marks only (type_set_seqs); '
+                                          'sets of structured triples are not implemented')
+        type_set, set_mask = inputs.get('type_set_seqs'), inputs.get('set_mask')
+        if type_set is None:
+            return None
+        if set_mask is None:
+            raise ValueError('set_marks needs set_mask together with type_set_seqs')
+        return type_set, set_mask
+
+    @torch.no_grad()
+    def _predict_set_counts(self, inputs, fields, result):
+        """Predicted group counts [B, L - 1, K] from the base prediction ``result`` (dtime, type, ...).
+
+        The per-type intensities are evaluated after each event at the predicted inter-event time,
+        histories regrouped by length as in the base prediction.
+        """
+        time_seq, time_delta_seq, event_seq = inputs['time_seqs'], inputs['time_delta_seqs'], inputs['type_seqs']
+        mask = self._set_non_pad_mask(inputs)
+        if mask is None:
+            mask = event_seq.ne(self.pad_token_id)
+        mask = mask.bool()
+        type_set, set_mask = fields
+        batch, length = event_seq.shape
+        lam = time_seq.new_ones(batch, length - 1, self.num_event_types)
+        lengths = mask.sum(-1)
+        for length_tensor in torch.unique(lengths):
+            n = int(length_tensor.item())
+            if n <= 1:
+                continue
+            rows = torch.nonzero(lengths == length_tensor, as_tuple=False).squeeze(-1)
+            positions = torch.nonzero(mask.index_select(0, rows), as_tuple=True)[1].reshape(rows.numel(), n)
+            times, dts, types = (v.index_select(0, rows).gather(1, positions)
+                                 for v in (time_seq, time_delta_seq, event_seq))
+            gather3 = lambda v: v.index_select(0, rows).gather(  # noqa: E731
+                1, positions[..., None].expand(-1, -1, v.shape[-1]))
+            samples = result[0][rows[:, None], positions[:, :-1]][..., None]
+            with self.layer_type_emb.bind_set(types, gather3(type_set), gather3(set_mask)):
+                intensity = self.compute_intensities_at_sample_times(
+                    times[:, :-1], dts[:, :-1], types[:, :-1], samples)
+            lam[rows[:, None], positions[:, :-1]] = intensity[:, :, 0, :self.num_event_types].to(lam.dtype)
+        with self.layer_type_emb.bind_set(event_seq, type_set, set_mask):
+            h = self.set_heads.history(self.layer_type_emb(event_seq[:, :-1]), time_delta_seq, mask)
+        counts = self.set_heads.predict(h, (lam + self.eps).log(), result[1])
+        return counts.masked_fill(~(mask[:, :-1] & mask[:, 1:])[..., None], 0)
 
     def _warn_flat_embedding_once(self):
         if not self._warned_flat_embedding:
@@ -364,8 +529,15 @@ class BaseModel(nn.Module):
         if self.structured_marks and not self.supports_structured_marks:
             raise ValueError(f'model_config.structured_marks is not supported by {type(self).__name__} '
                              '(it has no mark embedding)')
+        self.set_marks = bool(getattr(model_config, 'set_marks', False))
+        if self.set_marks and (not self.supports_set_marks or self.structured_marks):
+            raise ValueError(f'model_config.set_marks is not supported by {type(self).__name__} '
+                             '(it has no mark embedding or per-type intensities)' if not self.supports_set_marks
+                             else 'model_config.set_marks cannot be combined with structured_marks')
         if self.structured_marks:
             self._init_structured_marks(model_config)
+        elif self.set_marks:
+            self._init_set_marks(model_config)
         else:
             self.layer_type_emb = nn.Embedding(self.num_event_types_pad,  # have padding
                                                self.hidden_size,
@@ -573,13 +745,20 @@ class BaseModel(nn.Module):
         log_marked_event_lambdas = lambda_at_event.log()
         total_sampled_lambdas = lambdas_loss_samples.sum(dim=-1)
 
-        # Compute event LL - [batch_size, seq_len]
-        event_ll = -F.nll_loss(
-            log_marked_event_lambdas.permute(0, 2, 1),  # mark dimension needs to come second, not third to match nll_loss specs
-            target=type_seq,
-            ignore_index=self.pad_token_id,  # Padded events have a pad_token_id as a value
-            reduction='none', # Does not aggregate, and replaces what would have been the log(marked intensity) with 0.
-        )
+        if self._set_mode:
+            # set marks: the event term is log of the total intensity (the group term is added by the
+            # wrapper); the per-type intensities at the scored events are handed to it
+            self._set_lambda = lambda_at_event
+            event_ll = torch.where(type_seq.ne(self.pad_token_id), torch.logsumexp(log_marked_event_lambdas, dim=-1),
+                                   torch.zeros_like(type_seq, dtype=log_marked_event_lambdas.dtype))
+        else:
+            # Compute event LL - [batch_size, seq_len]
+            event_ll = -F.nll_loss(
+                log_marked_event_lambdas.permute(0, 2, 1),  # mark dimension needs to come second, not third to match nll_loss specs
+                target=type_seq,
+                ignore_index=self.pad_token_id,  # Padded events have a pad_token_id as a value
+                reduction='none', # Does not aggregate, and replaces what would have been the log(marked intensity) with 0.
+            )
 
         # Compute non-event LL [batch_size, seq_len]
         # interval_integral = length_interval * average of sampled lambda(t)
@@ -749,6 +928,10 @@ class BaseModel(nn.Module):
                         batch_non_pad_mask.index_select(0, rows).bool(),
                         as_tuple=True)[1].reshape(rows.numel(), length)
                     group_structured = {}
+                    if self.set_marks and struct_inputs.get('type_set_seqs') is not None:
+                        group_structured = {key: struct_inputs[key].index_select(0, rows).gather(
+                            1, positions[..., None].expand(-1, -1, struct_inputs[key].shape[-1]))
+                            for key in ('type_set_seqs', 'set_mask')}
                     group_fields = self._structured_fields(struct_inputs) if self.structured_marks else None
                     if group_fields is not None:
                         group_structured = {
@@ -958,6 +1141,9 @@ class BaseModel(nn.Module):
         """
         time_seq_label, time_delta_seq_label, event_seq_label, batch_non_pad_mask, _ = \
             self.resolve_batch_inputs(batch, kwargs)
+        if self.set_marks and self._set_fields(batch if isinstance(batch, Mapping) else kwargs) is not None:
+            raise NotImplementedError('set_marks: multi-step generation of groups is not implemented '
+                                      '(use predict_one_step_at_every_event)')
         if batch_non_pad_mask is None:
             raise ValueError('seq_non_pad_mask is required for multi-step prediction.')
 
@@ -1072,5 +1258,5 @@ class BaseModel(nn.Module):
 
 
 BaseModel.predict_one_step_at_every_event = _padding_invariant(
-    _structured_one_step(BaseModel.predict_one_step_at_every_event), restore=True)
+    _structured_one_step(_set_one_step(BaseModel.predict_one_step_at_every_event)), restore=True)
 TorchBaseModel = BaseModel

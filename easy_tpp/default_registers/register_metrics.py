@@ -131,3 +131,51 @@ def triple_acc_metric_function(predictions, labels, **kwargs):
     """Exact-triple accuracy: predicate (the flat type prediction), subject and object all right."""
     hits = _structured_field_scores(predictions, labels, kwargs.get('seq_mask'))
     return None if hits is None else np.mean(hits['subject'] & hits['predicate'] & hits['object'])
+
+
+def _set_count_arrays(predictions, labels, seq_mask):
+    """(predicted, true) count arrays [N, K] of the scored events; None without set-valued outputs.
+
+    Set predictions end with the predicted counts per mark and labels with the true counts
+    (both [batch, len - 1, K]).
+    """
+    if len(labels) != 3 or len(predictions) < 3 or np.ndim(labels[2]) != 3 or np.ndim(predictions[-1]) != 3:
+        return None
+    pred, true = np.asarray(predictions[-1]), np.asarray(labels[2])
+    if seq_mask is not None and len(seq_mask) > 0:
+        pred, true = pred[seq_mask], true[seq_mask]
+    return pred.reshape(-1, pred.shape[-1]), true.reshape(-1, true.shape[-1])
+
+
+@MetricsHelper.register(name='set_f1', direction=MetricsHelper.MAXIMIZE, overwrite=False)
+def set_f1_metric_function(predictions, labels, **kwargs):
+    """Micro F1 of the predicted groups over all scored events; multiplicities count as min/sum of counts.
+
+    ``2 sum min(pred, true) / (sum pred + sum true)``; None without set marks.
+    """
+    arrays = _set_count_arrays(predictions, labels, kwargs.get('seq_mask'))
+    if arrays is None:
+        return None
+    pred, true = arrays
+    total = pred.sum() + true.sum()
+    return float(2 * np.minimum(pred, true).sum() / total) if total > 0 else float('nan')
+
+
+@MetricsHelper.register(name='set_jaccard', direction=MetricsHelper.MAXIMIZE, overwrite=False)
+def set_jaccard_metric_function(predictions, labels, **kwargs):
+    """Mean over events of ``sum min(pred, true) / sum max(pred, true)`` (multiset Jaccard); None without set marks."""
+    arrays = _set_count_arrays(predictions, labels, kwargs.get('seq_mask'))
+    if arrays is None or len(arrays[0]) == 0:
+        return None
+    pred, true = arrays
+    union = np.maximum(pred, true).sum(-1)
+    return float(np.mean(np.where(union > 0, np.minimum(pred, true).sum(-1) / np.maximum(union, 1e-12), 1.0)))
+
+
+@MetricsHelper.register(name='set_exact', direction=MetricsHelper.MAXIMIZE, overwrite=False)
+def set_exact_metric_function(predictions, labels, **kwargs):
+    """Fraction of events whose predicted group equals the true group exactly; None without set marks."""
+    arrays = _set_count_arrays(predictions, labels, kwargs.get('seq_mask'))
+    if arrays is None or len(arrays[0]) == 0:
+        return None
+    return float(np.mean((arrays[0] == arrays[1]).all(-1)))

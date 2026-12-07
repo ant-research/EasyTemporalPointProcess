@@ -3,6 +3,7 @@
 import torch
 from torch.utils.tensorboard import SummaryWriter
 
+from easy_tpp.model.set_marks import set_counts
 from easy_tpp.utils import MetricsHelper, RunnerPhase, set_optimizer, set_device
 
 
@@ -165,6 +166,12 @@ class ModelWrapper:
                                 # predictions then end with (subject, object); see BaseModel
                                 label_extra = (batch['subject_seqs'][:, 1:].cpu().numpy(),
                                                batch['object_seqs'][:, 1:].cpu().numpy())
+                            if (getattr(self.model, 'set_marks', False)
+                                    and batch.get('type_set_seqs') is not None
+                                    and batch.get('set_mask') is not None):
+                                # predictions then end with the predicted counts per mark; see BaseModel
+                                label_extra = (set_counts(batch['type_set_seqs'][:, 1:], batch['set_mask'][:, 1:],
+                                                          self.model.num_event_types).cpu().numpy(),)
                         if batch['seq_non_pad_mask'] is not None:
                             non_pad = batch['seq_non_pad_mask'].bool()
                             # A target needs a real preceding event to predict it.
