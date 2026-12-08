@@ -61,8 +61,11 @@ Documentation: **https://ant-research.github.io/EasyTemporalPointProcess/**
 - **Data**: five benchmark datasets on the Hugging Face Hub, plus local JSON, JSON Lines and pickle files; time rescaling; time-based splits.
 - **Prediction and generation**: next-event prediction by thinning or by exact quadrature, multi-step generation and forecasting from any time point.
 - **Simulation**: synthetic Poisson, Hawkes and self-correcting processes with exact log-likelihoods, for testing and benchmarking.
+- **Real-world event data**: events at the same timestamp (tie policies, grouping into set-valued marks following [Chang et al., AISTATS 2024](https://arxiv.org/abs/2312.15045), and an IntensityFree tie head following [Yuan et al., 2026](https://arxiv.org/abs/2609.21382)); structured subject–predicate–object events with text, as in [LAMP](https://arxiv.org/abs/2305.16646); an optional beginning-of-stream event as in the [Neural Hawkes Process](https://arxiv.org/abs/1612.09328).
 - **Hyper-parameter optimisation** with [Optuna](https://github.com/optuna/optuna) (`pip install 'easy_tpp[hpo]'`).
 - **Tested**: contract and property tests on every model, CI on Python 3.10–3.13.
+
+Where each feature comes from, and which ones are EasyTPP's own additions, is listed on the [features and references](https://ant-research.github.io/EasyTemporalPointProcess/technical/references.html) page.
 
 ## Model List <a href='#top'>[Back to Top]</a>
 <span id='model-list'/>

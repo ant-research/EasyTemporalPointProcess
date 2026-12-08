@@ -87,6 +87,8 @@ Internally, either input format becomes ``time_seqs`` (from
 Beginning-of-stream event
 -------------------------
 
+The beginning-of-stream event follows the Neural Hawkes Process (Mei and Eisner, NeurIPS 2017, `arXiv:1612.09328 <https://arxiv.org/abs/1612.09328>`__), where the model starts from a BOS state; EasyTPP adds it on the data side, so every model can use it.
+
 By default the first event of every sequence only conditions the model: it is
 never scored, and by convention the data start with ``time_since_start`` 0 and
 ``time_since_last_event`` 0. Setting ``data_specs.prepend_bos: true`` (default
@@ -169,6 +171,8 @@ data, so metrics are not comparable across policies.
 Structured and set-valued events
 --------------------------------
 
+The subject–predicate–object event representation with text follows LAMP (Shi et al., NeurIPS 2023, `arXiv:2305.16646 <https://arxiv.org/abs/2305.16646>`__).
+
 Besides the flat integer mark ``type_event``, records may carry optional
 per-event fields (all optional, flat data is unaffected):
 
@@ -226,6 +230,8 @@ head or ``jitter`` when the order is real and only the time is rounded.
 Structured marks in the models
 ------------------------------
 
+This model of structured marks (merged mark embedding, causal subject and object heads) is EasyTPP's own; see :doc:`../technical/references`.
+
 With ``model_config.structured_marks: true`` and data with ``subject`` and ``object``
 fields (``data_specs.mark_projection: predicate``, plus ``dim_subject``/``dim_object``
 or ``dim_entity``) every model gains the following; models without the flag, and
@@ -274,6 +280,8 @@ regrouped histories use the flat embedding (a warning is issued once).
 
 Set-valued and multiset marks
 -----------------------------
+
+Set-valued marks with a Bernoulli set distribution follow Chang, Boyd and Smyth (AISTATS 2024, `arXiv:2312.15045 <https://arxiv.org/abs/2312.15045>`__); the multiset (Poisson-count) distribution is EasyTPP's extension for groups with repeated types.
 
 Groups of simultaneous events (``tie_policy: group``, see above) can be modelled as one event
 whose mark is a set or multiset of flat marks. Set ``model_config.set_marks: true`` (default
