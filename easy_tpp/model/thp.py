@@ -54,6 +54,10 @@ class THP(BaseModel):
                 dropout=self.dropout
             ) for _ in range(self.n_layers)])
 
+        # model_config.use_ln: layer norm after each encoder layer, as in SAHP and AttNHP
+        if self.use_norm:
+            self.norm = nn.LayerNorm(self.d_model)
+
     def forward(self, time_seqs, type_seqs, attention_mask):
         """Call the model
 
@@ -75,6 +79,8 @@ class THP(BaseModel):
             enc_output = enc_layer(
                 enc_output,
                 mask=attention_mask)
+            if self.use_norm:
+                enc_output = self.norm(enc_output)
 
         return enc_output
 

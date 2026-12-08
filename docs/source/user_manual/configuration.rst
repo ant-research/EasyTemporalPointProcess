@@ -96,6 +96,9 @@ may set other values.
    * - ``model_config.loglike_window``
      - ``last_event``
      - ``last_event`` or ``observation``. :doc:`data_loading` (Observation window)
+   * - ``model_config.use_ln``
+     - ``false``
+     - Layer norm after each encoder layer in THP, SAHP and AttNHP; other models ignore it.
    * - ``model_config.debug_nonfinite``
      - ``false``
      - Raises ``FloatingPointError`` at the first module with NaN or inf output. :doc:`training`
