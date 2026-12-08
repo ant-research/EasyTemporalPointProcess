@@ -224,14 +224,19 @@ class IntensityFree(BaseModel):
             label_types[rows, num_step - count:] = types[:, length - count:]
         return pred_dtimes, pred_types, label_dtimes, label_types
 
-    def sample_next_waits(self, time_delta_seq, event_seq, min_wait=None, generator=None):
+    def sample_next_waits(self, time_delta_seq, event_seq, min_wait=None, generator=None, allowed=None,
+                          with_probs=False):
         """Draw the next wait and type after the last event of each row, exactly.
 
         ``min_wait`` [B] conditions on no event before it (strictly positive values exclude a tie);
         draws use inverse-CDF sampling of the mixture (bisection in log time) with ``generator``.
 
+        ``allowed`` [K] (bool) restricts the type draw to those types (renormalised); marks are
+        conditionally independent of the wait, so this is exact. With ``with_probs`` the unrestricted
+        type probabilities [B, K] are returned too.
+
         Returns:
-            tuple: waits [B] and types [B].
+            tuple: waits [B] and types [B] (and type probabilities [B, K] with ``with_probs``).
         """
         context = self.forward(time_delta_seq, event_seq)[:, -1]
         locs, log_scales, log_weights = self._mixture_params(context)
@@ -255,8 +260,9 @@ class IntensityFree(BaseModel):
             waits = torch.maximum(waits, min_wait.to(waits.dtype))
         waits = waits.masked_fill(tie, 0.0)
         probs = torch.softmax(self.mark_linear(context), dim=-1)
-        types = torch.multinomial(probs, 1, generator=generator)[:, 0]
-        return waits, types
+        draw = probs if allowed is None else probs * allowed.to(probs.device)
+        types = torch.multinomial(draw, 1, generator=generator)[:, 0]
+        return (waits, types, probs) if with_probs else (waits, types)
 
     def sample_inter_times(self, context, sample_shape=()):
         """Sample next inter-event times: a tie ~ Bernoulli(pi) first, then the mixture.

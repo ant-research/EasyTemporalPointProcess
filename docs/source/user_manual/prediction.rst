@@ -307,7 +307,11 @@ standard error and the number of paths.
 With ``set_marks`` an event hits A when its group contains a type of A, following Chang, Boyd and
 Smyth (AISTATS 2024): the rate is ``lambda(t) (1 - P(no element in A | t))`` under the set
 distribution, and proposal groups are drawn conditioned on avoiding the queried types. In "A before
-B" a group containing types of both A and B ends the race without A winning. Queries are not
-implemented with ``tie_head`` or for groups of structured events.
+B" a group containing types of both A and B ends the race without A winning. IntensityFree with
+``tie_head`` (same-time events) is queried by direct sampling: waits come from the model, ties
+included, types only from the types not queried, and each path is weighted by the product over its
+events of ``1 - P(queried type | history)``; this is exact because the type of an event is
+independent of its wait given the history. Queries are not implemented for groups of structured
+events.
 
 See the notebook: `Predict the next event and forecast ahead <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/05_prediction_forecasting.ipynb>`__ (`Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/05_prediction_forecasting.ipynb>`__).

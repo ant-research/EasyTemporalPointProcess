@@ -127,7 +127,57 @@ def test_invalid_queries(model_config_factory):
         model.hitting_probability(HISTORY, 2., 1., [0], method='exact', seed=0)
     with pytest.raises(ValueError, match='num_nodes'):
         model.hitting_probability(HISTORY, 2., 1., [0], num_nodes=1, seed=0)
-    config = model_config_factory('IntensityFree')
-    config.tie_head = True
-    with pytest.raises(NotImplementedError, match='tie_head'):
-        BaseModel.generate_model_from_config(config).hitting_probability(HISTORY, 2., 1., [0], seed=0)
+
+
+# ---------------------------------------------------------------- IntensityFree tie head (#201)
+def tie_model(factory, logit=0.5):
+    from tests.test_tie_head import _build, _force_logit
+    model = _build(factory, True).eval()
+    _force_logit(model, logit)
+    return model
+
+
+def test_tie_head_any_event_matches_the_survival(model_config_factory, contract_cpu):
+    """All types queried: P(an event in (t0, t0 + T]) = 1 - S(a + T) / S(a) of the continuous part (the
+    first wait is conditioned on no event for a = t0 - t_n > 0, so it is never a tie)."""
+    from easy_tpp.model.intensity_free import LogNormalMixtureDistribution
+    model = tie_model(model_config_factory)
+    history = {'times': [0., 0.5, 0.5, 1.0], 'types': [0, 1, 2, 0]}
+    t0, horizon = 1.4, 0.8
+    result = model.hitting_probability(history, t0, horizon, [0, 1, 2], num_paths=4000, seed=1)
+    with torch.no_grad():
+        context = model.forward(torch.tensor([[0., 0.5, 0., 0.5]]), torch.tensor([[0, 1, 2, 0]]))[:, -1]
+        locs, log_scales, log_weights = model._mixture_params(context)
+        dist = LogNormalMixtureDistribution(locs=locs, log_scales=log_scales, log_weights=log_weights,
+                                            mean_log_inter_time=model.mean_log_inter_time,
+                                            std_log_inter_time=model.std_log_inter_time)
+        a = torch.tensor([t0 - 1.0])
+        survival = lambda x: 1 - dist.log_cdf(x).exp()                     # noqa: E731
+        exact = (1 - survival(a + horizon) / survival(a)).item()
+    assert 0.05 < exact < 0.95
+    assert abs(result.probability - exact) < 4 * result.std_error + 1e-3
+
+
+@pytest.mark.parametrize('logit', [-1.0, 1.0])
+def test_tie_head_importance_agrees_with_naive(logit, model_config_factory, contract_cpu):
+    model = tie_model(model_config_factory, logit)
+    history = {'times': [0., 0.5, 0.5, 1.0], 'types': [0, 1, 2, 0]}
+    hit = model.hitting_probability(history, 1.2, 2.0, [1], num_paths=1000, seed=3)
+    hit_naive = model.hitting_probability(history, 1.2, 2.0, [1], num_paths=6000, method='naive', seed=4)
+    assert 0.02 < hit_naive.probability < 0.98
+    assert agree(hit, hit_naive)
+    assert hit.std_error < hit_naive.std_error * 2   # fewer paths, comparable error
+    first = model.a_before_b_probability(history, 1.2, 2.0, [1], [2], num_paths=1000, seed=5)
+    first_naive = model.a_before_b_probability(history, 1.2, 2.0, [1], [2], num_paths=6000, method='naive', seed=6)
+    assert agree(first, first_naive)
+
+
+def test_tie_head_sampler_restricts_types(model_config_factory, contract_cpu):
+    model = tie_model(model_config_factory)
+    deltas, types = torch.tensor([[0., 0.4]]).expand(500, -1), torch.tensor([[0, 1]]).expand(500, -1)
+    allowed = torch.tensor([True, False, True])
+    with torch.no_grad():
+        _, kinds, probs = model.sample_next_waits(deltas, types, generator=torch.Generator().manual_seed(0),
+                                                  allowed=allowed, with_probs=True)
+    assert not (kinds == 1).any() and probs.shape == (500, 3)
+    torch.testing.assert_close(probs.sum(-1), torch.ones(500))

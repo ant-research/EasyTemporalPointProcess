@@ -9,7 +9,8 @@
   term of an unordered group. One-step prediction returns the predicted triples; new metric `set_triple_f1` (#194).
 - `model.hitting_probability` and `model.a_before_b_probability`: probability that an event of given types occurs
   within a horizon, and that types A occur before types B, by importance sampling (Boyd et al., AISTATS 2023;
-  Chang, Boyd and Smyth, AISTATS 2024 for set-valued marks) or by counting `forecast()` paths (#195).
+  Chang, Boyd and Smyth, AISTATS 2024 for set-valued marks) or by counting `forecast()` paths (#195);
+  IntensityFree with the tie head is queried by direct sampling (#201).
 - Set-valued marks: multi-step generation and `forecast()` generate groups. Each event's group is
   predicted (generation) or sampled (forecast, following Chang, Boyd and Smyth, AISTATS 2024) from the set
   distribution at the event time and appended to the history; generation also returns predicted and label group
