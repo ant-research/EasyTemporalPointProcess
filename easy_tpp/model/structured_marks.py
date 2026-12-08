@@ -100,11 +100,16 @@ class StructuredHeads(nn.Module):
 
     def history(self, marks, types, subject, obj, dtimes, mask=None):
         """States before events 1..L-1 from the events 0..L-2."""
-        types, subject, obj, dtimes = types[:, :-1], subject[:, :-1], obj[:, :-1], dtimes[:, :-1]
+        embeddings = marks.embed(types[:, :-1], subject[:, :-1], obj[:, :-1])
+        return self.history_from_embeddings(embeddings, dtimes, mask)
+
+    def history_from_embeddings(self, embeddings, dtimes, mask=None):
+        """States before events 1..L-1 from embedded events 0..L-2 ([B, L - 1, E]) and dtimes [B, L]."""
+        dtimes = dtimes[:, :-1]
         if mask is not None:
             dtimes = dtimes.masked_fill(~mask[:, :-1].bool(), 0)
         gaps = torch.log1p(dtimes.clamp_min(0)).to(self.h0.dtype)[..., None]
-        inputs = torch.cat([marks.embed(types, subject, obj), gaps], dim=-1)
+        inputs = torch.cat([embeddings, gaps], dim=-1)
         init = self.h0[None, None, :].expand(1, inputs.shape[0], -1).contiguous()
         if mask is None:
             return self.gru(inputs, init)[0]
@@ -170,3 +175,85 @@ class StructuredHeads(nn.Module):
         p = predicted_predicate.long().clamp(0, self.num_predicates - 1)
         s = self.subject_logits(marks, h, p).argmax(-1)
         return s, self.object_logits(marks, h, p, s).argmax(-1)
+
+    def group_nll(self, marks, h, predicate, subject, obj, valid):
+        """Summed -log P(s | p, h) and -log P(o | s, p, h) over the elements of groups.
+
+        ``h`` [B, L - 1, H] are the states before events 1..L-1; ``predicate``, ``subject`` and ``obj``
+        [B, L - 1, M] the elements of those events, ``valid`` [B, L - 1, M] the scored elements.
+        Returns (subject_total, object_total).
+        """
+        width = predicate.shape[-1]
+        he = h[:, :, None, :].expand(-1, -1, width, -1)
+        p = predicate.masked_fill(~valid, 0).clamp(0, self.num_predicates - 1)
+        s = subject.masked_fill(~valid, 0).clamp(0, self.num_subjects - 1)
+        o = obj.masked_fill(~valid, 0).clamp(0, self.num_objects - 1)
+        s_nll = F.cross_entropy(self.subject_logits(marks, he, p).flatten(0, 2), s.flatten(),
+                                reduction='none').view_as(s)
+        o_nll = F.cross_entropy(self.object_logits(marks, he, p, s).flatten(0, 2), o.flatten(),
+                                reduction='none').view_as(o)
+        zero = torch.zeros_like(s_nll)
+        return torch.where(valid, s_nll, zero).sum(), torch.where(valid, o_nll, zero).sum()
+
+    @torch.no_grad()
+    def predict_by_predicate(self, marks, h):
+        """Argmax subject and object for every predicate: two tensors [B, L - 1, num_predicates]."""
+        k = self.num_predicates
+        he = h[:, :, None, :].expand(-1, -1, k, -1)
+        p = torch.arange(k, device=h.device).expand(h.shape[0], h.shape[1], k)
+        s = self.subject_logits(marks, he, p).argmax(-1)
+        return s, self.object_logits(marks, he, p, s).argmax(-1)
+
+
+POOLINGS = ('mean', 'sum')
+
+
+class StructuredSetEmbedding(MarkEmbedding):
+    """``layer_type_emb`` for groups of structured events (``set_marks`` with ``structured_marks``).
+
+    Inside ``bind_set`` a lookup of the bound representative marks (or of a prefix or an extension
+    of them; appended events are plain lookups) returns the ``mean`` or ``sum`` over the elements of
+    each group of ``embed(k, s, o)``, the structured embedding of one element. A singleton group
+    embeds exactly as the structured event. Outside it, lookups behave as ``MarkEmbedding``.
+    """
+
+    def __init__(self, *args, pooling='mean', **kwargs):
+        super().__init__(*args, **kwargs)
+        if pooling not in POOLINGS:
+            raise ValueError(f"model_config.set_pooling must be 'mean' or 'sum', not {pooling!r}")
+        self.pooling = pooling
+        self._group = None
+
+    @contextmanager
+    def bind_set(self, type_seqs, type_set, set_mask, subject=None, obj=None):
+        if subject is None or obj is None:
+            raise ValueError('groups of structured events need subject and object sets')
+        previous = self._group
+        self._group = (type_seqs, type_set, set_mask, subject, obj)
+        try:
+            yield self
+        finally:
+            self._group = previous
+
+    def pooled(self, type_set, set_mask, subject, obj):
+        mask = set_mask.bool()
+        k = torch.where(mask, type_set, torch.full_like(type_set, self.padding_idx))
+        s = torch.where(mask, subject, torch.full_like(subject, self.num_subjects))
+        o = torch.where(mask, obj, torch.full_like(obj, self.num_objects))
+        total = (self.embed(k, s, o) * mask[..., None].to(self.weight.dtype)).sum(-2)
+        if self.pooling == 'mean':
+            total = total / mask.sum(-1, keepdim=True).clamp_min(1).to(self.weight.dtype)
+        return total
+
+    def forward(self, types):
+        group = self._group
+        if group is not None and types.dim() == 2 and types.shape[0] == group[0].shape[0]:
+            bound_types, type_set, set_mask, subject, obj = group
+            n, length = types.shape[1], bound_types.shape[1]
+            m = min(n, length)
+            if bool((types[:, :m] == bound_types[:, :m]).all()):
+                pooled = self.pooled(type_set[:, :m], set_mask[:, :m], subject[:, :m], obj[:, :m])
+                if n <= length:
+                    return pooled
+                return torch.cat([pooled, self.flat(types[:, m:])], dim=1)
+        return super().forward(types)

@@ -166,12 +166,22 @@ class ModelWrapper:
                                 # predictions then end with (subject, object); see BaseModel
                                 label_extra = (batch['subject_seqs'][:, 1:].cpu().numpy(),
                                                batch['object_seqs'][:, 1:].cpu().numpy())
-                            if (getattr(self.model, 'set_marks', False)
-                                    and batch.get('type_set_seqs') is not None
+                            group = (self.model._structured_group(batch)
+                                     if getattr(self.model, 'set_marks', False) else None)
+                            type_set = batch.get('type_set_seqs')
+                            if group is not None and type_set is None:
+                                type_set = group['predicate']
+                            if (getattr(self.model, 'set_marks', False) and type_set is not None
                                     and batch.get('set_mask') is not None):
                                 # predictions then end with the predicted counts per mark; see BaseModel
-                                label_extra = (set_counts(batch['type_set_seqs'][:, 1:], batch['set_mask'][:, 1:],
+                                label_extra = (set_counts(type_set[:, 1:], batch['set_mask'][:, 1:],
                                                           self.model.num_event_types).cpu().numpy(),)
+                                if group is not None:
+                                    # groups of structured events: true (mark, subject, object) elements first
+                                    elements = torch.stack([type_set[:, 1:], group['subject'][:, 1:],
+                                                            group['object'][:, 1:]], dim=-1)
+                                    elements = elements.masked_fill(~batch['set_mask'][:, 1:, :, None].bool(), -1)
+                                    label_extra = (elements.cpu().numpy(),) + label_extra
                         if batch['seq_non_pad_mask'] is not None:
                             non_pad = batch['seq_non_pad_mask'].bool()
                             # A target needs a real preceding event to predict it.

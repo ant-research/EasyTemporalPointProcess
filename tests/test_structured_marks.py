@@ -267,11 +267,12 @@ def test_set_valued_fields_raise(model_config_factory, batch):
     model = build(model_config_factory)
     sets = dict(batch, subject_seqs=batch['subject_seqs'][..., None],
                 set_mask=torch.ones(*batch['type_seqs'].shape, 1, dtype=torch.bool))
-    with pytest.raises(NotImplementedError, match='phase 3'):
+    # groups need set_marks as well (tests/test_structured_sets.py)
+    with pytest.raises(NotImplementedError, match='set_marks'):
         model.loglike_loss(**sets)
-    with pytest.raises(NotImplementedError, match='phase 3'):
+    with pytest.raises(NotImplementedError, match='set_marks'):
         model.predict_one_step_at_every_event(**sets)
-    with pytest.raises(NotImplementedError, match='phase 3'):
+    with pytest.raises(NotImplementedError, match='set_marks'):
         model.loglike_loss(**dict(batch, type_set_seqs=batch['type_seqs'][..., None]))
 
 

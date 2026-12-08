@@ -374,9 +374,25 @@ whose mark is a set or multiset of flat marks. Set ``model_config.set_marks: tru
 ``false``; everything else is unchanged and bit-identical when it is off). The batch must carry
 ``type_set_seqs`` and ``set_mask`` ([batch, len, max_set_size]); batches without them are scored by
 the flat likelihood. Models: all except S2P2, IntensityFree and FullyNN (they need a mark
-embedding and per-type intensities at the events); ``set_marks`` cannot be combined with
-``structured_marks``, and sets of structured triples (3-D subject/predicate/object fields) raise
-``NotImplementedError``.
+embedding and per-type intensities at the events).
+
+**Groups of structured events.** With ``structured_marks`` and ``set_marks`` together, grouped
+subject-predicate-object data (e.g. daily GDELT or ICEWS events with ``tie_policy: group``) are
+scored as groups of triples. The embedding of a group is the pooled structured embedding of its
+elements (``StructuredSetEmbedding``), and the log-likelihood of a group event is
+
+.. math::
+
+   \log\lambda(t) + \log p(\{k_j\} \mid t, H) + \sum_j \big[\log P(s_j \mid k_j, h) +
+   \log P(o_j \mid s_j, k_j, h)\big] + \log \frac{\prod_k n_k!}{\prod_e m_e!},
+
+where the set head scores the multiset of predicates (the flat marks ``k_j``), the structured heads
+score each element's subject and object, ``n_k`` counts elements with predicate ``k`` and ``m_e``
+identical elements: the last term counts the orderings of an unordered group, so the value is the
+probability of the group as a multiset of triples. One-step prediction appends the predicted
+elements ``[batch, len - 1, W, 3]`` of (predicate, subject, object), ``-1`` padded, before the
+predicted counts; register ``set_triple_f1`` (micro F1 over matched triples) next to ``set_f1``.
+Multi-step generation and ``forecast()`` of such groups raise ``NotImplementedError``.
 
 Keys: ``model_config.set_distribution`` (``count``, the default: multisets; ``bernoulli``: sets
 without repeated marks, data with a repeated mark raise ``ValueError``) and

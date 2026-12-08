@@ -56,6 +56,24 @@ def set_counts(type_set, set_mask, num_types):
     return counts[..., :num_types]
 
 
+def log_arrangements(marks, tuples, set_mask):
+    """``log(prod_k n_k! / prod_t m_t!)`` per group [...]: the number of distinct orderings of a group's
+    elements that keep its multiset of marks, divided out by repeated identical elements.
+
+    ``marks`` [..., M] are the elements' marks, ``tuples`` [..., M, F] their other fields; ``n_k`` counts
+    elements with mark k and ``m_t`` identical elements (same mark and fields). Given the multiset of
+    marks, the elements' fields drawn independently per element have this many orderings per
+    unordered group.
+    """
+    mask = set_mask.bool()
+    pair = mask[..., :, None] & mask[..., None, :]
+    same_mark = (marks[..., :, None] == marks[..., None, :]) & pair
+    same = same_mark & (tuples[..., :, None, :] == tuples[..., None, :, :]).all(-1)
+    n = same_mark.sum(-1).clamp_min(1).to(torch.float32)
+    m = same.sum(-1).clamp_min(1).to(torch.float32)
+    return ((torch.lgamma(n + 1) / n - torch.lgamma(m + 1) / m) * mask.to(torch.float32)).sum(-1)
+
+
 def count_log_prob(counts, log_share, log_size):
     """Conditioned independent Poisson counts: ``log p(n)`` [...] for counts [..., K].
 

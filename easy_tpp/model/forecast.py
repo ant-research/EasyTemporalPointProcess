@@ -66,6 +66,8 @@ def _forecast(model, history, t0, horizon, num_paths, quantiles, grid, generator
     if not direct:
         model._validate_prefix_intensity('forecast')
     set_mode = bool(getattr(model, 'set_marks', False))
+    if set_mode and getattr(model, 'structured_marks', False):
+        raise NotImplementedError('forecast with groups of structured events is not implemented')
     intensity_fn = getattr(model, 'compute_intensities_at_sample_times', None)
     if model.event_sampler is None or not callable(intensity_fn):
         raise NotImplementedError(

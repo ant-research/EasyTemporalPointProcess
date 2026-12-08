@@ -222,8 +222,15 @@ def concat_element(arrs, pad_index):
     concated_outputs = []
     for j in range(n_elements):
         a_output = []
+        # per-event dims beyond the sequence axis (e.g. the elements of grouped events) may differ
+        # between batches: pad them with -1, which marks an empty element
+        tail = tuple(max(dims) for dims in zip(*(np.shape(arrs[i][j])[2:] for i in range(n_lens))))
         for i in range(n_lens):
             arrs_ = array_pad_cols(arrs[i][j], max_num_cols=max_len, pad_index=pad_index)
+            if arrs_.shape[2:] != tail:
+                grown = np.full(arrs_.shape[:2] + tail, -1, dtype=arrs_.dtype)
+                grown[(slice(None), slice(None)) + tuple(slice(0, d) for d in arrs_.shape[2:])] = arrs_
+                arrs_ = grown
             a_output.append(arrs_)
 
         concated_outputs.append(np.concatenate(a_output, axis=0))
