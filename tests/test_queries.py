@@ -1,0 +1,133 @@
+"""Hitting-time and A-before-B queries (#195): closed forms, quadrature and Monte Carlo agreement."""
+import math
+
+import pytest
+import torch
+
+from easy_tpp.model import BaseModel, QueryResult
+
+from tests.test_forecast import ConstantIntensity
+from tests.test_set_marks import build as build_set_model, randomise_head
+
+HISTORY = {'times': [0., 1.], 'types': [0, 1]}
+
+
+def neural(factory, name='NHP', seed=11):
+    config = factory(name)
+    config.thinning.num_sample = 1
+    torch.manual_seed(seed)
+    model = BaseModel.generate_model_from_config(config).eval()
+    with torch.no_grad():
+        for p in model.parameters():
+            p.add_(torch.randn_like(p) * 0.3)
+    return model
+
+
+def agree(a, b, slack=0.01):
+    return abs(a.probability - b.probability) < 4 * math.hypot(a.std_error, b.std_error) + slack
+
+
+# ---------------------------------------------------------------- closed forms (constant rates .6, .9, .3)
+@pytest.mark.parametrize('types, rate', [([0], .6), ([1, 2], 1.2), ([0, 1, 2], 1.8)])
+def test_hitting_matches_the_poisson_closed_form(types, rate, model_config_factory, contract_cpu):
+    model = ConstantIntensity(model_config_factory('NHP'))
+    exact = -math.expm1(-rate * 1.5)
+    result = model.hitting_probability(HISTORY, 2., 1.5, types, num_paths=50, seed=1)
+    assert isinstance(result, QueryResult) and result.method == 'importance'
+    # every proposal path carries the same weight: the estimate is exact up to float32 rounding
+    assert result.probability == pytest.approx(exact, abs=1e-5) and result.std_error < 1e-6
+    naive = model.hitting_probability(HISTORY, 2., 1.5, types, num_paths=4000, method='naive', seed=2)
+    assert abs(naive.probability - exact) < 4 * naive.std_error + 1e-3
+
+
+def test_a_before_b_matches_the_closed_form(model_config_factory, contract_cpu):
+    model = ConstantIntensity(model_config_factory('NHP'))
+    ra, rb, horizon = .6, .3, 2.0                         # A = {0}, B = {2}
+    exact = ra / (ra + rb) * -math.expm1(-(ra + rb) * horizon)
+    result = model.a_before_b_probability(HISTORY, 2., horizon, [0], [2], num_paths=50, seed=3)
+    # exact up to the trapezoid rule on each inter-event segment (64 nodes)
+    assert result.probability == pytest.approx(exact, abs=1e-4) and result.std_error < 1e-4
+    naive = model.a_before_b_probability(HISTORY, 2., horizon, [0], [2], num_paths=4000, method='naive', seed=4)
+    assert abs(naive.probability - exact) < 4 * naive.std_error + 1e-3
+
+
+# ---------------------------------------------------------------- neural models
+@pytest.mark.parametrize('name', ['NHP', 'THP', 'RMTPP'])
+def test_all_types_is_one_minus_survival(name, model_config_factory, contract_cpu):
+    """With every type queried the proposal has no events: 1 - exp(-int lambda) by dense quadrature."""
+    model = neural(model_config_factory, name)
+    history = {'times': [0., 0.4, 1.1], 'types': [0, 2, 1]}
+    t0, horizon = 1.5, 2.0
+    result = model.hitting_probability(history, t0, horizon, [0, 1, 2], num_paths=3, num_nodes=2001, seed=0)
+    times = torch.tensor([[0., 0.4, 1.1]])
+    deltas = torch.tensor([[0., 0.4, 0.7]])
+    types = torch.tensor([[0, 2, 1]])
+    grid = torch.linspace(t0, t0 + horizon, 20001) - 1.1
+    with torch.no_grad():
+        lam = model.compute_intensities_at_sample_times(
+            times, deltas, types, grid[None, None].expand(1, 3, -1).clone(), max_steps=3,
+            compute_last_step_only=True)[0, -1, :, :model.num_event_types].sum(-1)
+    exact = -math.expm1(-torch.trapezoid(lam, grid).item())
+    assert result.probability == pytest.approx(exact, abs=1e-4) and result.std_error < 1e-9
+
+
+@pytest.mark.parametrize('name', ['NHP', 'THP'])
+def test_importance_agrees_with_naive(name, model_config_factory, contract_cpu):
+    model = neural(model_config_factory, name)
+    history = {'times': [0., 0.5, 1.0], 'types': [1, 2, 1]}
+    hit = model.hitting_probability(history, 1.2, 1.5, [0], num_paths=300, seed=5)
+    hit_naive = model.hitting_probability(history, 1.2, 1.5, [0], num_paths=3000, method='naive', seed=6)
+    assert 0.02 < hit_naive.probability < 0.98
+    assert agree(hit, hit_naive)
+    first = model.a_before_b_probability(history, 1.2, 1.5, [0], [2], num_paths=300, seed=7)
+    first_naive = model.a_before_b_probability(history, 1.2, 1.5, [0], [2], num_paths=3000, method='naive', seed=8)
+    assert agree(first, first_naive)
+
+
+def test_races_add_up(model_config_factory, contract_cpu):
+    """P(A first) + P(B first) = P(A or B occurs); with A and B covering every type all are deterministic."""
+    model = neural(model_config_factory, 'NHP')
+    args = (HISTORY, 1.3, 1.0)
+    a = model.a_before_b_probability(*args, [0], [1, 2], num_paths=3, num_nodes=1001, seed=0)
+    b = model.a_before_b_probability(*args, [1, 2], [0], num_paths=3, num_nodes=1001, seed=0)
+    either = model.hitting_probability(*args, [0, 1, 2], num_paths=3, num_nodes=1001, seed=0)
+    assert a.probability + b.probability == pytest.approx(either.probability, abs=1e-4)
+    assert 0 < a.probability < either.probability
+
+
+def test_seed_reproduces(model_config_factory, contract_cpu):
+    model = neural(model_config_factory, 'NHP')
+    a = model.hitting_probability(HISTORY, 1.3, 1.0, [2], num_paths=50, seed=9)
+    b = model.hitting_probability(HISTORY, 1.3, 1.0, [2], num_paths=50, seed=9)
+    assert a == b
+
+
+# ---------------------------------------------------------------- set-valued marks
+@pytest.mark.parametrize('dist', ['count', 'bernoulli'])
+def test_set_marks_importance_agrees_with_naive(dist, model_config_factory, contract_cpu):
+    model = build_set_model(model_config_factory, 'NHP', dist)
+    randomise_head(model)
+    history = {'times': [0., 1., 2.], 'types': [[0, 1], [2], [0, 2]]}
+    hit = model.hitting_probability(history, 2.3, 1.5, [1], num_paths=300, seed=1)
+    hit_naive = model.hitting_probability(history, 2.3, 1.5, [1], num_paths=3000, method='naive', seed=2)
+    assert 0.02 < hit_naive.probability < 0.98
+    assert agree(hit, hit_naive)
+    first = model.a_before_b_probability(history, 2.3, 1.5, [1], [2], num_paths=300, seed=3)
+    first_naive = model.a_before_b_probability(history, 2.3, 1.5, [1], [2], num_paths=3000, method='naive', seed=4)
+    assert agree(first, first_naive)
+
+
+def test_invalid_queries(model_config_factory):
+    model = ConstantIntensity(model_config_factory('NHP'))
+    with pytest.raises(ValueError, match='disjoint'):
+        model.a_before_b_probability(HISTORY, 2., 1., [0, 1], [1], seed=0)
+    with pytest.raises(ValueError, match='types'):
+        model.hitting_probability(HISTORY, 2., 1., [5], seed=0)
+    with pytest.raises(ValueError, match='method'):
+        model.hitting_probability(HISTORY, 2., 1., [0], method='exact', seed=0)
+    with pytest.raises(ValueError, match='num_nodes'):
+        model.hitting_probability(HISTORY, 2., 1., [0], num_nodes=1, seed=0)
+    config = model_config_factory('IntensityFree')
+    config.tie_head = True
+    with pytest.raises(NotImplementedError, match='tie_head'):
+        BaseModel.generate_model_from_config(config).hitting_probability(HISTORY, 2., 1., [0], seed=0)

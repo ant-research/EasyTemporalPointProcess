@@ -678,6 +678,32 @@ class BaseModel(nn.Module):
         from easy_tpp.model.forecast import forecast
         return forecast(self, history, t0, horizon, num_paths, quantiles, grid, generator, seed)
 
+    def hitting_probability(self, history, t0, horizon, types, num_paths=1000, method='importance',
+                            num_nodes=64, *, generator=None, seed=None):
+        """P(an event of a type in ``types`` occurs in (t0, t0 + horizon]) given one history, in
+        original units, conditional on no event between the last history event and t0.
+
+        ``method='importance'`` (default) samples paths of a proposal without those types and averages
+        ``exp(-int lambda_types)`` (unbiased; Boyd et al., AISTATS 2023; for set-valued marks Chang,
+        Boyd and Smyth, AISTATS 2024); ``'naive'`` counts sampled ``forecast()`` paths. Integrals use
+        the trapezoid rule with ``num_nodes`` nodes per inter-event segment. Returns a
+        :class:`easy_tpp.model.QueryResult` (probability and Monte Carlo standard error).
+        """
+        from easy_tpp.model.queries import hitting_probability
+        return hitting_probability(self, history, t0, horizon, types, num_paths, method, num_nodes,
+                                   generator, seed)
+
+    def a_before_b_probability(self, history, t0, horizon, types_a, types_b, num_paths=1000,
+                               method='importance', num_nodes=64, *, generator=None, seed=None):
+        """P(the first event in (t0, t0 + horizon] with a type in A or B has a type in A and none in B).
+
+        Same conventions as :meth:`hitting_probability`; A and B must be disjoint. With set-valued
+        marks a group containing types of both A and B counts for neither.
+        """
+        from easy_tpp.model.queries import a_before_b_probability
+        return a_before_b_probability(self, history, t0, horizon, types_a, types_b, num_paths, method,
+                                      num_nodes, generator, seed)
+
     @staticmethod
     def has_score_mask(batch, kwargs):
         return (batch if isinstance(batch, Mapping) else kwargs).get('score_mask') is not None

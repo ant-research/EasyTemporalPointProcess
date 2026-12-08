@@ -82,78 +82,10 @@ def _forecast(model, history, t0, horizon, num_paths, quantiles, grid, generator
     quantiles = tuple(quantiles)
     if not quantiles or any(not math.isfinite(q) or not 0 <= q <= 1 for q in quantiles):
         raise ValueError('quantiles must be nonempty and lie in [0, 1]')
-    parameter = next(model.parameters())
-    # S2P2 has complex state parameters, but times and forecast summaries are real.
-    device, dtype = parameter.device, parameter.real.dtype
-    scale = model.time_scale
-    if not math.isfinite(scale) or scale <= 0:
-        raise ValueError('time_scale must be finite and positive')
-    # Raw mappings and single-row batches are both in original units.
-    raw_deltas = None
-    groups = None
-    if 'times' in history or 'time_since_start' in history:
-        if 'times' in history:
-            raw_times, raw_types = history['times'], history['types']
-        else:
-            raw_times, raw_types = history['time_since_start'], history['type_event']
-            raw_deltas = history.get('time_since_last_event')
-        if set_mode:
-            groups = [list(t) if isinstance(t, (list, tuple)) else [t] for t in raw_types]
-            if any(not g for g in groups):
-                raise ValueError('every event of a set-valued history needs at least one type')
-            raw_types = [min(g) for g in groups]
-    else:
-        raw_times, raw_deltas, raw_types, mask, _ = model.resolve_batch_inputs(history)
-        raw_times = torch.as_tensor(raw_times, device=device)
-        raw_types = torch.as_tensor(raw_types, device=device)
-        if raw_times.ndim != 2 or raw_times.size(0) != 1:
-            raise ValueError('forecast requires exactly one history sequence')
-        mask = raw_types.ne(model.pad_token_id) if mask is None else torch.as_tensor(mask, device=device).bool()
-        if raw_deltas is not None:
-            raw_deltas = torch.as_tensor(raw_deltas, device=device)[mask]
-        raw_times, raw_types = raw_times[mask], raw_types[mask]
-        if set_mode and history.get('type_set_seqs') is not None:
-            type_set = torch.as_tensor(history['type_set_seqs'], device=device)[0][mask]
-            set_mask = torch.as_tensor(history['set_mask'], device=device)[0][mask].bool()
-            groups = [row[keep].tolist() for row, keep in zip(type_set, set_mask)]
-    times = torch.as_tensor(raw_times, dtype=dtype, device=device)
-    marks = torch.as_tensor(raw_types, device=device)
-    if times.ndim != 1 or marks.shape != times.shape or times.numel() == 0:
-        raise ValueError('history must contain nonempty, equally sized time and type vectors')
-    # with the tie head a history may contain same-time events (zero waits)
-    decreasing = (times[1:] < times[:-1]) if direct else (times[1:] <= times[:-1])
-    if (not torch.isfinite(times).all() or (times < 0).any()
-            or decreasing.any() or (times >= t0).any()):
-        raise ValueError('history times must be finite, nonnegative, increasing (strictly, unless the model '
-                         'has a tie head) and strictly before t0')
-    if (not torch.isfinite(marks).all() or (marks != marks.long()).any()
-            or (marks < 0).any() or (marks >= model.num_event_types).any()):
-        raise ValueError('history types must be integer event-type indices')
-    times = times[None] / scale
-    marks = marks.long()[None]
-    if set_mode:
-        if groups is None:
-            groups = [[int(k)] for k in marks[0].tolist()]
-        if any(not g or min(g) < 0 or max(g) >= model.num_event_types or any(int(v) != v for v in g)
-               for g in groups):
-            raise ValueError('history groups must be nonempty lists of integer event-type indices')
-        width = max(len(g) for g in groups)
-        sets = marks.new_full((1, len(groups), width), model.pad_token_id)
-        set_mask = torch.zeros((1, len(groups), width), dtype=torch.bool, device=device)
-        for i, g in enumerate(groups):
-            sets[0, i, :len(g)] = torch.as_tensor([int(v) for v in g], device=device)
-            set_mask[0, i, :len(g)] = True
+    device, dtype, scale, times, deltas, marks, sets, set_mask = _parse_history(model, history, t0, set_mode, direct)
 
     def bound(ks, ss, sm):
         return model.layer_type_emb.bind_set(ks, ss, sm) if set_mode else contextlib.nullcontext()
-    deltas = torch.cat((torch.zeros_like(times[:, :1]), times[:, 1:] - times[:, :-1]), -1)
-    if raw_deltas is not None:
-        supplied = torch.as_tensor(raw_deltas, dtype=dtype, device=device)
-        if supplied.shape != marks.shape[1:] or not torch.isfinite(supplied).all() or (supplied < 0).any():
-            raise ValueError('history intervals must be finite, nonnegative and match the history shape')
-        if not torch.allclose(supplied[None, 1:] / scale, deltas[:, 1:]):
-            raise ValueError('history intervals must agree with the absolute times')
-        deltas = supplied[None] / scale
     output_grid = (torch.linspace(t0, t0 + horizon, 101, device=device, dtype=dtype)
                    if grid is None else torch.as_tensor(grid, device=device, dtype=dtype))
     if (output_grid.ndim != 1 or output_grid.numel() < 2
@@ -305,6 +237,87 @@ def _sample_group(model, ts, ds, ks, ss, sm, next_deltas, intensities, generator
     draws = torch.bernoulli(q, generator=generator).to(counts.dtype)
     counts = torch.where(later, draws, counts)
     return counts.scatter(-1, first, 1.0)
+
+
+def _parse_history(model, history, t0, set_mode=False, direct=False):
+    """Validate one history (raw mapping or single-row batch, original units) for a query from ``t0``.
+
+    Returns device, dtype, time scale, and the history as model-unit tensors [1, L] (times, deltas,
+    marks) plus, with set-valued marks, the groups [1, L, M] and their mask (else None).
+    """
+    parameter = next(model.parameters())
+    # S2P2 has complex state parameters, but times and forecast summaries are real.
+    device, dtype = parameter.device, parameter.real.dtype
+    scale = model.time_scale
+    if not math.isfinite(scale) or scale <= 0:
+        raise ValueError('time_scale must be finite and positive')
+    # Raw mappings and single-row batches are both in original units.
+    raw_deltas = None
+    groups = None
+    if 'times' in history or 'time_since_start' in history:
+        if 'times' in history:
+            raw_times, raw_types = history['times'], history['types']
+        else:
+            raw_times, raw_types = history['time_since_start'], history['type_event']
+            raw_deltas = history.get('time_since_last_event')
+        if set_mode:
+            groups = [list(t) if isinstance(t, (list, tuple)) else [t] for t in raw_types]
+            if any(not g for g in groups):
+                raise ValueError('every event of a set-valued history needs at least one type')
+            raw_types = [min(g) for g in groups]
+    else:
+        raw_times, raw_deltas, raw_types, mask, _ = model.resolve_batch_inputs(history)
+        raw_times = torch.as_tensor(raw_times, device=device)
+        raw_types = torch.as_tensor(raw_types, device=device)
+        if raw_times.ndim != 2 or raw_times.size(0) != 1:
+            raise ValueError('forecast requires exactly one history sequence')
+        mask = raw_types.ne(model.pad_token_id) if mask is None else torch.as_tensor(mask, device=device).bool()
+        if raw_deltas is not None:
+            raw_deltas = torch.as_tensor(raw_deltas, device=device)[mask]
+        raw_times, raw_types = raw_times[mask], raw_types[mask]
+        if set_mode and history.get('type_set_seqs') is not None:
+            type_set = torch.as_tensor(history['type_set_seqs'], device=device)[0][mask]
+            set_mask = torch.as_tensor(history['set_mask'], device=device)[0][mask].bool()
+            groups = [row[keep].tolist() for row, keep in zip(type_set, set_mask)]
+    times = torch.as_tensor(raw_times, dtype=dtype, device=device)
+    marks = torch.as_tensor(raw_types, device=device)
+    if times.ndim != 1 or marks.shape != times.shape or times.numel() == 0:
+        raise ValueError('history must contain nonempty, equally sized time and type vectors')
+    # with the tie head a history may contain same-time events (zero waits)
+    decreasing = (times[1:] < times[:-1]) if direct else (times[1:] <= times[:-1])
+    if (not torch.isfinite(times).all() or (times < 0).any()
+            or decreasing.any() or (times >= t0).any()):
+        raise ValueError('history times must be finite, nonnegative, increasing (strictly, unless the model '
+                         'has a tie head) and strictly before t0')
+    if (not torch.isfinite(marks).all() or (marks != marks.long()).any()
+            or (marks < 0).any() or (marks >= model.num_event_types).any()):
+        raise ValueError('history types must be integer event-type indices')
+    times = times[None] / scale
+    marks = marks.long()[None]
+    if set_mode:
+        if groups is None:
+            groups = [[int(k)] for k in marks[0].tolist()]
+        if any(not g or min(g) < 0 or max(g) >= model.num_event_types or any(int(v) != v for v in g)
+               for g in groups):
+            raise ValueError('history groups must be nonempty lists of integer event-type indices')
+        width = max(len(g) for g in groups)
+        sets = marks.new_full((1, len(groups), width), model.pad_token_id)
+        set_mask = torch.zeros((1, len(groups), width), dtype=torch.bool, device=device)
+        for i, g in enumerate(groups):
+            sets[0, i, :len(g)] = torch.as_tensor([int(v) for v in g], device=device)
+            set_mask[0, i, :len(g)] = True
+
+    deltas = torch.cat((torch.zeros_like(times[:, :1]), times[:, 1:] - times[:, :-1]), -1)
+    if raw_deltas is not None:
+        supplied = torch.as_tensor(raw_deltas, dtype=dtype, device=device)
+        if supplied.shape != marks.shape[1:] or not torch.isfinite(supplied).all() or (supplied < 0).any():
+            raise ValueError('history intervals must be finite, nonnegative and match the history shape')
+        if not torch.allclose(supplied[None, 1:] / scale, deltas[:, 1:]):
+            raise ValueError('history intervals must agree with the absolute times')
+        deltas = supplied[None] / scale
+    if not set_mode:
+        sets = set_mask = None
+    return device, dtype, scale, times, deltas, marks, sets, set_mask
 
 
 MAX_CONSECUTIVE_TIES = 10000
