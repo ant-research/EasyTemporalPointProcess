@@ -40,12 +40,16 @@ def _type_mask(model, types, name):
     return mask
 
 
+def _direct(model):
+    """Models with a point mass at a zero wait (IntensityFree tie head) are queried by direct sampling."""
+    return bool(getattr(model, 'tie_head', False)) and callable(getattr(model, 'sample_next_waits', None))
+
+
 def _check(model, t0, horizon, num_paths, num_nodes, method):
-    if getattr(model, 'tie_head', False):
-        raise NotImplementedError('queries with tie_head are not implemented')
     if getattr(model, 'set_marks', False) and getattr(model, 'structured_marks', False):
         raise NotImplementedError('queries on groups of structured events are not implemented')
-    model._validate_prefix_intensity('queries')
+    if not _direct(model):
+        model._validate_prefix_intensity('queries')
     if model.event_sampler is None:
         raise NotImplementedError(f'{type(model).__name__} queries need a thinning configuration')
     if not math.isfinite(t0) or not math.isfinite(horizon) or horizon <= 0:
@@ -240,6 +244,66 @@ def _importance(model, history, t0, horizon, target, other, num_paths, num_nodes
     return values.to(torch.float64)
 
 
+def _importance_direct(model, history, t0, horizon, target, other, num_paths, generator):
+    """Importance sampling for models sampled directly (IntensityFree with the tie head).
+
+    The type of an event is independent of its wait given the history, so a proposal that draws the
+    waits from the model (ties included; the first wait conditioned on no event before t0) and the
+    types from the allowed ones only is exact after weighting each path by the product, over its events
+    in the horizon, of ``1 - P(type in A or B | history)``; "A before B" sums the probability that each
+    event is the first one of A (``P(A) * prod_{j<i} (1 - P(A or B))``).
+    """
+    import warnings
+    from easy_tpp.model.forecast import MAX_CONSECUTIVE_TIES
+    _, _, scale, times, deltas, marks, _, _ = _parse_history(model, history, t0, direct=True)
+    avoid = target if other is None else (target | other)
+    allowed = None if bool(avoid.all()) else ~avoid
+    end = (t0 + horizon) / scale
+    ts, ds, ks = (v.expand(num_paths, -1).clone() for v in (times, deltas, marks))
+    log_weight, mass = ts.new_zeros(num_paths), ts.new_zeros(num_paths)
+    final_log, final_mass = ts.new_zeros(num_paths), ts.new_zeros(num_paths)
+    active = torch.arange(num_paths, device=ts.device)
+    min_wait = t0 / scale - ts[:, -1]
+    run = torch.zeros(num_paths, dtype=torch.long, device=ts.device)
+    capped = 0
+    was_training = model.training
+    try:
+        model.eval()
+        while active.numel():
+            waits, kinds, probs = model.sample_next_waits(ds, ks, min_wait=min_wait, generator=generator,
+                                                          allowed=allowed, with_probs=True)
+            next_times = ts[:, -1] + waits
+            inside = next_times < end
+            p_avoid = (probs * avoid.to(probs.device)).sum(-1).to(log_weight.dtype)
+            if other is not None:
+                p_target = (probs * target.to(probs.device)).sum(-1).to(mass.dtype)
+                mass = mass + torch.where(inside, log_weight.exp() * p_target, torch.zeros_like(mass))
+            log_weight = log_weight + torch.where(inside, torch.log1p(-p_avoid.clamp(max=1.0)),
+                                                  torch.zeros_like(log_weight))
+            run = torch.where(waits > 0, torch.zeros_like(run), run + 1)
+            over = run > MAX_CONSECUTIVE_TIES
+            capped += int((inside & over).sum())
+            keep = inside & ~over & torch.isfinite(log_weight)
+            done = ~keep
+            final_log[active[done]], final_mass[active[done]] = log_weight[done], mass[done]
+            if not keep.any():
+                active = active[:0]
+                break
+            index = keep.nonzero(as_tuple=True)[0]
+            active, log_weight, mass, run = active[index], log_weight[index], mass[index], run[index]
+            ts = torch.cat((ts[index], next_times[index, None]), -1)
+            ds = torch.cat((ds[index], waits[index, None]), -1)
+            ks = torch.cat((ks[index], kinds[index, None]), -1)
+            min_wait = None
+    finally:
+        model.train(was_training)
+    if capped:
+        warnings.warn(f'{capped} query path(s) stopped after {MAX_CONSECUTIVE_TIES} consecutive '
+                      'same-time events.', RuntimeWarning, stacklevel=3)
+    values = -torch.expm1(final_log) if other is None else final_mass
+    return values.to(torch.float64)
+
+
 def _naive(model, history, t0, horizon, target, other, num_paths, generator):
     """Fraction of sampled forecast paths (unrestricted model) where the query holds."""
     paths = model.forecast(history, t0, horizon, num_paths=num_paths, generator=generator).sample_paths
@@ -272,6 +336,8 @@ def _run(model, history, t0, horizon, target, other, num_paths, num_nodes, metho
             int(torch.randint(0, 2 ** 31, (), device=device, generator=generator)))
         if method == 'naive':
             values = _naive(model, history, t0, horizon, target, other, int(num_paths), generator)
+        elif _direct(model):
+            values = _importance_direct(model, history, t0, horizon, target, other, int(num_paths), generator)
         else:
             values = _importance(model, history, t0, horizon, target, other, int(num_paths), int(num_nodes),
                                  generator)
