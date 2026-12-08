@@ -105,9 +105,9 @@ and ``tie_head`` are ``model_config`` switches (see :doc:`/user_manual/data_load
 
 Notes.
 
-* ``forecast()`` also needs a ``thinning`` configuration, and raises
-  ``NotImplementedError`` with ``tie_head``. With ``set_marks`` it samples a
-  group at every event.
+* ``forecast()`` also needs a ``thinning`` configuration. With
+  ``set_marks`` it samples a group at every event; IntensityFree with
+  ``tie_head`` samples forecast paths directly from its own distribution.
 * ``set_marks`` cannot be combined with ``structured_marks`` and does not
   support ``score_mask`` batches; multi-step generation and ``forecast()``
   generate groups.
