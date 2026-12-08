@@ -1,5 +1,7 @@
-Simulation API
-==============
+.. _api-simulation:
+
+EasyTPP Simulation Modules
+==========================
 
 .. automodule:: easy_tpp.simulation
    :members:

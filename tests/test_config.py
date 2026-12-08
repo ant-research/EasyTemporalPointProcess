@@ -102,7 +102,7 @@ def test_model_alias_and_unknown_keys():
     with patch('easy_tpp.config_factory.model_config.logger.warning') as warning:
         assert ModelConfig(dropout=0.4).dropout_rate == 0.4
         assert ModelConfig(dropout=0.4, dropout_rate=0.0).dropout_rate == 0.0
-        with pytest.warns(FutureWarning, match=r'model_config.typo.*0.6.0'):
+        with pytest.warns(FutureWarning, match=r'model_config.typo.*future release'):
             ModelConfig(typo=1)
     assert any('deprecated' in str(call) for call in warning.call_args_list)
 
@@ -164,7 +164,7 @@ def test_schema_unknown_key_suggestions(cls, values, path, suggestion):
     message = str(caught[0].message)
     assert path in message
     assert f"did you mean '{suggestion}'" in message
-    assert 'errors in 0.6.0' in message
+    assert 'errors in a future release' in message
 
 
 def test_schema_coercion():

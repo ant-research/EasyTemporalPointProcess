@@ -5,6 +5,120 @@ Eleven reference implementations share the EasyTPP runner and data pipeline.
 Their training objectives and likelihood integration paths differ; consult
 the individual page before comparing evaluations.
 
+Feature matrix
+--------------
+
+Derived from the model classes (``supports_*`` flags and the config checks in
+``easy_tpp/config_factory/schema.py``). "Quadrature" is
+``thinning.one_step_predictor: quadrature`` (:doc:`../thinning_algo`);
+``forecast()`` is ``BaseModel.forecast``; ``structured_marks``, ``set_marks``
+and ``tie_head`` are ``model_config`` switches (see :doc:`/user_manual/data_loading`);
+"score_mask" is the scored-suffix likelihood (:doc:`../likelihood_integration`).
+
+.. list-table::
+   :header-rows: 1
+
+   * - Model
+     - Quadrature one-step prediction
+     - ``forecast()``
+     - ``structured_marks``
+     - ``set_marks``
+     - ``tie_head``
+     - ``score_mask`` scoring
+   * - RMTPP
+     - yes
+     - yes
+     - yes
+     - yes
+     - no
+     - yes
+   * - NHP
+     - yes
+     - yes
+     - yes
+     - yes
+     - no
+     - yes
+   * - FullyNN
+     - yes
+     - yes
+     - yes
+     - no
+     - no
+     - yes
+   * - SAHP
+     - yes
+     - yes
+     - yes
+     - yes
+     - no
+     - yes
+   * - THP
+     - yes
+     - yes
+     - yes
+     - yes
+     - no
+     - yes
+   * - IntensityFree
+     - no (own predictor)
+     - yes (no ``tie_head``)
+     - yes
+     - no
+     - yes
+     - yes (no ``tie_head``)
+   * - ODETPP
+     - yes
+     - yes
+     - yes
+     - yes
+     - no
+     - yes
+   * - AttNHP
+     - yes
+     - yes
+     - yes
+     - yes
+     - no
+     - yes
+   * - WSMTHP
+     - yes
+     - yes (a)
+     - yes
+     - no (b)
+     - no
+     - yes (a)
+   * - S2P2
+     - yes
+     - yes
+     - no
+     - no
+     - no
+     - yes
+   * - ITHP
+     - yes
+     - yes
+     - yes
+     - yes (c)
+     - no
+     - yes
+
+Notes.
+
+* ``forecast()`` also needs a ``thinning`` configuration, and raises
+  ``NotImplementedError`` with ``tie_head`` or ``set_marks``.
+* ``set_marks`` cannot be combined with ``structured_marks`` and does not
+  support multi-step generation of groups or ``score_mask`` batches.
+* (a) WSMTHP with ``model_specs.with_survival: true`` needs
+  ``model_specs.max_observed_time`` for ``forecast()`` and ``score_mask``
+  scoring; otherwise ``NotImplementedError``.
+* (b) WSMTHP does not support ``set_marks``: its training loss is score
+  matching and does not pass through the shared likelihood, so the option is
+  rejected at configuration time.
+* (c) ITHP with ``model_specs.integration_method: fixed_grid`` does not
+  expose per-type intensities at the events and raises ``NotImplementedError``
+  with ``set_marks``.
+
 .. toctree::
    :maxdepth: 1
 

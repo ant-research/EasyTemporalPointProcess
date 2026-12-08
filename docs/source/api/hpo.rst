@@ -10,11 +10,16 @@ experiment sections as a normal runner configuration. Add:
 .. code-block:: yaml
 
     hpo:
-      storage_uri: sqlite://hpo_test.db
+      storage_uri: hpo_test.db
       is_continuous: false
       framework_id: optuna
       num_trials: 10
       num_jobs: 1
+
+``storage_uri`` is parsed as ``protocol://path`` (a bare path means
+``file``); ``HyperTuner`` hands ``sqlite:///<path>`` to Optuna, so the value
+above creates the SQLite file ``hpo_test.db``. The shipped example config
+writes ``sqlite://hpo_test.db``, which parses to the same path.
 
 The trial-count key is ``num_trials``. Runner construction initializes its
 data loader and reads training statistics; ``skip_data_loader`` has been

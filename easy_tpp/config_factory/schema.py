@@ -194,7 +194,7 @@ class ModelConfig:
             raise ValueError("model_config.set_distribution must be 'count' or 'bernoulli'")
         if self.set_pooling not in ('mean', 'sum'):
             raise ValueError("model_config.set_pooling must be 'mean' or 'sum'")
-        if self.set_marks and self.model_id in ('S2P2', 'IntensityFree', 'FullyNN'):
+        if self.set_marks and self.model_id in ('S2P2', 'IntensityFree', 'FullyNN', 'WSMTHP'):
             raise ValueError(f'model_config.set_marks is not supported by {self.model_id}')
         if self.set_marks and self.structured_marks:
             raise ValueError('model_config.set_marks cannot be combined with structured_marks')
@@ -235,7 +235,7 @@ def validate(schema, values, section):
             matches = get_close_matches(key, known, n=1, cutoff=0.5)
             suggestion = f"; did you mean '{matches[0]}'?" if matches else ''
             warnings.warn(
-                f"Unknown key '{section}.{key}'{suggestion}. Unknown keys become errors in 0.6.0.",
+                f"Unknown key '{section}.{key}'{suggestion}. Unknown keys will become errors in a future release.",
                 FutureWarning, stacklevel=3)
             continue
         if key in nested and value is not None:

@@ -30,6 +30,20 @@ One-step prediction samples the mixture directly; recursive generation uses
 the distribution-derived hazard with thinning. The implementation does not
 use a learned initial RNN context.
 
+Prediction
+----------
+
+One-step prediction samples the mixture and averages the waits truncated at the
+prediction window (the same window as the thinning and quadrature predictors of the
+intensity models), so heavy-tailed components cannot dominate the mean. With
+``thinning.predict_median: true`` the exact median of the mixture is returned as a
+third tensor (bisection on the mixture CDF; with the tie head, 0 when the tie
+probability is at least one half).
+
+IntensityFree uses this own predictor and has no quadrature predictor
+(``thinning.one_step_predictor: quadrature`` does not apply). It does not
+support ``set_marks``; ``structured_marks`` is allowed.
+
 Implementation: `easy_tpp/model/intensity_free.py <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/easy_tpp/model/intensity_free.py>`_.
 The formulas above summarize this implementation, including its numerical
 choices, rather than asserting equivalence to every variant in the reference.
@@ -78,12 +92,4 @@ API
 
 :class:`easy_tpp.model.IntensityFree` · :doc:`/api/models`
 
-Prediction
-----------
-
-One-step prediction samples the mixture and averages the waits truncated at the
-prediction window (the same window as the thinning and quadrature predictors of the
-intensity models), so heavy-tailed components cannot dominate the mean. With
-``thinning.predict_median: true`` the exact median of the mixture is returned as a
-third tensor (bisection on the mixture CDF; with the tie head, 0 when the tie
-probability is at least one half).
+Notebook: `IntensityFree notebook <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/models/intensityfree.ipynb>`__ (`Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/models/intensityfree.ipynb>`__).

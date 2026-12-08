@@ -1,5 +1,6 @@
 """Sphinx configuration for the EasyTPP documentation."""
 from pathlib import Path
+import re
 import sys
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -8,7 +9,10 @@ sys.path.insert(0, str(REPO_ROOT))
 project = "EasyTPP"
 copyright = "2026, Machine Intelligence, Alipay"
 author = "Machine Intelligence, Alipay"
-version = release = "0.8.0"
+# Read the version without importing easy_tpp (which would import torch).
+_init_text = (REPO_ROOT / "easy_tpp" / "__init__.py").read_text(encoding="utf-8")
+release = re.search(r"^__version__\s*=\s*['\"]([^'\"]+)['\"]", _init_text, re.M).group(1)
+version = release
 
 extensions = [
     "sphinx.ext.autodoc",

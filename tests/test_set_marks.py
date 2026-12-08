@@ -125,7 +125,7 @@ def test_state_dict_extends_flat_keys(model_config_factory):
     assert isinstance(on.layer_type_emb, SetMarkEmbedding) and isinstance(on.layer_type_emb, nn.Embedding)
 
 
-@pytest.mark.parametrize('name', ['S2P2', 'IntensityFree', 'FullyNN'])
+@pytest.mark.parametrize('name', ['S2P2', 'IntensityFree', 'FullyNN', 'WSMTHP'])
 def test_unsupported_models_raise(name, model_config_factory):
     config = model_config_factory(name)
     config.set_marks = True
@@ -361,7 +361,7 @@ def test_head_prediction_rules():
     assert heads.predict(h, lam, torch.tensor([[0]])).tolist() == [[[1., 0., 1.]]]
 
 
-@pytest.mark.parametrize('name', ['NHP', 'THP', 'RMTPP', 'SAHP', 'AttNHP', 'ODETPP', 'WSMTHP', 'ITHP'])
+@pytest.mark.parametrize('name', ['NHP', 'THP', 'RMTPP', 'SAHP', 'AttNHP', 'ODETPP', 'ITHP'])  # WSMTHP rejects set_marks
 @pytest.mark.parametrize('dist', ['count', 'bernoulli'])
 def test_one_step_prediction_appends_counts(dist, name, model_config_factory, tmp_path):
     batch = load(tmp_path, TIED if dist == 'count' else SINGLE)       # padded rows exercise the regrouping path
@@ -431,3 +431,10 @@ def test_count_term_gradient_is_finite_at_tiny_group_size(dtype):
     a = torch.tensor([-1e-12, -1e-6, -0.5, -0.7, -2.0, -50.0], dtype=dtype, requires_grad=True)
     log1mexp(a).sum().backward()
     assert torch.isfinite(a.grad).all()
+
+
+def test_wsmthp_set_marks_rejected_at_config_time():
+    """WSMTHP's loss does not use the shared likelihood, so set_marks is rejected up front."""
+    from easy_tpp.config_factory import ModelConfig
+    with pytest.raises(ValueError, match='set_marks'):
+        ModelConfig(model_id='WSMTHP', set_marks=True)

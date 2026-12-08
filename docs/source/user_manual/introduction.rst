@@ -8,7 +8,15 @@ covers data processing, training, evaluation, and generation.
 Framework
 ---------
 
-The package separates the experiment into modules that can be customized:
+The package separates the experiment into modules that can be customized.
+Packaged presets (:doc:`configuration`) assemble them for the supported models
+and datasets. Data loading (:doc:`data_loading`) covers local and Hub sources,
+simultaneous events, structured and set-valued marks, a beginning-of-stream
+event, and time-based splits. The models offer several likelihood options
+(observation windows, a tie head; see :doc:`training`). Prediction and
+forecasting (:doc:`prediction`), evaluation metrics (:doc:`evaluation`),
+simulation of known processes (:doc:`simulation`) and hyperparameter
+optimization (:doc:`hpo`) complete the pipeline.
 
 .. list-table::
    :header-rows: 1

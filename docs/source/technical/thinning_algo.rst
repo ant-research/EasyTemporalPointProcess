@@ -102,8 +102,30 @@ With a ``thinning`` block in ``model_config``, intensity-based models use
 ``BaseModel.predict_one_step_at_every_event`` for next-event prediction.
 Set ``base_config.stage: gen`` for multi-step generation;
 ``num_step_gen`` controls its horizon. The same sampler applies at each step.
-The caller supplies ``dtime_boundary``; ``dtime_max`` supplies the default
-window for bound computation when no boundary is provided.
+The caller supplies ``dtime_boundary``; ``dtime_max`` alone is only the
+sampler's fallback window when no boundary is provided.
+
+One-step prediction and multi-step generation share one window after an event
+with inter-event time :math:`\Delta t` (``BaseModel._next_event_window``):
+
+.. math::
+
+   W = \max\{\Delta t\cdot d,\ \Delta t + d\},\qquad d = \texttt{dtime\_max}.
+
+``one_step_predictor`` selects how intensity models predict the next event:
+``thinning`` (default) averages sampled waits as described above;
+``quadrature`` integrates the survival function and the marked event densities
+on a log-spaced grid of ``quadrature_points`` intervals (default 128, at least
+2) on ``[0, W]`` without sampling, and returns the window-truncated mean and
+the most probable type given an event before ``W``. With
+``predict_median: true`` a window-truncated median is returned as a third
+output (the mean stays first). IntensityFree has its own predictor, with a
+window-truncated mean and, with ``predict_median``, an exact mixture median.
+See :doc:`../user_manual/prediction` for usage. For more detail see the
+notebook `05_prediction_forecasting
+<https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/05_prediction_forecasting.ipynb>`__
+(`Colab
+<https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/05_prediction_forecasting.ipynb>`__).
 
 ``thinning.bound_grid`` accepts ``log`` or ``linear``. Version 0.6.0 defaults
 to ``log``, concentrating grid points near the event to reduce the proposal
@@ -117,7 +139,9 @@ earlier releases. Both grids use each segment's width for cumulative-bound
 integration and inversion. Log spacing does not eliminate the possibility
 of missing an interior peak; the same bound-coverage caveats apply.
 
-For one-step prediction, windows with a padded current or next event have
+Padding on either side is handled: left-padded batches are shifted so that
+real events start at position 0 at the model entry, and per-position
+predictions are shifted back. For one-step prediction, windows with a padded current or next event have
 boundary zero. Prediction groups right-padded sequences by real length so
 neither bound estimation nor proposal or mark evaluation includes those
 positions. Padded output positions retain their shape and are ignored by the
@@ -133,7 +157,29 @@ require a real next-event label.
       over_sample_rate: 5
       num_samples_boundary: 21
       bound_grid: log
+      one_step_predictor: thinning   # thinning | quadrature
+      quadrature_points: 128
+      predict_median: false
       dtime_max: 5
       patience_counter: 5
       max_iterations: 10000
       num_step_gen: 5
+
+Multi-step generation
+=====================
+
+Generation appends sampled events one at a time. A draw equal to the window
+end is right-censored: no event was found in ``[0, W]``. Such streams are
+continued instead of being kept at ``W``. The clock advances to the window
+end with the history unchanged, and the next draw is sampled from there, so
+the returned wait is an exact draw of the time to the next event. The window
+doubles at each round (``W``, ``2W``, ``4W``, ...), up to
+``BaseModel.max_censor_rounds`` (a class attribute, 20) further rounds, i.e. a searched horizon of
+:math:`W\,(2^{21}-1)`.
+
+A stream with no event within that horizon ends. Its remaining steps are NaN
+times with padding types, and one ``RuntimeWarning`` reports the number of
+terminated streams and the searched horizon. This happens only when the
+next-event distribution is defective (it has probability mass at infinity):
+for example FullyNN with a saturating cumulative hazard, or an intensity that
+decays to zero, such as THP with a negative time slope.

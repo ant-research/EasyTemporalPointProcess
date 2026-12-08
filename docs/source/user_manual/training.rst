@@ -11,6 +11,11 @@ torch TPP runner.
 Minimal training configuration
 ==============================
 
+The quickest way to train a packaged model is ``Config.preset(model, dataset)``
+(see :doc:`configuration` and :doc:`quick_start`); it needs no YAML file. Use
+a YAML experiment file, as below, to control every setting or to train a custom
+model.
+
 This complete example trains NHP on the hosted Taxi dataset:
 
 .. code-block:: yaml
@@ -47,6 +52,7 @@ This complete example trains NHP on the hosted Taxi dataset:
         optimizer: adam
         learning_rate: 0.001
         valid_freq: 1
+        early_stopping_patience: 10
         use_tfb: false
         metrics: [acc, rmse]
       model_config:
@@ -60,15 +66,15 @@ This complete example trains NHP on the hosted Taxi dataset:
         dropout_rate: 0.0
         use_ln: false
         thinning:
-          num_sample: 1
+          num_sample: 20
           num_exp: 500
           over_sample_rate: 5
-          num_samples_boundary: 5
+          num_samples_boundary: 21
           dtime_max: 5
           patience_counter: 5
           num_step_gen: 1
 
-``data_format`` is either ``json`` or ``pkl``. See `Dataset
+The thinning values match the packaged presets. ``data_format`` is either ``json`` or ``pkl``. See `Dataset
 <./data_loading.html>`_ for local layouts, hosted datasets, and the optional
 ``rescale_time`` / ``time_scale`` settings.
 
@@ -84,6 +90,17 @@ Model-specific options belong in ``model_config.model_specs``. The shared
 options shown above are parsed by ``ModelConfig``; training options such as
 ``gpu`` and ``seed`` belong in ``trainer_config``.
 
+Other options in ``model_config`` select the likelihood and the data model:
+``loglike_window`` (observation window, see :doc:`data_loading`), ``tie_head``
+and ``tie_tolerance`` (IntensityFree, see :doc:`data_loading`),
+``structured_marks`` and ``set_marks`` (see :doc:`data_loading`). The
+:doc:`configuration` page lists their defaults.
+
+To start from saved weights, set ``model_config.pretrained_model_dir`` to the
+``saved_model`` file of an earlier run. The runner loads the model weights
+(not the optimizer state) before training. The same key restores a model for
+evaluation or generation; see :doc:`evaluation`.
+
 
 Gradient clipping
 -----------------
@@ -98,6 +115,11 @@ Non-finite gradient norms raise an error before the optimizer step.
 A non-finite training loss raises ``FloatingPointError`` with the model ID,
 epoch when available, and batch index (both indices start at zero). Try
 lowering ``trainer_config.learning_rate`` or enabling gradient clipping.
+
+To find the module that first produces a NaN or infinite value, set
+``model_config.debug_nonfinite: true`` (default ``false``). Forward hooks then
+raise ``FloatingPointError`` naming the first module with a non-finite output.
+The hooks slow training, so use the option only for debugging.
 
 
 Early stopping

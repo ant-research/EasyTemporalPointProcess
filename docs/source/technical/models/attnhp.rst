@@ -44,3 +44,5 @@ API
 ---
 
 :class:`easy_tpp.model.AttNHP` · :doc:`/api/models`
+
+Notebook: `AttNHP notebook <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/models/attnhp.ipynb>`__ (`Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/models/attnhp.ipynb>`__).

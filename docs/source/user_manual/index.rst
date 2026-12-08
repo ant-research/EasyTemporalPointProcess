@@ -12,11 +12,11 @@ pipeline to your experiment.
    Quick start <quick_start>
    Configuration and presets <configuration>
    Data loading <data_loading>
+   Simulation <simulation>
    Training <training>
    Evaluation <evaluation>
    Prediction and generation <prediction>
    Hyperparameter optimization <hpo>
-   Simulation <simulation>
    TensorBoard <tensorboard>
    Writing a custom model <model_custom>
    Colab notebooks <notebooks>

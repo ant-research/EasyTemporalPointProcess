@@ -7,12 +7,15 @@ Next-event prediction
 Evaluation computes predictions when a configured metric requires them.
 Intensity-based models default to :doc:`/technical/thinning_algo` to sample
 the next inter-event time and derive a mark prediction. IntensityFree samples
-its inter-event-time distribution directly for one-step prediction. Enable
+its inter-event-time distribution directly and predicts the window-truncated
+mean of the sampled waits (the same estimand as the other models, see below);
+with ``thinning.predict_median: true`` it also returns its exact mixture
+median, with no quadrature needed. Enable
 ``rmse`` and ``acc`` in ``trainer_config.metrics``; see :doc:`evaluation`
 for checkpoint and test-split loading.
 
 Choosing the one-step predictor
-------------------------------
+--------------------------------
 
 Set ``model_config.thinning.one_step_predictor`` to ``thinning`` (the default)
 or ``quadrature``. Quadrature evaluates intensities on a deterministic time
@@ -97,10 +100,16 @@ MAE and include ``median_mae`` in ``trainer_config.metrics``:
        return errors[kwargs["seq_mask"]].mean()
 
 Custom time metrics using ``predictions[0]`` continue to score the mean.
-``predict_median`` only adds an output with quadrature. IntensityFree keeps
-its own distribution-based one-step predictor and ignores these quadrature
-options. Recursive multi-step generation continues to use thinning for all
-models, including when one-step quadrature is selected.
+``predict_median`` adds a third output with quadrature and with IntensityFree;
+the default thinning predictor does not return a median. IntensityFree keeps
+its own distribution-based one-step predictor and ignores the other quadrature
+options (``quadrature_points``); its median is the exact median of the
+log-normal mixture (computed by bisection on the mixture CDF) clipped to the
+window ``W``. With ``tie_head: true`` the median is 0 when the tie probability
+is at least one half. Recursive multi-step generation continues to use thinning
+for all models, including when one-step quadrature is selected.
+
+See the notebook: `Predict the next event and forecast ahead <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/05_prediction_forecasting.ipynb>`__ (`Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/05_prediction_forecasting.ipynb>`__).
 
 Recursive generation
 --------------------
@@ -128,24 +137,51 @@ working directory.
 
 ``thinning.num_step_gen`` sets the horizon; generated arrays have shape
 ``[batch, num_step_gen]`` and exclude the last observed event. Generation
-uses evaluation mode without parameter gradients. The sampler has a finite
-window and can return its boundary when no event is accepted; consult the
-thinning page for censoring and grid-bound limitations. IntensityFree uses
-its distribution-derived hazard for recursive thinning.
+uses evaluation mode without parameter gradients. IntensityFree uses its
+distribution-derived hazard for recursive thinning.
+
+Each step samples the next wait with the shared window
+``W = max(dt * dtime_max, dt + dtime_max)``, where ``dt`` is the last
+inter-event time, the same window as one-step prediction. A draw that finds no
+event in ``W`` is censored. The sampler does not return the boundary for it.
+It continues the draw from ``W`` with the history unchanged and a window that
+doubles each round (``W``, ``2W``, ``4W``, ...), until an event is found, so
+every generated wait is a true next-event wait. A stream ends only when no
+event is found within about two million windows (the class attribute ``BaseModel.max_censor_rounds``,
+default 20). Such a stream is reported as terminated: its current and
+remaining steps have NaN times and the pad type, and one ``RuntimeWarning``
+gives the count and the searched horizon. ``rmse`` and ``acc`` skip these
+steps; ``mae`` and ``medae`` ignore NaN. Models whose next-event distribution
+puts mass at infinity can end streams this way: FullyNN with a saturated
+cumulative hazard, and intensities that decay to zero, such as THP with a
+negative time slope. Consult the thinning page for grid-bound limitations.
+Multi-step generation with ``tie_head`` or ``set_marks`` raises
+``NotImplementedError``.
 
 See :doc:`notebooks` for a walkthrough of multi-step generation and
 :doc:`simulation` for known-process simulation with analytic likelihoods.
+See the notebook: `Predict the next event and forecast ahead <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/05_prediction_forecasting.ipynb>`__ (`Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/05_prediction_forecasting.ipynb>`__).
 
 Forecasting from a time point
-----------------------------
+------------------------------
 
 ``BaseModel.forecast(history, t0, horizon, num_paths=100,
 quantiles=(0.1, 0.5, 0.9), grid=None, *, generator=None, seed=None)``
-forecasts one sequence from an arbitrary time point:
+forecasts one sequence from an arbitrary time point. Build a runner from an
+evaluation preset to restore a trained model; the model is ``runner.model``:
 
 .. code-block:: python
 
-   from easy_tpp.model import ForecastResult
+   from easy_tpp.config_factory import Config
+   from easy_tpp.runner import Runner
+
+   config = Config.preset(
+       "NHP", "taxi", stage="eval",
+       overrides={"model_config": {
+           "pretrained_model_dir": "./checkpoints/<run-id>/models/saved_model",
+       }},
+   )
+   model = Runner.build_from_config(config).model
 
    forecast = model.forecast(
        {"times": [0., 1.2, 2.5], "types": [0, 1, 0]},
@@ -217,7 +253,10 @@ repeatability with the same model and device. Forecast uses evaluation mode,
 disables parameter gradients, restores the previous training mode, and
 preserves global random states. An explicit generator advances its state.
 Models without thinning generation support raise ``NotImplementedError``
-with the missing capability named.
+with the missing capability named. Forecasting also raises
+``NotImplementedError`` for models built with ``set_marks`` or ``tie_head``.
 WSMTHP with ``model_specs.with_survival: true`` additionally requires an
 explicit ``model_specs.max_observed_time``; a partial history cannot determine
 its survival horizon.
+
+See the notebook: `Predict the next event and forecast ahead <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/05_prediction_forecasting.ipynb>`__ (`Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/05_prediction_forecasting.ipynb>`__).
