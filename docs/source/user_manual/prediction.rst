@@ -280,4 +280,34 @@ WSMTHP with ``model_specs.with_survival: true`` additionally requires an
 explicit ``model_specs.max_observed_time``; a partial history cannot determine
 its survival horizon.
 
+Hitting-time and "A before B" queries
+-------------------------------------
+
+Two queries answer "will an event of these types happen, and which first?" for one history, in
+original units, conditional on no event between the last history event and ``t0``:
+
+.. code-block:: python
+
+   # P(an event of type 3 or 5 occurs in (t0, t0 + horizon])
+   result = model.hitting_probability(history, t0=10.0, horizon=7.0, types=[3, 5], num_paths=1000, seed=0)
+   result.probability, result.std_error
+
+   # P(the first event of type 3 or 5 comes before any event of type 1)
+   model.a_before_b_probability(history, 10.0, 7.0, types_a=[3, 5], types_b=[1], seed=0)
+
+The default ``method='importance'`` follows Boyd, Chang, Mandt and Smyth (AISTATS 2023,
+`arXiv:2211.08499 <https://arxiv.org/abs/2211.08499>`__): paths are sampled from a proposal in which
+the queried types never occur, and each path contributes ``exp(-int lambda_A)`` (hitting) or the
+integral of the rate of the first A event against the survival of A and B ("A before B"). The
+estimators are unbiased and need far fewer paths than counting events on sampled paths, which
+``method='naive'`` does with ``forecast()``. Integrals use the trapezoid rule with ``num_nodes``
+(default 64) nodes per inter-event segment. The result holds the probability, its Monte Carlo
+standard error and the number of paths.
+
+With ``set_marks`` an event hits A when its group contains a type of A, following Chang, Boyd and
+Smyth (AISTATS 2024): the rate is ``lambda(t) (1 - P(no element in A | t))`` under the set
+distribution, and proposal groups are drawn conditioned on avoiding the queried types. In "A before
+B" a group containing types of both A and B ends the race without A winning. Queries are not
+implemented with ``tie_head`` or for groups of structured events.
+
 See the notebook: `Predict the next event and forecast ahead <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/05_prediction_forecasting.ipynb>`__ (`Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/05_prediction_forecasting.ipynb>`__).
