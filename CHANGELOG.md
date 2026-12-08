@@ -5,6 +5,8 @@
 ### Fixed
 - `model_config.set_marks` is rejected at configuration time for WSMTHP, whose loss does not go through the
   shared likelihood (it previously failed only when training started).
+- THP now applies `model_config.use_ln` (a layer norm after each encoder layer, as in SAHP and AttNHP); the setting
+  previously had no effect. The default (`false`) is unchanged (#190).
 
 ### Changed
 - Documentation brought up to date with 0.8.0 (#186, #187) and the example notebooks made easier to find from the
