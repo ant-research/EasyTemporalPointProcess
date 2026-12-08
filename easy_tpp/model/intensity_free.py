@@ -1,3 +1,5 @@
+from collections.abc import Mapping
+
 import torch
 import torch.distributions as D
 import torch.nn.functional as F
@@ -159,10 +161,102 @@ class IntensityFree(BaseModel):
         if self.tie_head:
             raise NotImplementedError(f'{operation} with tie_head')
 
-    def predict_multi_step_since_last_event(self, *args, **kwargs):
+    def tie_probability(self, batch=None, **kwargs):
+        """P(the next event is at the same time, tau = 0 | history) after every event but the last.
+
+        Returns:
+            tensor: [batch_size, seq_len - 1], aligned with ``predict_one_step_at_every_event``.
+        """
+        if not self.tie_head:
+            raise ValueError('tie_probability needs model_config.tie_head: true')
+        _, time_delta_seq, event_seq, _, _ = self.resolve_batch_inputs(batch, kwargs)
+        context = self.forward(time_delta_seq[:, :-1], event_seq[:, :-1])
+        return torch.sigmoid(self.tie_logit(context))
+
+    def predict_multi_step_since_last_event(self, batch=None, forward=False, **kwargs):
+        """Multi-step generation; with the tie head, IntensityFree's own predictor at every step.
+
+        Without ``tie_head`` this is the base thinning generation. With it, each step predicts the
+        wait with the one-step predictor (window-truncated mean, or the exact median with
+        ``thinning.predict_median``, which is 0, a same-time event, when P(tie) >= 1/2) and the most
+        likely type, and appends the step, zero waits included, to the history. Outputs as in
+        ``BaseModel.predict_multi_step_since_last_event``; no stream is terminated.
+        """
+        if not self.tie_head:
+            return super().predict_multi_step_since_last_event(batch, forward=forward, **kwargs)
+        time_label, delta_label, type_label, non_pad, _ = self.resolve_batch_inputs(batch, kwargs)
+        if non_pad is None:
+            raise ValueError('seq_non_pad_mask is required for multi-step prediction.')
+        num_step = self.gen_config.num_step_gen
+        lengths = non_pad.sum(dim=-1)
+        if not forward and torch.any(lengths <= num_step):
+            raise ValueError('All sequences must contain more events than num_step_gen for multi-step prediction.')
+        use_median = bool(getattr(self.gen_config, 'predict_median', False))
+        shape = (time_label.size(0), num_step)
+        pred_dtimes, pred_types = delta_label.new_empty(shape), type_label.new_empty(shape)
+        label_dtimes = delta_label.new_full(shape, float('nan'))
+        label_types = type_label.new_full(shape, self.pad_token_id)
+        inputs = batch if isinstance(batch, Mapping) else kwargs
+        for length_tensor in torch.unique(lengths):
+            length = int(length_tensor.item())
+            rows = torch.nonzero(lengths == length_tensor, as_tuple=False).squeeze(-1)
+            positions = torch.nonzero(non_pad.index_select(0, rows).bool(), as_tuple=True)[1].reshape(rows.numel(), length)
+            times, deltas, types = (v.index_select(0, rows).gather(1, positions)
+                                    for v in (time_label, delta_label, type_label))
+            keep = length if forward else length - num_step
+            time_seq, delta_seq, type_seq = times[:, :keep], deltas[:, :keep], types[:, :keep]
+            with self._structured_binding(inputs, rows, positions, type_seq):
+                for _ in range(num_step):
+                    # a placeholder last event: one-step prediction scores every event but the last
+                    pad = lambda v: torch.cat([v, v[:, -1:]], dim=-1)  # noqa: E731
+                    out = self.predict_one_step_at_every_event(
+                        time_seqs=pad(time_seq), time_delta_seqs=pad(delta_seq), type_seqs=pad(type_seq),
+                        seq_non_pad_mask=torch.ones_like(pad(type_seq), dtype=torch.bool))
+                    wait = (out[2] if use_median else out[0])[:, -1:].to(delta_seq.dtype)
+                    kind = out[1][:, -1:].to(type_seq.dtype)
+                    time_seq = torch.cat([time_seq, time_seq[:, -1:] + wait], dim=-1)
+                    delta_seq = torch.cat([delta_seq, wait], dim=-1)
+                    type_seq = torch.cat([type_seq, kind], dim=-1)
+            pred_dtimes.index_copy_(0, rows, delta_seq[:, -num_step:])
+            pred_types.index_copy_(0, rows, type_seq[:, -num_step:])
+            count = min(length, num_step)
+            label_dtimes[rows, num_step - count:] = deltas[:, length - count:]
+            label_types[rows, num_step - count:] = types[:, length - count:]
+        return pred_dtimes, pred_types, label_dtimes, label_types
+
+    def sample_next_waits(self, time_delta_seq, event_seq, min_wait=None, generator=None):
+        """Draw the next wait and type after the last event of each row, exactly.
+
+        ``min_wait`` [B] conditions on no event before it (strictly positive values exclude a tie);
+        draws use inverse-CDF sampling of the mixture (bisection in log time) with ``generator``.
+
+        Returns:
+            tuple: waits [B] and types [B].
+        """
+        context = self.forward(time_delta_seq, event_seq)[:, -1]
+        locs, log_scales, log_weights = self._mixture_params(context)
+        dist = LogNormalMixtureDistribution(
+            locs=locs, log_scales=log_scales, log_weights=log_weights,
+            mean_log_inter_time=self.mean_log_inter_time, std_log_inter_time=self.std_log_inter_time)
+        batch = context.shape[0]
+        u = torch.rand(batch, generator=generator, device=context.device, dtype=locs.dtype)
+        tie = torch.zeros(batch, dtype=torch.bool, device=context.device)
         if self.tie_head:
-            raise NotImplementedError('multi-step generation with tie_head')
-        return super().predict_multi_step_since_last_event(*args, **kwargs)
+            pi = torch.sigmoid(self.tie_logit(context))
+            tie = torch.rand(batch, generator=generator, device=context.device, dtype=locs.dtype) < pi
+        low = torch.zeros_like(u)
+        if min_wait is not None:
+            positive = min_wait > 0
+            tie = tie & ~positive
+            low = torch.where(positive, dist.log_cdf(min_wait.clamp_min(1e-30).to(locs.dtype)).exp(), low)
+        level = low + u * (1 - low)
+        waits = self._mixture_quantile(dist, level)
+        if min_wait is not None:
+            waits = torch.maximum(waits, min_wait.to(waits.dtype))
+        waits = waits.masked_fill(tie, 0.0)
+        probs = torch.softmax(self.mark_linear(context), dim=-1)
+        types = torch.multinomial(probs, 1, generator=generator)[:, 0]
+        return waits, types
 
     def sample_inter_times(self, context, sample_shape=()):
         """Sample next inter-event times: a tie ~ Bernoulli(pi) first, then the mixture.
@@ -424,12 +518,17 @@ class IntensityFree(BaseModel):
         level = torch.full_like(window, 0.5)
         if tie_probability is not None:
             level = ((0.5 - tie_probability) / (1 - tie_probability).clamp_min(1e-12)).clamp(min=0.0)
-        low = torch.full_like(window, -40.0)
-        high = torch.full_like(window, 40.0)
+        median = torch.minimum(IntensityFree._mixture_quantile(inter_time_dist, level, iterations), window)
+        return torch.where(level > 0, median, torch.zeros_like(median))
+
+    @staticmethod
+    def _mixture_quantile(inter_time_dist, level, iterations=60):
+        """Quantile of the continuous mixture at ``level`` (bisection on its CDF in log time)."""
+        low = torch.full_like(level, -40.0)
+        high = torch.full_like(level, 40.0)
         for _ in range(iterations):
             middle = (low + high) / 2
             below = inter_time_dist.log_cdf(middle.exp()).exp() < level
             low = torch.where(below, middle, low)
             high = torch.where(below, high, middle)
-        median = torch.minimum(((low + high) / 2).exp(), window)
-        return torch.where(level > 0, median, torch.zeros_like(median))
+        return ((low + high) / 2).exp()

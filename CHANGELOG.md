@@ -7,6 +7,9 @@
   predicted (generation) or sampled (forecast, following Chang, Boyd and Smyth, AISTATS 2024) from the set
   distribution at the event time and appended to the history; generation also returns predicted and label group
   counts (#192).
+- IntensityFree tie head: `model.tie_probability(batch)` (P(next event at the same time)); multi-step
+  generation with IntensityFree's own predictor (the median generates same-time events when P(tie) >= 1/2); and
+  `forecast()` by direct sampling from the zero-inflated next-event distribution (#193).
 
 ### Fixed
 - `model_config.set_marks` is rejected at configuration time for WSMTHP, whose loss does not go through the

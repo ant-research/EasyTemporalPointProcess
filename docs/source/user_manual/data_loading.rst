@@ -243,8 +243,10 @@ data, so metrics are not comparable across policies.
 (default ``false``) a linear head predicts ``P(tau = 0 | history)`` and the
 objective becomes zero-inflated; ``model_config.tie_tolerance`` (default ``0.0``)
 sets the largest inter-event time that counts as a tie. Use it with
-``tie_policy: keep``. Forecasting, multi-step generation and ``score_mask``
-likelihoods are not supported with the tie head. See
+``tie_policy: keep``. ``model.tie_probability(batch)`` returns P(tie) after
+every event; multi-step generation and ``forecast()`` produce same-time events
+(see :doc:`prediction`). ``score_mask`` likelihoods are not supported with the
+tie head. See
 :doc:`../technical/models/intensityfree`.
 
 See the notebook: `Model simultaneous events (ties) <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/06_simultaneous_events.ipynb>`__ (`Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/06_simultaneous_events.ipynb>`__).

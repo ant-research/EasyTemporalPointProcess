@@ -60,9 +60,11 @@ def forecast(model, history, t0, horizon, num_paths, quantiles, grid, generator,
 
 
 def _forecast(model, history, t0, horizon, num_paths, quantiles, grid, generator):
-    model._validate_prefix_intensity('forecast')
-    if getattr(model, 'tie_head', False):
-        raise NotImplementedError('forecast with tie_head')
+    # The tie head puts a point mass at a zero wait, which has no finite intensity: such models
+    # sample their paths directly from their own next-event distribution (sample_next_waits).
+    direct = bool(getattr(model, 'tie_head', False)) and callable(getattr(model, 'sample_next_waits', None))
+    if not direct:
+        model._validate_prefix_intensity('forecast')
     set_mode = bool(getattr(model, 'set_marks', False))
     intensity_fn = getattr(model, 'compute_intensities_at_sample_times', None)
     if model.event_sampler is None or not callable(intensity_fn):
@@ -116,9 +118,12 @@ def _forecast(model, history, t0, horizon, num_paths, quantiles, grid, generator
     marks = torch.as_tensor(raw_types, device=device)
     if times.ndim != 1 or marks.shape != times.shape or times.numel() == 0:
         raise ValueError('history must contain nonempty, equally sized time and type vectors')
+    # with the tie head a history may contain same-time events (zero waits)
+    decreasing = (times[1:] < times[:-1]) if direct else (times[1:] <= times[:-1])
     if (not torch.isfinite(times).all() or (times < 0).any()
-            or (times[1:] <= times[:-1]).any() or (times >= t0).any()):
-        raise ValueError('history times must be finite, nonnegative, strictly increasing and strictly before t0')
+            or decreasing.any() or (times >= t0).any()):
+        raise ValueError('history times must be finite, nonnegative, increasing (strictly, unless the model '
+                         'has a tie head) and strictly before t0')
     if (not torch.isfinite(marks).all() or (marks != marks.long()).any()
             or (marks < 0).any() or (marks >= model.num_event_types).any()):
         raise ValueError('history types must be integer event-type indices')
@@ -164,6 +169,9 @@ def _forecast(model, history, t0, horizon, num_paths, quantiles, grid, generator
                             compute_last_step_only=True)[:, -1:]
 
     curve = None
+    if direct:
+        return _forecast_direct(model, times, deltas, marks, t0, horizon, num_paths, quantiles,
+                                output_grid, generator, query if model.forecast_intensity else None)
     if model.forecast_intensity:
         offsets = output_grid[None, None] / scale - times[:, -1:, None]
     sampler = copy.copy(model.event_sampler)
@@ -295,3 +303,71 @@ def _sample_group(model, ts, ds, ks, ss, sm, next_deltas, intensities, generator
     draws = torch.bernoulli(q, generator=generator).to(counts.dtype)
     counts = torch.where(later, draws, counts)
     return counts.scatter(-1, first, 1.0)
+
+
+MAX_CONSECUTIVE_TIES = 10000
+
+
+def _forecast_direct(model, times, deltas, marks, t0, horizon, num_paths, quantiles, grid, generator, query):
+    """Sample paths from the model's own next-event distribution (point mass at zero allowed).
+
+    The first wait is conditioned on no event in (last event, t0], so it is not a tie; later waits are
+    a tie (the same time as the previous event) or a draw from the continuous part. A path stops at
+    the horizon, or after MAX_CONSECUTIVE_TIES ties in a row (one RuntimeWarning).
+    """
+    import warnings
+    scale = model.time_scale
+    end = (t0 + horizon) / scale
+    num_types = model.num_event_types
+    ts, ds, ks = (v.expand(num_paths, -1).clone() for v in (times, deltas, marks))
+    counts = ts.new_zeros(num_paths, num_types)
+    first = ts.new_full((num_paths, num_types), float('inf'))
+    overall = ts.new_full((num_paths,), float('inf'))
+    paths = [([], []) for _ in range(num_paths)]
+    curve = None
+    active = torch.arange(num_paths, device=ts.device)
+    min_wait = t0 / scale - ts[:, -1]
+    run = torch.zeros(num_paths, dtype=torch.long, device=ts.device)
+    capped = 0
+    was_training = model.training
+    try:
+        model.eval()
+        if query is not None:
+            # hazard of the continuous part given no further event: the tie mass cancels for t > t_n
+            offsets = grid[None, None] / scale - times[:, -1:, None]
+            curve = query(times, deltas, marks, offsets)[0, 0] / scale
+        while active.numel():
+            waits, kinds = model.sample_next_waits(ds, ks, min_wait=min_wait, generator=generator)
+            next_times = ts[:, -1] + waits
+            keep = next_times < end
+            run = torch.where(waits > 0, torch.zeros_like(run), run + 1)
+            over = run > MAX_CONSECUTIVE_TIES
+            capped += int((keep & over).sum())
+            keep = keep & ~over
+            if not keep.any():
+                break
+            active, ts, ds, ks, waits, kinds, next_times, run = (
+                value[keep] for value in (active, ts, ds, ks, waits, kinds, next_times, run))
+            absolute = next_times * scale
+            lead = absolute - t0
+            counts[active, kinds] += 1
+            first[active, kinds] = torch.minimum(first[active, kinds], lead)
+            overall[active] = torch.minimum(overall[active], lead)
+            for row, path_id in enumerate(active.tolist()):
+                paths[path_id][0].append(float(absolute[row]))
+                paths[path_id][1].append(int(kinds[row]))
+            ts = torch.cat((ts, next_times[:, None]), -1)
+            ds = torch.cat((ds, waits[:, None]), -1)
+            ks = torch.cat((ks, kinds[:, None]), -1)
+            min_wait = None
+    finally:
+        model.train(was_training)
+    if capped:
+        warnings.warn(f'{capped} forecast path(s) stopped after {MAX_CONSECUTIVE_TIES} consecutive '
+                      'same-time events.', RuntimeWarning, stacklevel=3)
+    q = ts.new_tensor(quantiles)
+    dtype = counts.dtype
+    return ForecastResult(
+        grid, curve, counts.gt(0).to(dtype).mean(0), counts.mean(0),
+        _empirical_quantiles(counts, q), _empirical_quantiles(first, q),
+        _empirical_quantiles(overall, q), paths, quantiles)

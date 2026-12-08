@@ -148,13 +148,11 @@ def test_sampling_and_mean_prediction(model_config_factory, contract_batch, cont
     assert (model.predict_one_step_at_every_event(**_inputs(batch))[0].abs() < 1e-6).all()
 
 
-def test_unsupported_paths_raise(model_config_factory, contract_batch, contract_cpu):
+def test_score_mask_is_not_supported(model_config_factory, contract_batch, contract_cpu):
     model = _build(model_config_factory, True)
     with pytest.raises(NotImplementedError, match='tie_head'):
-        model.predict_multi_step_since_last_event(**_inputs(contract_batch))
-    from easy_tpp.model.forecast import forecast
-    with pytest.raises(NotImplementedError, match='forecast with tie_head'):
-        forecast(model, {'times': [0.5, 1.0], 'types': [0, 1]}, 1.0, 1.0, 2, (0.5,), None, None, 0)
+        model.loglike_loss(**_inputs(contract_batch), score_mask=contract_batch['seq_non_pad_mask'])
+    # multi-step generation and forecast(): tests/test_tie_head_generation.py
 
 
 def test_config_validation():

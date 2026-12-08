@@ -69,7 +69,12 @@ contributes ``log(1-pi) + log S(u)``. One-step prediction returns
 ``(1-pi) * E[tau | no tie]``; ``sample_inter_times`` draws the tie from
 Bernoulli(``pi``) first and then, if there is none, from the mixture. The
 log-time normalisation statistics computed by the runner exclude ties.
-Forecasting, multi-step generation and ``score_mask`` likelihoods are not
+``tie_probability(batch)`` returns ``pi`` after every event. Multi-step
+generation uses IntensityFree's own predictor at each step (with
+``thinning.predict_median`` the median is 0, a same-time event, when
+``pi >= 1/2``) and appends zero waits to the history; ``forecast()`` samples
+paths directly from the zero-inflated distribution (see
+:doc:`../../user_manual/prediction`). ``score_mask`` likelihoods are not
 supported with the tie head and raise ``NotImplementedError``. Method source:
 Yuan, Grigori and van der Aa (2026), arXiv:2609.21382.
 
