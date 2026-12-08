@@ -1068,8 +1068,9 @@ class BaseModel(nn.Module):
         [0, W] (censored). The exact continuation is to advance the clock to W
         with the history unchanged and sample again from W: the intensity at
         offset s of the new draw is the intensity at offset W + s after the same
-        last event. This repeats (one window of width W per round, shared by all
-        censored streams of a row) until every stream has an event, so the
+        last event. This repeats with a window that doubles every round (W, 2W,
+        4W, ...; shared by all censored streams of a row), so heavy-tailed waits
+        are reached in few rounds, until every stream has an event, so the
         returned waits are exact draws of the time to the next event, strictly
         positive, and are never the boundary value of a censored draw. With
         num_sample > 1 each stream is continued independently, so the
@@ -1078,7 +1079,8 @@ class BaseModel(nn.Module):
         stream consumed when nothing is censored, are unchanged.
 
         If any stream of a row is still censored after ``max_censor_rounds``
-        windows, the row is reported as terminated: the model's next-event
+        further windows (a searched horizon of W * (2 ** (max_censor_rounds + 1) - 1),
+        about two million windows), the row is reported as terminated: the model's next-event
         distribution is defective there (probability mass at infinity, e.g.
         FullyNN with a saturated cumulative hazard, or an intensity that is
         effectively zero), so no finite next-event time exists within the
@@ -1098,19 +1100,21 @@ class BaseModel(nn.Module):
         while censored.any():
             if rounds >= self.max_censor_rounds:
                 break
+            cursor = cursor + window * (2.0 ** (rounds))   # end of the previous window
             rounds += 1
-            cursor = cursor + window
+            width = window * (2.0 ** rounds)                 # this round's window
             shift = cursor[..., None]
+            boundary = dtime_boundary * (2.0 ** rounds)
 
             def shifted_intensity(times, deltas, types, samples, **kwargs):
                 return self.compute_intensities_at_sample_times(
                     times, deltas, types, samples + shift, **kwargs)
 
             redraws, _ = self.event_sampler.draw_next_time_one_step(
-                time_seq, time_delta_seq, event_seq, dtime_boundary,
+                time_seq, time_delta_seq, event_seq, boundary,
                 shifted_intensity, compute_last_step_only=True)
             draws = torch.where(censored, shift + redraws, draws)
-            censored = censored & (redraws >= window[..., None])
+            censored = censored & (redraws >= width[..., None])
         terminated = censored.any(dim=-1)
         draws = torch.where(censored, window[..., None], draws)
         return draws.clamp_min(torch.finfo(draws.dtype).eps), weights, terminated
@@ -1134,7 +1138,7 @@ class BaseModel(nn.Module):
                 With forward=True, shorter histories are right-aligned with
                 leading NaN dtimes and pad_token_id types for missing events.
                 A generated stream whose next-event distribution is defective
-                (no event found within max_censor_rounds + 1 windows, e.g.
+                (no event found within max_censor_rounds + 1 doubling windows, e.g.
                 FullyNN with a saturated hazard) is terminated: its current and
                 remaining steps are NaN dtimes with pad_token_id types, and one
                 RuntimeWarning reports the count and searched horizon.
@@ -1201,7 +1205,7 @@ class BaseModel(nn.Module):
                     if newly_dead.any():
                         terminated_horizon = max(
                             terminated_horizon,
-                            (self.max_censor_rounds + 1) * dtime_boundary[:, -1].max().item())
+                            (2.0 ** (self.max_censor_rounds + 1) - 1) * dtime_boundary[:, -1].max().item())
                     dead = dead | newly_dead
                     terminated_rows = terminated_rows | torch.zeros_like(terminated_rows).index_fill_(
                         0, row_indices[dead[:, 0]], True)
