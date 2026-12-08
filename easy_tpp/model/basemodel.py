@@ -1142,12 +1142,18 @@ class BaseModel(nn.Module):
                 FullyNN with a saturated hazard) is terminated: its current and
                 remaining steps are NaN dtimes with pad_token_id types, and one
                 RuntimeWarning reports the count and searched horizon.
+                With set_marks and set fields in the batch (tie_policy: group) every
+                generated event is a group: its time and representative type as
+                above, its elements from the set head (SetHeads.predict) at the
+                predicted time, and the group is appended to the history (pooled
+                mark embedding and set-head history). Two count tensors
+                [batch_size, num_step_gen, num_event_types] are then appended to
+                the result: predicted and label group counts (zero where the
+                dtimes are NaN).
         """
         time_seq_label, time_delta_seq_label, event_seq_label, batch_non_pad_mask, _ = \
             self.resolve_batch_inputs(batch, kwargs)
-        if self.set_marks and self._set_fields(batch if isinstance(batch, Mapping) else kwargs) is not None:
-            raise NotImplementedError('set_marks: multi-step generation of groups is not implemented '
-                                      '(use predict_one_step_at_every_event)')
+        set_fields = self._set_fields(batch if isinstance(batch, Mapping) else kwargs) if self.set_marks else None
         if batch_non_pad_mask is None:
             raise ValueError('seq_non_pad_mask is required for multi-step prediction.')
 
@@ -1163,6 +1169,9 @@ class BaseModel(nn.Module):
         pred_types = event_seq_label.new_empty(output_shape)
         label_dtimes = time_delta_seq_label.new_full(output_shape, float('nan'))
         label_types = event_seq_label.new_full(output_shape, self.pad_token_id)
+        if set_fields is not None:
+            pred_counts = time_delta_seq_label.new_zeros(output_shape + (self.num_event_types,))
+            label_counts = time_delta_seq_label.new_zeros(output_shape + (self.num_event_types,))
 
         terminated_rows = torch.zeros(batch_size, dtype=torch.bool, device=true_lengths.device)
         terminated_horizon = 0.
@@ -1184,6 +1193,15 @@ class BaseModel(nn.Module):
                 group_non_pad_mask = group_non_pad_mask[:, :length - num_step]
             else:
                 time_seq, time_delta_seq, event_seq = time_seq_group, time_delta_seq_group, event_seq_group
+            set_seq = set_seq_mask = None
+            if set_fields is not None:
+                set_group, set_mask_group = (
+                    value.index_select(0, row_indices).gather(
+                        1, positions[..., None].expand(-1, -1, value.shape[-1]))
+                    for value in set_fields)
+                keep = length if forward else length - num_step
+                set_seq, set_seq_mask = set_group[:, :keep], set_mask_group[:, :keep]
+                step_counts = []
 
             dead = torch.zeros(time_seq.size(0), 1, dtype=torch.bool, device=time_seq.device)
             dead_steps = []
@@ -1200,8 +1218,9 @@ class BaseModel(nn.Module):
 
                     # [batch_size, 1, num_sample]; censored streams are continued
                     # past the window, so every entry is a real next-event wait.
-                    accepted_dtimes, weights, newly_dead = self._draw_next_times_continuing_censored(
-                        time_seq, time_delta_seq, event_seq, dtime_boundary)
+                    with self._bind_generated_sets(event_seq, set_seq, set_seq_mask):
+                        accepted_dtimes, weights, newly_dead = self._draw_next_times_continuing_censored(
+                            time_seq, time_delta_seq, event_seq, dtime_boundary)
                     if newly_dead.any():
                         terminated_horizon = max(
                             terminated_horizon,
@@ -1216,12 +1235,10 @@ class BaseModel(nn.Module):
                     dtimes_pred = torch.sum(accepted_dtimes * weights, dim=-1).masked_fill(dead, 0.)
 
                     # [batch_size, seq_len, 1, event_num]
-                    intensities_at_times = self.compute_intensities_at_sample_times(time_seq,
-                                                                                    time_delta_seq,
-                                                                                    event_seq,
-                                                                                    dtimes_pred[:, :, None],
-                                                                                    max_steps=event_seq.size()[1],
-                                                                                    compute_last_step_only=True)
+                    with self._bind_generated_sets(event_seq, set_seq, set_seq_mask):
+                        intensities_at_times = self.compute_intensities_at_sample_times(
+                            time_seq, time_delta_seq, event_seq, dtimes_pred[:, :, None],
+                            max_steps=event_seq.size()[1], compute_last_step_only=True)
 
                     # [batch_size, seq_len, event_num]
                     intensities_at_times = intensities_at_times.squeeze(dim=-2)
@@ -1233,6 +1250,12 @@ class BaseModel(nn.Module):
                     types_pred_ = types_pred[:, -1:]
                     dtimes_pred_ = dtimes_pred[:, -1:]
                     time_pred_ = time_seq[:, -1:] + dtimes_pred_
+                    if set_fields is not None:
+                        counts, types_pred_ = self._predict_generated_set(
+                            time_delta_seq, event_seq, set_seq, set_seq_mask, dtimes_pred_,
+                            intensities_at_times[:, -1:], types_pred_)
+                        step_counts.append(counts.masked_fill(dead[..., None], 0))
+                        set_seq, set_seq_mask = self._append_set(set_seq, set_seq_mask, counts[:, 0])
 
                     # concat to the prefix sequence
                     time_seq = torch.cat([time_seq, time_pred_], dim=-1)
@@ -1251,6 +1274,11 @@ class BaseModel(nn.Module):
             output_start = num_step - label_count
             label_dtimes[row_indices, output_start:num_step] = time_delta_seq_group[:, label_start:length]
             label_types[row_indices, output_start:num_step] = event_seq_group[:, label_start:length]
+            if set_fields is not None:
+                pred_counts.index_copy_(0, row_indices, torch.cat(step_counts, dim=1).to(pred_counts.dtype))
+                label_counts[row_indices, output_start:num_step] = set_counts(
+                    set_group[:, label_start:length], set_mask_group[:, label_start:length],
+                    self.num_event_types).to(label_counts.dtype)
 
         if terminated_rows.any():
             warnings.warn(
@@ -1258,7 +1286,51 @@ class BaseModel(nn.Module):
                 f'found within a searched horizon of {terminated_horizon:.6g} time units (the '
                 'model\'s next-event distribution looks defective). Their remaining steps are '
                 'NaN times with pad types.', RuntimeWarning, stacklevel=2)
+        if set_fields is not None:
+            return pred_dtimes, pred_types, label_dtimes, label_types, pred_counts, label_counts
         return pred_dtimes, pred_types, label_dtimes, label_types
+
+    def _bind_generated_sets(self, event_seq, set_seq, set_seq_mask):
+        """Bind the groups of a (partly generated) history to the pooled mark embedding."""
+        if set_seq is None:
+            return contextlib.nullcontext()
+        return self.layer_type_emb.bind_set(event_seq, set_seq, set_seq_mask)
+
+    @torch.no_grad()
+    def _predict_generated_set(self, time_delta_seq, event_seq, set_seq, set_seq_mask, dtimes_pred,
+                               intensities, types_pred):
+        """Group counts [B, 1, K] of the next generated event and its representative type [B, 1].
+
+        ``intensities`` [B, 1, K_pad] are the per-type intensities at the predicted wait ``dtimes_pred``
+        [B, 1]. The representative is the argmax type when it is in the group, otherwise the group's most
+        frequent element.
+        """
+        with self.layer_type_emb.bind_set(event_seq, set_seq, set_seq_mask):
+            embeddings = self.layer_type_emb(event_seq)
+        # states before events 1..n from events 0..n-1; the last one precedes the generated event
+        h = self.set_heads.history(embeddings, torch.cat([time_delta_seq, dtimes_pred], dim=-1))[:, -1:]
+        log_lambda = (intensities[..., :self.num_event_types] + self.eps).log()
+        counts = self.set_heads.predict(h, log_lambda, types_pred)
+        top = types_pred.clamp(0, self.num_event_types - 1)
+        in_group = counts.gather(-1, top[..., None]).squeeze(-1) > 0
+        return counts, torch.where(in_group, types_pred, counts.argmax(-1))
+
+    def _append_set(self, set_seq, set_seq_mask, counts):
+        """Append one group per row, given as counts [B, K], to the set fields [B, L, M]."""
+        counts = counts.round().long().clamp_min(0)
+        width = max(int(counts.sum(-1).max().item()), 1, set_seq.shape[-1])
+        batch = counts.shape[0]
+        new = set_seq.new_full((batch, 1, width), self.pad_token_id)
+        new_mask = set_seq_mask.new_zeros((batch, 1, width))
+        for row in range(batch):
+            members = torch.repeat_interleave(torch.arange(self.num_event_types, device=counts.device), counts[row])
+            new[row, 0, :members.numel()] = members.to(new.dtype)
+            new_mask[row, 0, :members.numel()] = 1
+        if width > set_seq.shape[-1]:
+            pad = width - set_seq.shape[-1]
+            set_seq = torch.cat([set_seq, set_seq.new_full(set_seq.shape[:2] + (pad,), self.pad_token_id)], -1)
+            set_seq_mask = torch.cat([set_seq_mask, set_seq_mask.new_zeros(set_seq_mask.shape[:2] + (pad,))], -1)
+        return torch.cat([set_seq, new], dim=1), torch.cat([set_seq_mask, new_mask], dim=1)
 
 
 BaseModel.predict_one_step_at_every_event = _padding_invariant(

@@ -184,8 +184,9 @@ class ModelWrapper:
         else:
             self.model.eval()
             with torch.no_grad():
+                # set-valued marks append predicted and label group counts (not scored here)
                 pred_dtime, pred_type, label_dtime, label_type = \
-                    self.model.predict_multi_step_since_last_event(**batch)
+                    self.model.predict_multi_step_since_last_event(**batch)[:4]
             pred_dtime = pred_dtime.detach().cpu().numpy()
             pred_type = pred_type.detach().cpu().numpy()
             label_dtime = label_dtime.detach().cpu().numpy()

@@ -106,9 +106,11 @@ and ``tie_head`` are ``model_config`` switches (see :doc:`/user_manual/data_load
 Notes.
 
 * ``forecast()`` also needs a ``thinning`` configuration, and raises
-  ``NotImplementedError`` with ``tie_head`` or ``set_marks``.
+  ``NotImplementedError`` with ``tie_head``. With ``set_marks`` it samples a
+  group at every event.
 * ``set_marks`` cannot be combined with ``structured_marks`` and does not
-  support multi-step generation of groups or ``score_mask`` batches.
+  support ``score_mask`` batches; multi-step generation and ``forecast()``
+  generate groups.
 * (a) WSMTHP with ``model_specs.with_survival: true`` needs
   ``model_specs.max_observed_time`` for ``forecast()`` and ``score_mask``
   scoring; otherwise ``NotImplementedError``.

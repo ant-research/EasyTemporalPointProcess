@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+- Set-valued marks: multi-step generation and `forecast()` generate groups. Each event's group is
+  predicted (generation) or sampled (forecast, following Chang, Boyd and Smyth, AISTATS 2024) from the set
+  distribution at the event time and appended to the history; generation also returns predicted and label group
+  counts (#192).
+
 ### Fixed
 - `model_config.set_marks` is rejected at configuration time for WSMTHP, whose loss does not go through the
   shared likelihood (it previously failed only when training started).

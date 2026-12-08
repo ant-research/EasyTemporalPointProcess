@@ -414,7 +414,8 @@ the predicted mark when all are zero; ``bernoulli``: ``{k : q_k >= 1/2}`` togeth
 predicted mark; intensities are evaluated at the predicted inter-event time. The runner adds the
 true counts to the labels; register ``set_f1`` (micro F1 over marks, ``2 sum min / (sum pred + sum
 true)``), ``set_jaccard`` (mean of ``sum min / sum max``) and ``set_exact`` under
-``trainer_config.metrics``. Multi-step generation and ``forecast()`` raise ``NotImplementedError``.
+``trainer_config.metrics``. Multi-step generation and ``forecast()`` generate groups: see
+:doc:`prediction`.
 
 .. code-block:: yaml
 
