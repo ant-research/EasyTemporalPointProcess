@@ -18,6 +18,7 @@ from easy_tpp.runner import Runner
 from easy_tpp.utils import MetricsHelper, logger
 
 from tests.test_structured_events_data import make_loader, specs, write_json
+from tests.test_set_marks import randomise_head
 from tests.test_structured_marks import DIMS, NUM_O, NUM_P, NUM_S
 
 # daily data: several (predicate, subject, object) events per day, some repeated
@@ -206,12 +207,115 @@ def test_triple_f1_on_a_hand_made_example():
     assert f1 == pytest.approx(2 * 2 / (4 + 4))   # hits: (0,1,2) once, (2,2,2) once
 
 
-def test_generation_and_forecast_raise(model_config_factory, groups):
+def generate(model, batch, seed=0):
+    torch.manual_seed(seed)
+    with torch.no_grad():
+        return model.predict_multi_step_since_last_event(**batch)
+
+
+def test_generation_returns_groups_of_triples(model_config_factory, groups, contract_cpu):
     model = build(model_config_factory, 'NHP')
-    with pytest.raises(NotImplementedError, match='structured'):
-        model.predict_multi_step_since_last_event(**groups)
-    with pytest.raises(NotImplementedError, match='structured'):
-        model.forecast({'times': [0., 1.], 'types': [[0], [1]]}, 1.5, 1.0, num_paths=2, seed=0)
+    randomise_head(model)
+    out = generate(model, groups)
+    assert len(out) == 8
+    pred_dtimes, _, _, _, pred_triples, label_triples, pred_counts, label_counts = out
+    steps = model.gen_config.num_step_gen
+    assert pred_triples.shape[:2] == (3, steps) and pred_triples.shape[-1] == 3
+    live = torch.isfinite(pred_dtimes)
+    for k in range(NUM_P):
+        assert torch.equal((pred_triples[..., 0] == k).sum(-1), pred_counts[..., k].long())
+    assert (pred_counts.sum(-1)[live] >= 1).all()
+    real = pred_triples[..., 0] >= 0
+    assert (pred_triples[..., 1][real] < NUM_S).all() and (pred_triples[..., 2][real] < NUM_O).all()
+    for row in range(3):
+        n = int(groups['seq_non_pad_mask'][row].sum())
+        for i in range(steps):
+            keep = groups['set_mask'][row, n - steps + i].bool()
+            truth = torch.stack([groups[k][row, n - steps + i][keep]
+                                 for k in ('predicate_seqs', 'subject_seqs', 'object_seqs')], -1)
+            got = label_triples[row, i][label_triples[row, i, :, 0] >= 0]
+            assert sorted(map(tuple, got.tolist())) == sorted(map(tuple, truth.tolist()))
+        assert torch.equal(label_counts[row].sum(-1).long(), groups['set_mask'][row, n - steps:n].sum(-1))
+
+
+def test_first_generated_elements_are_the_head_argmax(model_config_factory, tmp_path, contract_cpu):
+    batch = load(tmp_path, [DAYS[0]])
+    model = build(model_config_factory, 'NHP')
+    randomise_head(model)
+    pred_dtimes, _, _, _, pred_triples, _, pred_counts, _ = generate(model, batch)
+    steps = model.gen_config.num_step_gen
+    n = int(batch['seq_non_pad_mask'][0].sum()) - steps
+    types, dts = batch['type_seqs'][:, :n], batch['time_delta_seqs'][:, :n]
+    with torch.no_grad(), model.layer_type_emb.bind_set(
+            types, batch['predicate_seqs'][:, :n], batch['set_mask'][:, :n],
+            subject=batch['subject_seqs'][:, :n], obj=batch['object_seqs'][:, :n]):
+        h = model.structured_heads.history_from_embeddings(model.layer_type_emb(types),
+                                                           torch.cat([dts, pred_dtimes[:, :1]], -1))[:, -1:]
+    subject, obj = model.structured_heads.predict_by_predicate(model.layer_type_emb, h)
+    for p, s, o in pred_triples[0, 0][pred_triples[0, 0, :, 0] >= 0].tolist():
+        assert s == int(subject[0, 0, p]) and o == int(obj[0, 0, p])
+
+
+def test_history_subjects_condition_generation_and_forecast(model_config_factory, tmp_path, contract_cpu):
+    other = [[(t, [(p, (s + 1) % NUM_S, o) for p, s, o in elements]) for t, elements in DAYS[0]]]
+    (tmp_path / 'a').mkdir()
+    (tmp_path / 'b').mkdir()
+    model = build(model_config_factory, 'NHP')
+    randomise_head(model)
+    a = generate(model, load(tmp_path / 'a', [DAYS[0]]), seed=2)
+    b = generate(model, load(tmp_path / 'b', other), seed=2)
+    assert not torch.allclose(a[0], b[0])
+    history = {'times': [0., 1.], 'types': [[(0, 1, 2), (2, 3, 0)], [(1, 0, 4)]]}
+    changed = {'times': [0., 1.], 'types': [[(0, 2, 2), (2, 3, 0)], [(1, 0, 4)]]}
+    fa = model.forecast(history, 1.5, 2.0, num_paths=16, seed=3)
+    fb = model.forecast(changed, 1.5, 2.0, num_paths=16, seed=3)
+    assert fa.sample_paths != fb.sample_paths
+
+
+@pytest.mark.parametrize('dist', ['count', 'bernoulli'])
+def test_forecast_samples_groups_of_triples(dist, model_config_factory, contract_cpu):
+    model = build(model_config_factory, 'NHP', dist)
+    randomise_head(model)
+    history = {'times': [0., 1.], 'types': [[(0, 1, 2), (2, 3, 0)], [(1, 0, 4)]]}
+    result = model.forecast(history, 1.5, 2.0, num_paths=64, seed=5)
+    assert model.forecast(history, 1.5, 2.0, num_paths=64, seed=5).sample_paths == result.sample_paths
+    totals, events = torch.zeros(NUM_P), 0
+    for times, marks in result.sample_paths:
+        assert len(times) == len(marks)
+        for group in marks:
+            assert group and all(len(e) == 3 for e in group)
+            for p, s, o in group:
+                assert 0 <= p < NUM_P and 0 <= s < NUM_S and 0 <= o < NUM_O
+                totals[p] += 1
+            events += 1
+    assert events > 0
+    torch.testing.assert_close(result.expected_count.float(), totals / 64)
+
+
+def test_triple_sampler_matches_the_heads(model_config_factory, contract_cpu):
+    """Subjects and objects drawn for an element of predicate 1 follow the heads' distributions."""
+    from easy_tpp.model.forecast import _sample_triples
+    model = build(model_config_factory, 'NHP')
+    paths = 20000
+    ks = torch.tensor([[0, 1]]).expand(paths, -1)
+    ds = torch.tensor([[0., 1.]]).expand(paths, -1)
+    ss = torch.tensor([[[[0, 1, 2], [3, 4, 5]], [[1, 0, 4], [3, 4, 5]]]]).expand(paths, -1, -1, -1)
+    sm = torch.tensor([[[True, False], [True, False]]]).expand(paths, -1, -1)
+    nxt = torch.full((paths, 1), 0.5)
+    group = torch.tensor([[0., 1., 0.]]).expand(paths, -1)
+
+    def bound(k, s, m):
+        return model.layer_type_emb.bind_set(k, s[..., 0], m, subject=s[..., 1], obj=s[..., 2])
+
+    with torch.no_grad():
+        triples, real = _sample_triples(model, bound, ks, ds, ss, sm, nxt, group, torch.Generator().manual_seed(0))
+        with bound(ks[:1], ss[:1], sm[:1]):
+            h = model.structured_heads.history_from_embeddings(model.layer_type_emb(ks[:1]),
+                                                               torch.cat([ds[:1], nxt[:1]], -1))[:, -1]
+        probs = torch.softmax(model.structured_heads.subject_logits(model.layer_type_emb, h, torch.tensor([1])), -1)[0]
+    assert real.sum(-1).eq(1).all() and (triples[:, 0, 0] == 1).all()
+    freq = torch.bincount(triples[:, 0, 1], minlength=NUM_S).float() / paths
+    assert (freq - probs).abs().max() < 4 * (0.25 / paths) ** 0.5
 
 
 def test_runner_train_and_evaluate(tmp_path, monkeypatch, model_config_factory, contract_cpu):

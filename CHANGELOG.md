@@ -7,6 +7,7 @@
   data (e.g. daily GDELT events with `tie_policy: group`): pooled structured embeddings, the set head for the
   multiset of predicates, the structured heads for each element's subject and object, and the exact ordering
   term of an unordered group. One-step prediction returns the predicted triples; new metric `set_triple_f1` (#194).
+  Multi-step generation and `forecast()` generate groups of triples (#200).
 - `model.hitting_probability` and `model.a_before_b_probability`: probability that an event of given types occurs
   within a horizon, and that types A occur before types B, by importance sampling (Boyd et al., AISTATS 2023;
   Chang, Boyd and Smyth, AISTATS 2024 for set-valued marks) or by counting `forecast()` paths (#195);

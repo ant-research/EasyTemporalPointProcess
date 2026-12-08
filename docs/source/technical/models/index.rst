@@ -110,7 +110,7 @@ Notes.
   ``tie_head`` samples forecast paths directly from its own distribution.
 * ``set_marks`` does not support ``score_mask`` batches; multi-step generation
   and ``forecast()`` generate groups. Combined with ``structured_marks`` it
-  scores groups of subject-predicate-object events (one-step prediction only).
+  scores, predicts, generates and forecasts groups of subject-predicate-object events.
 * (a) WSMTHP with ``model_specs.with_survival: true`` needs
   ``model_specs.max_observed_time`` for ``forecast()`` and ``score_mask``
   scoring; otherwise ``NotImplementedError``.
