@@ -13,3 +13,4 @@ of the code with its original reference and the packaged YAML preset.
    Thinning algorithm <thinning_algo>
    Datasets <datasets>
    Leaderboard data contract <leaderboard_schema>
+   Features and references <references>
