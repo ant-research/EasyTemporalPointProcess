@@ -101,7 +101,7 @@ def _structured_field_scores(predictions, labels, seq_mask):
 
     Structured predictions end with (subject, object) and labels hold (dtime, type, subject, object).
     """
-    if len(labels) < 4 or len(predictions) < 4:
+    if len(labels) < 4 or len(predictions) < 4 or np.ndim(labels[2]) != 2:
         return None
     select = (lambda a: np.reshape(a, [-1])) if seq_mask is None or len(seq_mask) == 0 \
         else (lambda a: np.reshape(a[seq_mask], [-1]))
@@ -139,9 +139,10 @@ def _set_count_arrays(predictions, labels, seq_mask):
     Set predictions end with the predicted counts per mark and labels with the true counts
     (both [batch, len - 1, K]).
     """
-    if len(labels) != 3 or len(predictions) < 3 or np.ndim(labels[2]) != 3 or np.ndim(predictions[-1]) != 3:
+    if len(labels) not in (3, 4) or len(predictions) < 3 or np.ndim(labels[-1]) != 3 \
+            or np.ndim(predictions[-1]) != 3:
         return None
-    pred, true = np.asarray(predictions[-1]), np.asarray(labels[2])
+    pred, true = np.asarray(predictions[-1]), np.asarray(labels[-1])
     if seq_mask is not None and len(seq_mask) > 0:
         pred, true = pred[seq_mask], true[seq_mask]
     return pred.reshape(-1, pred.shape[-1]), true.reshape(-1, true.shape[-1])
@@ -179,3 +180,28 @@ def set_exact_metric_function(predictions, labels, **kwargs):
     if arrays is None or len(arrays[0]) == 0:
         return None
     return float(np.mean((arrays[0] == arrays[1]).all(-1)))
+
+
+@MetricsHelper.register(name='set_triple_f1', direction=MetricsHelper.MAXIMIZE, overwrite=False)
+def set_triple_f1_metric_function(predictions, labels, **kwargs):
+    """Micro F1 of the predicted (mark, subject, object) elements of grouped structured events.
+
+    Multisets of elements are matched per event: ``2 sum |pred & true| / (sum |pred| + sum |true|)``.
+    Predictions end with (elements [B, L - 1, W, 3], counts) and labels with (elements, counts);
+    elements are -1 padded. None without groups of structured events.
+    """
+    if len(labels) != 4 or len(predictions) < 4 or np.ndim(labels[2]) != 4 or np.ndim(predictions[-2]) != 4:
+        return None
+    pred, true = np.asarray(predictions[-2]), np.asarray(labels[2])
+    seq_mask = kwargs.get('seq_mask')
+    if seq_mask is not None and len(seq_mask) > 0:
+        pred, true = pred[seq_mask], true[seq_mask]
+    pred, true = pred.reshape(-1, *pred.shape[-2:]), true.reshape(-1, *true.shape[-2:])
+    from collections import Counter
+    hit = total = 0
+    for p_event, t_event in zip(pred, true):
+        p_count = Counter(tuple(e) for e in p_event.tolist() if e[0] >= 0)
+        t_count = Counter(tuple(e) for e in t_event.tolist() if e[0] >= 0)
+        hit += sum((p_count & t_count).values())
+        total += sum(p_count.values()) + sum(t_count.values())
+    return float(2 * hit / total) if total > 0 else float('nan')

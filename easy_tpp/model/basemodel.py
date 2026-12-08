@@ -10,8 +10,8 @@ from torch import nn
 from torch.nn import functional as F
 
 from easy_tpp.config_factory.config import validate_model_id
-from easy_tpp.model.set_marks import DISTRIBUTIONS, SetHeads, SetMarkEmbedding, set_counts
-from easy_tpp.model.structured_marks import MarkEmbedding, StructuredHeads
+from easy_tpp.model.set_marks import DISTRIBUTIONS, SetHeads, SetMarkEmbedding, log_arrangements, set_counts
+from easy_tpp.model.structured_marks import MarkEmbedding, StructuredHeads, StructuredSetEmbedding
 from easy_tpp.model.thinning import EventSampler
 from easy_tpp.utils import set_device
 
@@ -245,10 +245,11 @@ def _set_loglike(fn):
         if self.loglike_window == 'observation':
             self._warn_set_window_once()
         type_set, set_mask = fields
+        group = self._structured_group(inputs)
         self._set_depth += 1
         self._set_mode, self._set_lambda = True, None
         try:
-            with self.layer_type_emb.bind_set(inputs['type_seqs'], type_set, set_mask):
+            with self._group_binding(inputs['type_seqs'], type_set, set_mask, group):
                 loss, num_events = fn(self, *args, **kwargs)
                 lam = self._set_lambda
                 if lam is None:
@@ -258,13 +259,18 @@ def _set_loglike(fn):
                 types, dtimes = inputs['type_seqs'], inputs['time_delta_seqs']
                 mask = self._set_non_pad_mask(inputs)
                 h = self.set_heads.history(self.layer_type_emb(types[:, :-1]), dtimes, mask)
-            counts = set_counts(type_set[:, 1:], set_mask[:, 1:], self.num_event_types)
-            valid = types[:, 1:].ne(self.pad_token_id) & counts.sum(-1).gt(0)
-            nll = self.set_heads.nll(h, lam.log(), counts, valid)
+                counts = set_counts(type_set[:, 1:], set_mask[:, 1:], self.num_event_types)
+                valid = types[:, 1:].ne(self.pad_token_id) & counts.sum(-1).gt(0)
+                nll = self.set_heads.nll(h, lam.log(), counts, valid)
+                parts = {'base': float(loss.detach()), 'set': float(nll.detach())}
+                if group is not None:
+                    group_nll, group_parts = self._structured_group_nll(inputs, type_set, set_mask, valid, group)
+                    nll = nll + group_nll
+                    parts.update({key: float(value.detach()) for key, value in group_parts.items()})
         finally:
             self._set_depth -= 1
             self._set_mode, self._set_lambda = False, None
-        self.last_loss_parts = {'base': float(loss.detach()), 'set': float(nll.detach())}
+        self.last_loss_parts = parts
         return loss + nll, num_events
     wrapper._structured_wrapped = True
     return wrapper
@@ -286,15 +292,20 @@ def _set_one_step(fn):
         if fields is None:
             return fn(self, *args, **kwargs)
         outer = not self._set_depth
+        group = self._structured_group(inputs)
         self._set_depth += 1
         try:
-            with self.layer_type_emb.bind_set(inputs['type_seqs'], *fields):
+            with self._group_binding(inputs['type_seqs'], *fields, group):
                 result = fn(self, *args, **kwargs)
                 if not outer:
                     return result
                 counts = self._predict_set_counts(inputs, fields, result)
+                if group is not None:
+                    triples = self._predict_group_triples(inputs, fields, group, counts)
         finally:
             self._set_depth -= 1
+        if group is not None:
+            return tuple(result) + (triples, counts)
         return tuple(result) + (counts,)
     wrapper._structured_wrapped = True
     return wrapper
@@ -355,9 +366,11 @@ class BaseModel(nn.Module):
             raise ValueError('model_config.structured_marks scores the predicate as the flat mark: '
                              f'num_predicates={num_predicates} must equal num_event_types={self.num_event_types} '
                              "(use data_specs.mark_projection='predicate')")
-        self.layer_type_emb = MarkEmbedding(
+        # with set_marks too, events are groups of structured elements (pooled element embeddings)
+        extra = {'pooling': getattr(model_config, 'set_pooling', 'mean')} if self.set_marks else {}
+        self.layer_type_emb = (StructuredSetEmbedding if self.set_marks else MarkEmbedding)(
             self.num_event_types_pad, self.hidden_size, self.pad_token_id, num_subjects, num_objects,
-            bool(specs.get('shared_entity', False)), specs.get('embed_combine') or 'concat')
+            bool(specs.get('shared_entity', False)), specs.get('embed_combine') or 'concat', **extra)
         self.structured_heads = StructuredHeads(
             self.hidden_size, specs.get('history_hidden') or self.hidden_size,
             num_subjects, num_objects, num_predicates)
@@ -370,9 +383,10 @@ class BaseModel(nn.Module):
         if distribution not in DISTRIBUTIONS:
             raise ValueError(f"model_config.set_distribution must be 'count' or 'bernoulli', not {distribution!r}")
         self.set_distribution = distribution
-        self.layer_type_emb = SetMarkEmbedding(
-            self.num_event_types_pad, self.hidden_size, self.pad_token_id,
-            getattr(model_config, 'set_pooling', 'mean'))
+        if not self.structured_marks:
+            self.layer_type_emb = SetMarkEmbedding(
+                self.num_event_types_pad, self.hidden_size, self.pad_token_id,
+                getattr(model_config, 'set_pooling', 'mean'))
         self.set_heads = SetHeads(self.hidden_size, self.hidden_size, self.num_event_types, distribution)
         self.last_loss_parts = {}
         self._warned_set_window = False
@@ -396,17 +410,65 @@ class BaseModel(nn.Module):
         """
         if not isinstance(inputs, Mapping):
             return None
-        for key in ('subject_seqs', 'predicate_seqs', 'object_seqs'):
-            value = inputs.get(key)
-            if value is not None and value.dim() != 2:
-                raise NotImplementedError('set_marks supports sets of flat marks only (type_set_seqs); '
-                                          'sets of structured triples are not implemented')
+        group = self._structured_group(inputs)
         type_set, set_mask = inputs.get('type_set_seqs'), inputs.get('set_mask')
+        if group is not None and type_set is None:
+            type_set = group['predicate']   # the flat mark is the predicate (mark_projection: predicate)
         if type_set is None:
             return None
         if set_mask is None:
             raise ValueError('set_marks needs set_mask together with type_set_seqs')
         return type_set, set_mask
+
+    def _structured_group(self, inputs):
+        """Subject, object and predicate sets [B, L, M] of grouped structured events, or None.
+
+        Present when the batch holds set-valued (3-D) subject/object fields; they need both
+        ``structured_marks`` and ``set_marks``.
+        """
+        if not isinstance(inputs, Mapping):
+            return None
+        grouped = [key for key in ('subject_seqs', 'predicate_seqs', 'object_seqs')
+                   if inputs.get(key) is not None and inputs[key].dim() != 2]
+        if not grouped:
+            return None
+        if not (self.structured_marks and self.set_marks):
+            raise NotImplementedError('groups of structured events (set-valued subject/predicate/object) need '
+                                      'model_config.structured_marks and model_config.set_marks')
+        subject, obj = inputs.get('subject_seqs'), inputs.get('object_seqs')
+        if subject is None or obj is None or subject.dim() != 3 or obj.dim() != 3:
+            raise ValueError('groups of structured events need set-valued subject_seqs and object_seqs')
+        predicate = inputs.get('predicate_seqs')
+        if predicate is None:
+            predicate = inputs.get('type_set_seqs')
+        if predicate is None or predicate.dim() != 3:
+            raise ValueError('groups of structured events need set-valued type_set_seqs or predicate_seqs')
+        return {'subject': subject, 'object': obj, 'predicate': predicate}
+
+    def _group_binding(self, types, type_set, set_mask, group, gather=None):
+        """Bind groups (flat, or structured when ``group`` is given) to the pooled mark embedding."""
+        if group is None:
+            return self.layer_type_emb.bind_set(types, type_set, set_mask)
+        subject, obj = group['subject'], group['object']
+        if gather is not None:
+            subject, obj = gather(subject), gather(obj)
+        return self.layer_type_emb.bind_set(types, type_set, set_mask, subject=subject, obj=obj)
+
+    def _structured_group_nll(self, inputs, type_set, set_mask, valid, group):
+        """-log p of the elements' subjects and objects given their predicates, minus the log number of
+        orderings of each group (the set head scores the multiset of marks); parts for last_loss_parts."""
+        types, dtimes = inputs['type_seqs'], inputs['time_delta_seqs']
+        mask = self._set_non_pad_mask(inputs)
+        h = self.structured_heads.history_from_embeddings(self.layer_type_emb(types[:, :-1]), dtimes, mask)
+        predicate, subject, obj = (group[key][:, 1:] for key in ('predicate', 'subject', 'object'))
+        heads = self.structured_heads
+        elements = (set_mask[:, 1:].bool() & valid[..., None] & predicate.lt(heads.num_predicates)
+                    & subject.lt(heads.num_subjects) & obj.lt(heads.num_objects))
+        s_nll, o_nll = heads.group_nll(self.layer_type_emb, h, predicate, subject, obj, elements)
+        tuples = torch.stack([predicate, subject, obj], dim=-1)
+        arrangements = log_arrangements(type_set[:, 1:], tuples, set_mask[:, 1:])
+        arrangements = torch.where(valid, arrangements, torch.zeros_like(arrangements)).sum()
+        return s_nll + o_nll - arrangements, {'subject': s_nll, 'object': o_nll, 'arrangements': arrangements}
 
     @torch.no_grad()
     def _predict_set_counts(self, inputs, fields, result):
@@ -435,14 +497,36 @@ class BaseModel(nn.Module):
             gather3 = lambda v: v.index_select(0, rows).gather(  # noqa: E731
                 1, positions[..., None].expand(-1, -1, v.shape[-1]))
             samples = result[0][rows[:, None], positions[:, :-1]][..., None]
-            with self.layer_type_emb.bind_set(types, gather3(type_set), gather3(set_mask)):
+            with self._group_binding(types, gather3(type_set), gather3(set_mask),
+                                     self._structured_group(inputs), gather3):
                 intensity = self.compute_intensities_at_sample_times(
                     times[:, :-1], dts[:, :-1], types[:, :-1], samples)
             lam[rows[:, None], positions[:, :-1]] = intensity[:, :, 0, :self.num_event_types].to(lam.dtype)
-        with self.layer_type_emb.bind_set(event_seq, type_set, set_mask):
+        with self._group_binding(event_seq, type_set, set_mask, self._structured_group(inputs)):
             h = self.set_heads.history(self.layer_type_emb(event_seq[:, :-1]), time_delta_seq, mask)
         counts = self.set_heads.predict(h, (lam + self.eps).log(), result[1])
         return counts.masked_fill(~(mask[:, :-1] & mask[:, 1:])[..., None], 0)
+
+    @torch.no_grad()
+    def _predict_group_triples(self, inputs, fields, group, counts):
+        """Predicted elements [B, L - 1, W, 3] of (mark, subject, object), -1 padded, from the predicted
+        mark counts [B, L - 1, K]: each element of mark k gets the argmax subject given k and the argmax
+        object given k and that subject (the heads condition on the predicate, the flat mark)."""
+        type_set, set_mask = fields
+        types, dtimes = inputs['type_seqs'], inputs['time_delta_seqs']
+        mask = self._set_non_pad_mask(inputs)
+        with self._group_binding(types, type_set, set_mask, group):
+            h = self.structured_heads.history_from_embeddings(self.layer_type_emb(types[:, :-1]), dtimes, mask)
+        subject, obj = self.structured_heads.predict_by_predicate(self.layer_type_emb, h)
+        counts = counts.round().long().clamp_min(0)
+        width = max(int(counts.sum(-1).max().item()), 1)
+        cumulative = counts.cumsum(-1)                                     # [B, L - 1, K]
+        slots = torch.arange(width, device=counts.device)
+        mark = (cumulative[..., None, :] <= slots[:, None]).sum(-1)        # [B, L - 1, W]
+        real = slots < cumulative[..., -1:]
+        mark = mark.clamp(max=self.num_event_types - 1)
+        triples = torch.stack([mark, subject.gather(-1, mark), obj.gather(-1, mark)], dim=-1)
+        return triples.masked_fill(~real[..., None], -1)
 
     def _warn_flat_embedding_once(self):
         if not self._warned_flat_embedding:
@@ -462,7 +546,9 @@ class BaseModel(nn.Module):
         for key in _SET_VALUED_KEYS:
             value = inputs.get(key)
             if value is not None and (key in ('type_set_seqs', 'set_mask') or value.dim() != 2):
-                raise NotImplementedError('set-valued marks: phase 3')
+                if self.set_marks:
+                    return None   # grouped events: handled by the set-marks wrappers
+                raise NotImplementedError('set-valued marks need model_config.set_marks')
         subject, obj = inputs.get('subject_seqs'), inputs.get('object_seqs')
         if subject is None and obj is None:
             return None
@@ -530,15 +616,14 @@ class BaseModel(nn.Module):
             raise ValueError(f'model_config.structured_marks is not supported by {type(self).__name__} '
                              '(it has no mark embedding)')
         self.set_marks = bool(getattr(model_config, 'set_marks', False))
-        if self.set_marks and (not self.supports_set_marks or self.structured_marks):
+        if self.set_marks and not self.supports_set_marks:
             raise ValueError(f'model_config.set_marks is not supported by {type(self).__name__} '
-                             '(it has no mark embedding or per-type intensities)' if not self.supports_set_marks
-                             else 'model_config.set_marks cannot be combined with structured_marks')
+                             '(it has no mark embedding or per-type intensities)')
         if self.structured_marks:
             self._init_structured_marks(model_config)
-        elif self.set_marks:
+        if self.set_marks:
             self._init_set_marks(model_config)
-        else:
+        if not (self.structured_marks or self.set_marks):
             self.layer_type_emb = nn.Embedding(self.num_event_types_pad,  # have padding
                                                self.hidden_size,
                                                padding_idx=self.pad_token_id)
@@ -928,10 +1013,12 @@ class BaseModel(nn.Module):
                         batch_non_pad_mask.index_select(0, rows).bool(),
                         as_tuple=True)[1].reshape(rows.numel(), length)
                     group_structured = {}
-                    if self.set_marks and struct_inputs.get('type_set_seqs') is not None:
+                    if self.set_marks and struct_inputs.get('set_mask') is not None:
+                        # groups: every set-valued field (flat or structured elements) follows the regrouping
                         group_structured = {key: struct_inputs[key].index_select(0, rows).gather(
                             1, positions[..., None].expand(-1, -1, struct_inputs[key].shape[-1]))
-                            for key in ('type_set_seqs', 'set_mask')}
+                            for key in ('type_set_seqs', 'predicate_seqs', 'subject_seqs', 'object_seqs', 'set_mask')
+                            if struct_inputs.get(key) is not None and struct_inputs[key].dim() == 3}
                     group_fields = self._structured_fields(struct_inputs) if self.structured_marks else None
                     if group_fields is not None:
                         group_structured = {
@@ -1154,6 +1241,9 @@ class BaseModel(nn.Module):
         time_seq_label, time_delta_seq_label, event_seq_label, batch_non_pad_mask, _ = \
             self.resolve_batch_inputs(batch, kwargs)
         set_fields = self._set_fields(batch if isinstance(batch, Mapping) else kwargs) if self.set_marks else None
+        if set_fields is not None and self._structured_group(batch if isinstance(batch, Mapping) else kwargs):
+            raise NotImplementedError('multi-step generation of groups of structured events is not implemented '
+                                      '(use predict_one_step_at_every_event)')
         if batch_non_pad_mask is None:
             raise ValueError('seq_non_pad_mask is required for multi-step prediction.')
 

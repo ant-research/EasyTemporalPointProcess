@@ -108,9 +108,9 @@ Notes.
 * ``forecast()`` also needs a ``thinning`` configuration. With
   ``set_marks`` it samples a group at every event; IntensityFree with
   ``tie_head`` samples forecast paths directly from its own distribution.
-* ``set_marks`` cannot be combined with ``structured_marks`` and does not
-  support ``score_mask`` batches; multi-step generation and ``forecast()``
-  generate groups.
+* ``set_marks`` does not support ``score_mask`` batches; multi-step generation
+  and ``forecast()`` generate groups. Combined with ``structured_marks`` it
+  scores groups of subject-predicate-object events (one-step prediction only).
 * (a) WSMTHP with ``model_specs.with_survival: true`` needs
   ``model_specs.max_observed_time`` for ``forecast()`` and ``score_mask``
   scoring; otherwise ``NotImplementedError``.

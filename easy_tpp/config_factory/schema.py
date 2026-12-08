@@ -196,8 +196,6 @@ class ModelConfig:
             raise ValueError("model_config.set_pooling must be 'mean' or 'sum'")
         if self.set_marks and self.model_id in ('S2P2', 'IntensityFree', 'FullyNN', 'WSMTHP'):
             raise ValueError(f'model_config.set_marks is not supported by {self.model_id}')
-        if self.set_marks and self.structured_marks:
-            raise ValueError('model_config.set_marks cannot be combined with structured_marks')
         if self.loglike_window not in ('last_event', 'observation'):
             raise ValueError("model_config.loglike_window must be 'last_event' or 'observation'")
         if not self.tie_tolerance >= 0:

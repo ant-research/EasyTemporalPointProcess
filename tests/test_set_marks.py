@@ -99,8 +99,7 @@ def test_schema_defaults_are_off():
 
 @pytest.mark.parametrize('kwargs', [dict(set_distribution='poisson'), dict(set_pooling='max'),
                                     dict(set_marks=True, model_id='S2P2'),
-                                    dict(set_marks=True, model_id='IntensityFree'),
-                                    dict(set_marks=True, structured_marks=True)])
+                                    dict(set_marks=True, model_id='IntensityFree')])
 def test_schema_rejects_bad_values(kwargs):
     with pytest.raises(ValueError):
         ModelConfig(**kwargs)
