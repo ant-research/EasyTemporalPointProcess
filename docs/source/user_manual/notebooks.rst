@@ -15,6 +15,8 @@ notebook's pinned package version when reproducing a workflow.
 * **Experiment: likelihood integration**: `GitHub <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/04_likelihood_integration.ipynb>`__ · `Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/04_likelihood_integration.ipynb>`__
 * **Experiment: prediction and forecasting**: `GitHub <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/05_prediction_forecasting.ipynb>`__ · `Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/05_prediction_forecasting.ipynb>`__
 * **Experiment: simultaneous events**: `GitHub <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/06_simultaneous_events.ipynb>`__ · `Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/06_simultaneous_events.ipynb>`__
+* **Experiment: beginning-of-stream event**: `GitHub <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/07_beginning_of_stream.ipynb>`__ · `Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/07_beginning_of_stream.ipynb>`__
+* **Experiment: set-valued marks**: `GitHub <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/08_set_marks.ipynb>`__ · `Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/08_set_marks.ipynb>`__
 
 Per-model notebooks
 -------------------
