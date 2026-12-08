@@ -23,6 +23,11 @@
   type predictions always returned type 0. Training costs one backward pass per event type.
 
 ### Fixed
+- Multi-step generation searches for the next event with a window that doubles every round (W, 2W, 4W, ...)
+  instead of a fixed 21-window horizon, so long or heavy-tailed waits (low rates, poorly scaled time, log-normal
+  tails) are found instead of ending the stream; a stream ends only when no event is found within about two
+  million windows (a defective next-event distribution, which FullyNN and intensities that decay to zero, such as
+  THP's with a negative time slope, can have).
 - IntensityFree's one-step time prediction is the window-truncated mean, like the thinning and quadrature
   predictors of the intensity models: the untruncated sample mean of its heavy-tailed log-normal mixture could be
   dominated by a few extreme draws. With `thinning.predict_median` it also returns the exact median of the mixture.

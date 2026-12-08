@@ -1,3 +1,4 @@
+import math
 import pytest
 import torch
 
@@ -190,3 +191,39 @@ def test_never_ending_censoring_terminates_only_affected_streams():
     assert (pred_type[0] == model.pad_token_id).all()
     assert torch.isfinite(pred_dt[1]).all() and (pred_dt[1] > 0).all()
     assert (pred_type[1] != model.pad_token_id).all()
+
+
+def test_long_waits_are_found_by_doubling_windows():
+    """Mean wait 100 with windows of about 3: the old fixed 21-window horizon would end most streams."""
+    torch.manual_seed(3)
+    model = RMTPP(make_model_config('RMTPP'))
+    times, deltas, types, _, _ = make_padded_batch()
+    rate = 0.01
+
+    def constant(times_, dtimes, types_, samples, **kwargs):
+        if kwargs.get('compute_last_step_only'):
+            samples = samples[:, -1:]
+        out = times_.new_zeros(*samples.shape, 3)
+        out[..., 0] = rate
+        return out
+    model.compute_intensities_at_sample_times = constant
+    model.event_sampler.num_sample = 4000
+    window = model._next_event_window(deltas)
+    assert window[:, -1].max() < 4.0
+    waits, _, terminated = model._draw_next_times_continuing_censored(times, deltas, types, window)
+    assert not terminated.any()
+    for row in range(waits.size(0)):
+        w = waits[row, 0].double()
+        se = (1 / rate) / math.sqrt(w.numel())
+        assert abs(w.mean().item() - 1 / rate) < 5 * se          # exponential mean 100
+        assert abs((w > 300).double().mean().item() - math.exp(-3.0)) < 0.02
+
+
+def test_hazard_far_beyond_the_old_horizon_is_reached():
+    torch.manual_seed(4)
+    model = RMTPP(make_model_config('RMTPP'))
+    batch = make_padded_batch()
+    _stub_sampler(model, window_hazard_start=1000.0)   # old horizon: 21 windows of at most 3
+    pred_dt, _, _, _ = model.predict_multi_step_since_last_event(batch)
+    assert torch.isfinite(pred_dt).all()
+    assert (pred_dt >= 1000.0).all()
