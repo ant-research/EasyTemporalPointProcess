@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.8.0
+
+Set-valued and multiset marks for simultaneous events, an opt-in beginning-of-stream event, FullyNN
+learning event types by default, and fixes: results no longer depend on the padding side, IntensityFree predicts
+a window-truncated mean (and its exact median), multi-step generation finds long waits, and `forecast()` handles
+waits below the float resolution.
 
 ### Added
 - Opt-in beginning-of-stream event (`data_specs.prepend_bos`, default off and unchanged when off): the loader
