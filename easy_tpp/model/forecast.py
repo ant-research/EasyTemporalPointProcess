@@ -1,4 +1,5 @@
 """Time-point forecasts using conditional, marked thinning paths."""
+import contextlib
 import copy
 import math
 from dataclasses import dataclass
@@ -13,6 +14,9 @@ class ForecastResult:
     Quantile arrays have the requested quantile axis first. Next-event waits
     are right censored: infinity means the quantile lies beyond the horizon.
     The intensity curve conditions on no additional events after the history.
+    With set-valued marks (model_config.set_marks) every sampled event is a group:
+    counts and first-occurrence times count every element of a group, and the
+    marks of sample paths are lists of types.
     """
 
     grid: torch.Tensor
@@ -59,8 +63,7 @@ def _forecast(model, history, t0, horizon, num_paths, quantiles, grid, generator
     model._validate_prefix_intensity('forecast')
     if getattr(model, 'tie_head', False):
         raise NotImplementedError('forecast with tie_head')
-    if getattr(model, 'set_marks', False):
-        raise NotImplementedError('forecast with set_marks')
+    set_mode = bool(getattr(model, 'set_marks', False))
     intensity_fn = getattr(model, 'compute_intensities_at_sample_times', None)
     if model.event_sampler is None or not callable(intensity_fn):
         raise NotImplementedError(
@@ -83,11 +86,18 @@ def _forecast(model, history, t0, horizon, num_paths, quantiles, grid, generator
         raise ValueError('time_scale must be finite and positive')
     # Raw mappings and single-row batches are both in original units.
     raw_deltas = None
-    if 'times' in history:
-        raw_times, raw_types = history['times'], history['types']
-    elif 'time_since_start' in history:
-        raw_times, raw_types = history['time_since_start'], history['type_event']
-        raw_deltas = history.get('time_since_last_event')
+    groups = None
+    if 'times' in history or 'time_since_start' in history:
+        if 'times' in history:
+            raw_times, raw_types = history['times'], history['types']
+        else:
+            raw_times, raw_types = history['time_since_start'], history['type_event']
+            raw_deltas = history.get('time_since_last_event')
+        if set_mode:
+            groups = [list(t) if isinstance(t, (list, tuple)) else [t] for t in raw_types]
+            if any(not g for g in groups):
+                raise ValueError('every event of a set-valued history needs at least one type')
+            raw_types = [min(g) for g in groups]
     else:
         raw_times, raw_deltas, raw_types, mask, _ = model.resolve_batch_inputs(history)
         raw_times = torch.as_tensor(raw_times, device=device)
@@ -98,6 +108,10 @@ def _forecast(model, history, t0, horizon, num_paths, quantiles, grid, generator
         if raw_deltas is not None:
             raw_deltas = torch.as_tensor(raw_deltas, device=device)[mask]
         raw_times, raw_types = raw_times[mask], raw_types[mask]
+        if set_mode and history.get('type_set_seqs') is not None:
+            type_set = torch.as_tensor(history['type_set_seqs'], device=device)[0][mask]
+            set_mask = torch.as_tensor(history['set_mask'], device=device)[0][mask].bool()
+            groups = [row[keep].tolist() for row, keep in zip(type_set, set_mask)]
     times = torch.as_tensor(raw_times, dtype=dtype, device=device)
     marks = torch.as_tensor(raw_types, device=device)
     if times.ndim != 1 or marks.shape != times.shape or times.numel() == 0:
@@ -110,6 +124,21 @@ def _forecast(model, history, t0, horizon, num_paths, quantiles, grid, generator
         raise ValueError('history types must be integer event-type indices')
     times = times[None] / scale
     marks = marks.long()[None]
+    if set_mode:
+        if groups is None:
+            groups = [[int(k)] for k in marks[0].tolist()]
+        if any(not g or min(g) < 0 or max(g) >= model.num_event_types or any(int(v) != v for v in g)
+               for g in groups):
+            raise ValueError('history groups must be nonempty lists of integer event-type indices')
+        width = max(len(g) for g in groups)
+        sets = marks.new_full((1, len(groups), width), model.pad_token_id)
+        set_mask = torch.zeros((1, len(groups), width), dtype=torch.bool, device=device)
+        for i, g in enumerate(groups):
+            sets[0, i, :len(g)] = torch.as_tensor([int(v) for v in g], device=device)
+            set_mask[0, i, :len(g)] = True
+
+    def bound(ks, ss, sm):
+        return model.layer_type_emb.bind_set(ks, ss, sm) if set_mode else contextlib.nullcontext()
     deltas = torch.cat((torch.zeros_like(times[:, :1]), times[:, 1:] - times[:, :-1]), -1)
     if raw_deltas is not None:
         supplied = torch.as_tensor(raw_deltas, dtype=dtype, device=device)
@@ -141,6 +170,9 @@ def _forecast(model, history, t0, horizon, num_paths, quantiles, grid, generator
     sampler.num_sample = 1
     sampler.device = device
     ts, ds, ks = (v.expand(num_paths, -1).clone() for v in (times, deltas, marks))
+    ss = sm = None
+    if set_mode:
+        ss, sm = (v.expand(num_paths, -1, -1).clone() for v in (sets, set_mask))
     active = torch.arange(num_paths, device=device)
     cursor = ts.new_full((num_paths, 1), t0 / scale)
     end = (t0 + horizon) / scale
@@ -153,7 +185,8 @@ def _forecast(model, history, t0, horizon, num_paths, quantiles, grid, generator
         model.eval()
         # Evaluate the curve and all path queries in evaluation mode.
         if model.forecast_intensity:
-            curve = query(times, deltas, marks, offsets)[0, 0] / scale
+            with bound(marks, sets, set_mask) if set_mode else contextlib.nullcontext():
+                curve = query(times, deltas, marks, offsets)[0, 0] / scale
         while active.numel():
             elapsed = cursor - ts[:, -1:]
             remaining = end - cursor
@@ -161,15 +194,18 @@ def _forecast(model, history, t0, horizon, num_paths, quantiles, grid, generator
             def shifted_intensity(t, d, k, samples, **kwargs):
                 return query(t, d, k, samples[:, -1:] + elapsed[..., None])
 
-            draws, _ = sampler.draw_next_time_one_step(
-                ts, ds, ks, remaining, shifted_intensity,
-                compute_last_step_only=True, generator=generator)
+            with bound(ks, ss, sm):
+                draws, _ = sampler.draw_next_time_one_step(
+                    ts, ds, ks, remaining, shifted_intensity,
+                    compute_last_step_only=True, generator=generator)
             wait = draws[:, 0, 0]
             keep = wait < remaining[:, 0]  # boundary draws are censored
             if not keep.any():
                 break
             active, ts, ds, ks, cursor, wait = (
                 value[keep] for value in (active, ts, ds, ks, cursor, wait))
+            if set_mode:
+                ss, sm = ss[keep], sm[keep]
             next_times = cursor + wait[:, None]
             # A positive wait below the float spacing at the current time rounds away (bursty
             # processes, float32): move such events to the next representable time, a change
@@ -179,18 +215,36 @@ def _forecast(model, history, t0, horizon, num_paths, quantiles, grid, generator
                 next_times = torch.where(stuck, torch.nextafter(cursor, torch.full_like(cursor, float('inf'))),
                                          next_times)
             next_deltas = next_times - ts[:, -1:]
-            intensities = query(ts, ds, ks, next_deltas[..., None])[:, 0, 0]
-            next_marks = torch.multinomial(intensities, 1, generator=generator)
+            with bound(ks, ss, sm):
+                intensities = query(ts, ds, ks, next_deltas[..., None])[:, 0, 0]
             absolute_times = next_times[:, 0] * scale
             waits = absolute_times - t0
-            mark_indices = next_marks[:, 0]
-            counts[active, mark_indices] += 1
-            first[active, mark_indices] = torch.minimum(first[active, mark_indices], waits)
-            overall[active] = torch.minimum(overall[active], waits)
-            for row, path_id in enumerate(active.tolist()):
-                mark = int(next_marks[row, 0])
-                paths[path_id][0].append(float(absolute_times[row]))
-                paths[path_id][1].append(mark)
+            if set_mode:
+                group = _sample_group(model, ts, ds, ks, ss, sm, next_deltas,
+                                      intensities[:, :model.num_event_types], generator)
+                # representative: the member with the largest intensity
+                member_lambda = intensities[:, :model.num_event_types].masked_fill(group <= 0, -float('inf'))
+                next_marks = member_lambda.argmax(-1, keepdim=True)
+                present = group > 0
+                counts[active] += group.to(counts.dtype)
+                first[active] = torch.where(present, torch.minimum(first[active], waits[:, None]), first[active])
+                overall[active] = torch.minimum(overall[active], waits)
+                for row, path_id in enumerate(active.tolist()):
+                    members = torch.repeat_interleave(
+                        torch.arange(model.num_event_types, device=device), group[row].long()).tolist()
+                    paths[path_id][0].append(float(absolute_times[row]))
+                    paths[path_id][1].append(members)
+                ss, sm = model._append_set(ss, sm, group)
+            else:
+                next_marks = torch.multinomial(intensities, 1, generator=generator)
+                mark_indices = next_marks[:, 0]
+                counts[active, mark_indices] += 1
+                first[active, mark_indices] = torch.minimum(first[active, mark_indices], waits)
+                overall[active] = torch.minimum(overall[active], waits)
+                for row, path_id in enumerate(active.tolist()):
+                    mark = int(next_marks[row, 0])
+                    paths[path_id][0].append(float(absolute_times[row]))
+                    paths[path_id][1].append(mark)
             ts = torch.cat((ts, next_times), -1)
             ds = torch.cat((ds, next_deltas), -1)
             ks = torch.cat((ks, next_marks), -1)
@@ -202,3 +256,42 @@ def _forecast(model, history, t0, horizon, num_paths, quantiles, grid, generator
         output_grid, curve, counts.gt(0).to(dtype).mean(0), counts.mean(0),
         _empirical_quantiles(counts, q), _empirical_quantiles(first, q),
         _empirical_quantiles(overall, q), paths, quantiles)
+
+
+def _sample_group(model, ts, ds, ks, ss, sm, next_deltas, intensities, generator):
+    """Draw the group of the next event, counts [P, K], from the set distribution of ``model``.
+
+    count: independent Poisson counts with means ``p_k s`` conditioned on a nonempty group, i.e. a
+    zero-truncated Poisson size N with mean parameter s and a multinomial over the type shares p_k.
+    The size is drawn exactly as the first arrival time T of a rate-s Poisson process on [0, 1]
+    given at least one arrival, plus Poisson(s (1 - T)) further arrivals.
+    bernoulli: independent inclusions q_k conditioned on a nonempty set: the first included type k
+    has probability q_k prod_{j<k} (1 - q_j) (normalised), and later types are drawn independently.
+    """
+    heads = model.set_heads
+    with model.layer_type_emb.bind_set(ks, ss, sm):
+        embeddings = model.layer_type_emb(ks)
+    h = heads.history(embeddings, torch.cat((ds, next_deltas), -1))[:, -1]
+    lam = intensities.clamp_min(torch.finfo(intensities.dtype).tiny)
+    log_share = lam.log() - torch.logsumexp(lam.log(), dim=-1, keepdim=True)
+    num_paths, num_types = lam.shape
+    counts = lam.new_zeros(num_paths, num_types)
+    if heads.distribution == 'count':
+        size = heads.head(h).squeeze(-1).clamp(min=-30.0, max=15.0).exp().to(lam.dtype)
+        u = torch.rand(size.shape, generator=generator, device=size.device, dtype=size.dtype)
+        first_arrival = (-torch.log1p(u * torch.expm1(-size)) / size).clamp(0, 1)
+        total = 1 + torch.poisson(size * (1 - first_arrival), generator=generator)
+        share = log_share.exp()
+        for row in range(num_paths):
+            draws = torch.multinomial(share[row], int(total[row]), replacement=True, generator=generator)
+            counts[row] = torch.bincount(draws, minlength=num_types).to(counts.dtype)
+        return counts
+    logits = heads.head(h).to(lam.dtype) + log_share
+    q = torch.sigmoid(logits)
+    log_none_before = torch.cumsum(torch.nn.functional.logsigmoid(-logits), dim=-1) \
+        - torch.nn.functional.logsigmoid(-logits)
+    first = torch.multinomial(q * log_none_before.exp(), 1, generator=generator)
+    later = torch.arange(num_types, device=lam.device)[None, :] > first
+    draws = torch.bernoulli(q, generator=generator).to(counts.dtype)
+    counts = torch.where(later, draws, counts)
+    return counts.scatter(-1, first, 1.0)

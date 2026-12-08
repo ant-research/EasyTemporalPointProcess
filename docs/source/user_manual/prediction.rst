@@ -155,8 +155,12 @@ steps; ``mae`` and ``medae`` ignore NaN. Models whose next-event distribution
 puts mass at infinity can end streams this way: FullyNN with a saturated
 cumulative hazard, and intensities that decay to zero, such as THP with a
 negative time slope. Consult the thinning page for grid-bound limitations.
-Multi-step generation with ``tie_head`` or ``set_marks`` raises
-``NotImplementedError``.
+Multi-step generation with ``tie_head`` raises ``NotImplementedError``. With
+``set_marks`` and grouped data (``tie_policy: group``) every generated event is a
+group: its time and representative type as above, its elements from the set
+head at the predicted time, and the group is appended to the history before the
+next step. ``predict_multi_step_since_last_event`` then also returns predicted
+and label group counts, each ``[batch_size, num_step_gen, num_event_types]``.
 
 See :doc:`notebooks` for a walkthrough of multi-step generation and
 :doc:`simulation` for known-process simulation with analytic likelihoods.
@@ -254,7 +258,13 @@ disables parameter gradients, restores the previous training mode, and
 preserves global random states. An explicit generator advances its state.
 Models without thinning generation support raise ``NotImplementedError``
 with the missing capability named. Forecasting also raises
-``NotImplementedError`` for models built with ``set_marks`` or ``tie_head``.
+``NotImplementedError`` for models built with ``tie_head``. With ``set_marks``
+each sampled event is a group, as in Chang, Boyd and Smyth (AISTATS 2024): the
+time is drawn by thinning the total intensity, then the group from the set
+distribution at that time, and the group is appended to the path. A history may
+give a list of types per event (``{'times': [...], 'types': [[0, 2], [1], ...]}``)
+or a grouped batch. Sample-path marks are lists of types, and counts and
+first-occurrence times count every element of a group.
 WSMTHP with ``model_specs.with_survival: true`` additionally requires an
 explicit ``model_specs.max_observed_time``; a partial history cannot determine
 its survival horizon.

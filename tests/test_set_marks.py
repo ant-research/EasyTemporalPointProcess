@@ -280,12 +280,11 @@ def test_bernoulli_with_repeated_marks_raises(model_config_factory, tied):
     build(model_config_factory, dist='count').loglike_loss(**tied)
 
 
-def test_score_mask_and_generation_are_not_supported(model_config_factory, tied):
+def test_score_mask_is_not_supported(model_config_factory, tied):
     model = build(model_config_factory)
     with pytest.raises(NotImplementedError, match='score_mask'):
         model.loglike_loss(**tied, score_mask=tied['seq_non_pad_mask'])
-    with pytest.raises(NotImplementedError, match='multi-step'):
-        model.predict_multi_step_since_last_event(**tied)
+    # multi-step generation of groups is supported (tests/test_set_marks_generation.py)
 
 
 def test_model_without_per_type_hook_is_rejected(model_config_factory, tied):
