@@ -66,8 +66,7 @@ def _forecast(model, history, t0, horizon, num_paths, quantiles, grid, generator
     if not direct:
         model._validate_prefix_intensity('forecast')
     set_mode = bool(getattr(model, 'set_marks', False))
-    if set_mode and getattr(model, 'structured_marks', False):
-        raise NotImplementedError('forecast with groups of structured events is not implemented')
+    structured = set_mode and bool(getattr(model, 'structured_marks', False))
     intensity_fn = getattr(model, 'compute_intensities_at_sample_times', None)
     if model.event_sampler is None or not callable(intensity_fn):
         raise NotImplementedError(
@@ -85,7 +84,11 @@ def _forecast(model, history, t0, horizon, num_paths, quantiles, grid, generator
     device, dtype, scale, times, deltas, marks, sets, set_mask = _parse_history(model, history, t0, set_mode, direct)
 
     def bound(ks, ss, sm):
-        return model.layer_type_emb.bind_set(ks, ss, sm) if set_mode else contextlib.nullcontext()
+        if not set_mode:
+            return contextlib.nullcontext()
+        if structured:      # groups of (predicate, subject, object) triples [P, L, M, 3]
+            return model.layer_type_emb.bind_set(ks, ss[..., 0], sm, subject=ss[..., 1], obj=ss[..., 2])
+        return model.layer_type_emb.bind_set(ks, ss, sm)
     output_grid = (torch.linspace(t0, t0 + horizon, 101, device=device, dtype=dtype)
                    if grid is None else torch.as_tensor(grid, device=device, dtype=dtype))
     if (output_grid.ndim != 1 or output_grid.numel() < 2
@@ -114,7 +117,7 @@ def _forecast(model, history, t0, horizon, num_paths, quantiles, grid, generator
     ts, ds, ks = (v.expand(num_paths, -1).clone() for v in (times, deltas, marks))
     ss = sm = None
     if set_mode:
-        ss, sm = (v.expand(num_paths, -1, -1).clone() for v in (sets, set_mask))
+        ss, sm = (v.expand(num_paths, *v.shape[1:]).clone() for v in (sets, set_mask))
     active = torch.arange(num_paths, device=device)
     cursor = ts.new_full((num_paths, 1), t0 / scale)
     end = (t0 + horizon) / scale
@@ -163,7 +166,7 @@ def _forecast(model, history, t0, horizon, num_paths, quantiles, grid, generator
             waits = absolute_times - t0
             if set_mode:
                 group = _sample_group(model, ts, ds, ks, ss, sm, next_deltas,
-                                      intensities[:, :model.num_event_types], generator)
+                                      intensities[:, :model.num_event_types], generator, bound)
                 # representative: the member with the largest intensity
                 member_lambda = intensities[:, :model.num_event_types].masked_fill(group <= 0, -float('inf'))
                 next_marks = member_lambda.argmax(-1, keepdim=True)
@@ -171,12 +174,19 @@ def _forecast(model, history, t0, horizon, num_paths, quantiles, grid, generator
                 counts[active] += group.to(counts.dtype)
                 first[active] = torch.where(present, torch.minimum(first[active], waits[:, None]), first[active])
                 overall[active] = torch.minimum(overall[active], waits)
-                for row, path_id in enumerate(active.tolist()):
-                    members = torch.repeat_interleave(
-                        torch.arange(model.num_event_types, device=device), group[row].long()).tolist()
-                    paths[path_id][0].append(float(absolute_times[row]))
-                    paths[path_id][1].append(members)
-                ss, sm = model._append_set(ss, sm, group)
+                if structured:
+                    triples, real = _sample_triples(model, bound, ks, ds, ss, sm, next_deltas, group, generator)
+                    for row, path_id in enumerate(active.tolist()):
+                        paths[path_id][0].append(float(absolute_times[row]))
+                        paths[path_id][1].append([tuple(e) for e in triples[row][real[row]].tolist()])
+                    ss, sm = _append_triples(model, ss, sm, triples, real)
+                else:
+                    for row, path_id in enumerate(active.tolist()):
+                        members = torch.repeat_interleave(
+                            torch.arange(model.num_event_types, device=device), group[row].long()).tolist()
+                        paths[path_id][0].append(float(absolute_times[row]))
+                        paths[path_id][1].append(members)
+                    ss, sm = model._append_set(ss, sm, group)
             else:
                 next_marks = torch.multinomial(intensities, 1, generator=generator)
                 mark_indices = next_marks[:, 0]
@@ -200,7 +210,7 @@ def _forecast(model, history, t0, horizon, num_paths, quantiles, grid, generator
         _empirical_quantiles(overall, q), paths, quantiles)
 
 
-def _sample_group(model, ts, ds, ks, ss, sm, next_deltas, intensities, generator):
+def _sample_group(model, ts, ds, ks, ss, sm, next_deltas, intensities, generator, bound=None):
     """Draw the group of the next event, counts [P, K], from the set distribution of ``model``.
 
     count: independent Poisson counts with means ``p_k s`` conditioned on a nonempty group, i.e. a
@@ -211,7 +221,7 @@ def _sample_group(model, ts, ds, ks, ss, sm, next_deltas, intensities, generator
     has probability q_k prod_{j<k} (1 - q_j) (normalised), and later types are drawn independently.
     """
     heads = model.set_heads
-    with model.layer_type_emb.bind_set(ks, ss, sm):
+    with (bound(ks, ss, sm) if bound is not None else model.layer_type_emb.bind_set(ks, ss, sm)):
         embeddings = model.layer_type_emb(ks)
     h = heads.history(embeddings, torch.cat((ds, next_deltas), -1))[:, -1]
     lam = intensities.clamp_min(torch.finfo(intensities.dtype).tiny)
@@ -243,8 +253,11 @@ def _parse_history(model, history, t0, set_mode=False, direct=False):
     """Validate one history (raw mapping or single-row batch, original units) for a query from ``t0``.
 
     Returns device, dtype, time scale, and the history as model-unit tensors [1, L] (times, deltas,
-    marks) plus, with set-valued marks, the groups [1, L, M] and their mask (else None).
+    marks) plus, with set-valued marks, the groups [1, L, M] and their mask (else None). For groups of
+    structured events (``structured_marks`` too) every event is a list of (predicate, subject, object)
+    triples and the groups are [1, L, M, 3] (padding: pad id, subject and object vocabulary sizes).
     """
+    structured = set_mode and bool(getattr(model, 'structured_marks', False))
     parameter = next(model.parameters())
     # S2P2 has complex state parameters, but times and forecast summaries are real.
     device, dtype = parameter.device, parameter.real.dtype
@@ -260,7 +273,14 @@ def _parse_history(model, history, t0, set_mode=False, direct=False):
         else:
             raw_times, raw_types = history['time_since_start'], history['type_event']
             raw_deltas = history.get('time_since_last_event')
-        if set_mode:
+        if structured:
+            groups = [[tuple(e) for e in (t if t and isinstance(t[0], (list, tuple)) else [t])]
+                      for t in raw_types]
+            if any(not g or any(len(e) != 3 for e in g) for g in groups):
+                raise ValueError('every event of a structured group history is a nonempty list of '
+                                 '(predicate, subject, object) triples')
+            raw_types = [min(e[0] for e in g) for g in groups]
+        elif set_mode:
             groups = [list(t) if isinstance(t, (list, tuple)) else [t] for t in raw_types]
             if any(not g for g in groups):
                 raise ValueError('every event of a set-valued history needs at least one type')
@@ -275,7 +295,12 @@ def _parse_history(model, history, t0, set_mode=False, direct=False):
         if raw_deltas is not None:
             raw_deltas = torch.as_tensor(raw_deltas, device=device)[mask]
         raw_times, raw_types = raw_times[mask], raw_types[mask]
-        if set_mode and history.get('type_set_seqs') is not None:
+        if structured and model._structured_group(history) is not None:
+            fields = model._structured_group(history)
+            parts = [torch.as_tensor(fields[key], device=device)[0][mask] for key in ('predicate', 'subject', 'object')]
+            set_mask = torch.as_tensor(history['set_mask'], device=device)[0][mask].bool()
+            groups = [list(zip(*(part[i][set_mask[i]].tolist() for part in parts))) for i in range(len(set_mask))]
+        elif set_mode and history.get('type_set_seqs') is not None:
             type_set = torch.as_tensor(history['type_set_seqs'], device=device)[0][mask]
             set_mask = torch.as_tensor(history['set_mask'], device=device)[0][mask].bool()
             groups = [row[keep].tolist() for row, keep in zip(type_set, set_mask)]
@@ -294,7 +319,20 @@ def _parse_history(model, history, t0, set_mode=False, direct=False):
         raise ValueError('history types must be integer event-type indices')
     times = times[None] / scale
     marks = marks.long()[None]
-    if set_mode:
+    if structured:
+        if groups is None:
+            raise ValueError('a structured group history needs (predicate, subject, object) triples per event')
+        limits = (model.num_event_types, model.layer_type_emb.num_subjects, model.layer_type_emb.num_objects)
+        if any(int(v) != v or not 0 <= v < n for g in groups for e in g for v, n in zip(e, limits)):
+            raise ValueError('history triples must hold integer predicate, subject and object indices')
+        width = max(len(g) for g in groups)
+        pad = marks.new_tensor([model.pad_token_id, limits[1], limits[2]])
+        sets = pad.expand(1, len(groups), width, 3).clone()
+        set_mask = torch.zeros((1, len(groups), width), dtype=torch.bool, device=device)
+        for i, g in enumerate(groups):
+            sets[0, i, :len(g)] = torch.as_tensor([[int(v) for v in e] for e in g], device=device)
+            set_mask[0, i, :len(g)] = True
+    elif set_mode:
         if groups is None:
             groups = [[int(k)] for k in marks[0].tolist()]
         if any(not g or min(g) < 0 or max(g) >= model.num_event_types or any(int(v) != v for v in g)
@@ -386,3 +424,47 @@ def _forecast_direct(model, times, deltas, marks, t0, horizon, num_paths, quanti
         grid, curve, counts.gt(0).to(dtype).mean(0), counts.mean(0),
         _empirical_quantiles(counts, q), _empirical_quantiles(first, q),
         _empirical_quantiles(overall, q), paths, quantiles)
+
+
+def _group_slots(counts, width=None):
+    """Element slots of groups given as counts [P, K]: the mark of each slot [P, W] and which slots are real."""
+    counts = counts.round().long().clamp_min(0)
+    width = width or max(int(counts.sum(-1).max().item()), 1)
+    cumulative = counts.cumsum(-1)
+    slots = torch.arange(width, device=counts.device)
+    mark = (cumulative[:, None, :] <= slots[None, :, None]).sum(-1).clamp(max=counts.shape[-1] - 1)
+    return mark, slots[None, :] < cumulative[:, -1:]
+
+
+def _sample_triples(model, bound, ks, ds, ss, sm, next_deltas, group, generator):
+    """Draw the subject and object of every element of the next groups (predicate counts ``group``
+    [P, K]) from the structured heads: triples [P, W, 3] and the real elements [P, W]."""
+    heads, marks = model.structured_heads, model.layer_type_emb
+    with bound(ks, ss, sm):
+        embeddings = marks(ks)
+    h = heads.history_from_embeddings(embeddings, torch.cat((ds, next_deltas), -1))[:, -1]
+    predicate, real = _group_slots(group)
+    he = h[:, None, :].expand(-1, predicate.shape[1], -1)
+    subject_probs = torch.softmax(heads.subject_logits(marks, he, predicate), -1)
+    subject = torch.multinomial(subject_probs.flatten(0, 1), 1, generator=generator).view_as(predicate)
+    object_probs = torch.softmax(heads.object_logits(marks, he, predicate, subject), -1)
+    obj = torch.multinomial(object_probs.flatten(0, 1), 1, generator=generator).view_as(predicate)
+    return torch.stack([predicate, subject, obj], -1), real
+
+
+def _append_triples(model, ss, sm, triples, real):
+    """Append one group of triples per path ([P, W, 3], real [P, W]) to the groups [P, L, M, 3]."""
+    pad = ss.new_tensor([model.pad_token_id, model.layer_type_emb.num_subjects, model.layer_type_emb.num_objects])
+    width = max(ss.shape[2], triples.shape[1])
+
+    def widen(values, mask):
+        extra = width - values.shape[-2]
+        if extra:
+            values = torch.cat([values, pad.expand(*values.shape[:-2], extra, 3)], -2)
+            mask = torch.cat([mask, mask.new_zeros(*mask.shape[:-1], extra)], -1)
+        return values, mask
+
+    new = torch.where(real[..., None], triples.to(ss.dtype), pad)
+    ss, sm = widen(ss, sm)
+    new, new_mask = widen(new[:, None], real[:, None].to(sm.dtype))
+    return torch.cat([ss, new], 1), torch.cat([sm, new_mask], 1)

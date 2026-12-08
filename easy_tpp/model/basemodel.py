@@ -1267,9 +1267,13 @@ class BaseModel(nn.Module):
         time_seq_label, time_delta_seq_label, event_seq_label, batch_non_pad_mask, _ = \
             self.resolve_batch_inputs(batch, kwargs)
         set_fields = self._set_fields(batch if isinstance(batch, Mapping) else kwargs) if self.set_marks else None
-        if set_fields is not None and self._structured_group(batch if isinstance(batch, Mapping) else kwargs):
-            raise NotImplementedError('multi-step generation of groups of structured events is not implemented '
-                                      '(use predict_one_step_at_every_event)')
+        structured_group = (self._structured_group(batch if isinstance(batch, Mapping) else kwargs)
+                            if set_fields is not None else None)
+        if structured_group is not None:
+            # groups of structured events: carry (predicate, subject, object) per element [B, L, M, 3]
+            set_fields = (torch.stack([set_fields[0], structured_group['subject'], structured_group['object']], -1),
+                          set_fields[1])
+            pred_elements, label_elements = [], []
         if batch_non_pad_mask is None:
             raise ValueError('seq_non_pad_mask is required for multi-step prediction.')
 
@@ -1313,11 +1317,12 @@ class BaseModel(nn.Module):
             if set_fields is not None:
                 set_group, set_mask_group = (
                     value.index_select(0, row_indices).gather(
-                        1, positions[..., None].expand(-1, -1, value.shape[-1]))
+                        1, positions.view(*positions.shape, *([1] * (value.dim() - 2))).expand(
+                            -1, -1, *value.shape[2:]))
                     for value in set_fields)
                 keep = length if forward else length - num_step
                 set_seq, set_seq_mask = set_group[:, :keep], set_mask_group[:, :keep]
-                step_counts = []
+                step_counts, step_triples = [], []
 
             dead = torch.zeros(time_seq.size(0), 1, dtype=torch.bool, device=time_seq.device)
             dead_steps = []
@@ -1371,7 +1376,14 @@ class BaseModel(nn.Module):
                             time_delta_seq, event_seq, set_seq, set_seq_mask, dtimes_pred_,
                             intensities_at_times[:, -1:], types_pred_)
                         step_counts.append(counts.masked_fill(dead[..., None], 0))
-                        set_seq, set_seq_mask = self._append_set(set_seq, set_seq_mask, counts[:, 0])
+                        if structured_group is not None:
+                            triples, real = self._predict_generated_triples(
+                                time_delta_seq, event_seq, set_seq, set_seq_mask, dtimes_pred_, counts[:, 0])
+                            from easy_tpp.model.forecast import _append_triples
+                            set_seq, set_seq_mask = _append_triples(self, set_seq, set_seq_mask, triples, real)
+                            step_triples.append(triples.masked_fill(~real[..., None] | dead[..., None], -1))
+                        else:
+                            set_seq, set_seq_mask = self._append_set(set_seq, set_seq_mask, counts[:, 0])
 
                     # concat to the prefix sequence
                     time_seq = torch.cat([time_seq, time_pred_], dim=-1)
@@ -1392,9 +1404,15 @@ class BaseModel(nn.Module):
             label_types[row_indices, output_start:num_step] = event_seq_group[:, label_start:length]
             if set_fields is not None:
                 pred_counts.index_copy_(0, row_indices, torch.cat(step_counts, dim=1).to(pred_counts.dtype))
+                marks_group = set_group[..., 0] if structured_group is not None else set_group
                 label_counts[row_indices, output_start:num_step] = set_counts(
-                    set_group[:, label_start:length], set_mask_group[:, label_start:length],
+                    marks_group[:, label_start:length], set_mask_group[:, label_start:length],
                     self.num_event_types).to(label_counts.dtype)
+                if structured_group is not None:
+                    pred_elements.append((row_indices, step_triples))
+                    labels = set_group[:, label_start:length].masked_fill(
+                        ~set_mask_group[:, label_start:length, :, None].bool(), -1)
+                    label_elements.append((row_indices, output_start, labels))
 
         if terminated_rows.any():
             warnings.warn(
@@ -1402,15 +1420,46 @@ class BaseModel(nn.Module):
                 f'found within a searched horizon of {terminated_horizon:.6g} time units (the '
                 'model\'s next-event distribution looks defective). Their remaining steps are '
                 'NaN times with pad types.', RuntimeWarning, stacklevel=2)
+        if structured_group is not None:
+            width = max([t.shape[1] for _, steps in pred_elements for t in steps]
+                        + [lab.shape[2] for _, _, lab in label_elements] + [1])
+            pred_triples = event_seq_label.new_full(output_shape + (width, 3), -1)
+            label_triples = event_seq_label.new_full(output_shape + (width, 3), -1)
+            for rows, steps in pred_elements:
+                for i, triples in enumerate(steps):
+                    pred_triples[rows, i, :triples.shape[1]] = triples.to(pred_triples.dtype)
+            for rows, start, labels in label_elements:
+                label_triples[rows, start:num_step, :labels.shape[2]] = labels.to(label_triples.dtype)
+            return (pred_dtimes, pred_types, label_dtimes, label_types, pred_triples, label_triples,
+                    pred_counts, label_counts)
         if set_fields is not None:
             return pred_dtimes, pred_types, label_dtimes, label_types, pred_counts, label_counts
         return pred_dtimes, pred_types, label_dtimes, label_types
 
     def _bind_generated_sets(self, event_seq, set_seq, set_seq_mask):
-        """Bind the groups of a (partly generated) history to the pooled mark embedding."""
+        """Bind the groups of a (partly generated) history to the pooled mark embedding.
+
+        Groups of structured events are [B, L, M, 3] (predicate, subject, object).
+        """
         if set_seq is None:
             return contextlib.nullcontext()
+        if set_seq.dim() == 4:
+            return self.layer_type_emb.bind_set(event_seq, set_seq[..., 0], set_seq_mask,
+                                                subject=set_seq[..., 1], obj=set_seq[..., 2])
         return self.layer_type_emb.bind_set(event_seq, set_seq, set_seq_mask)
+
+    @torch.no_grad()
+    def _predict_generated_triples(self, time_delta_seq, event_seq, set_seq, set_seq_mask, dtimes_pred, counts):
+        """Elements [B, W, 3] and real slots [B, W] of the next generated groups: each element of predicate
+        k (counts [B, K]) gets the argmax subject given k and the argmax object given k and that subject."""
+        from easy_tpp.model.forecast import _group_slots
+        with self._bind_generated_sets(event_seq, set_seq, set_seq_mask):
+            embeddings = self.layer_type_emb(event_seq)
+        h = self.structured_heads.history_from_embeddings(
+            embeddings, torch.cat([time_delta_seq, dtimes_pred], dim=-1))[:, -1:]
+        subject, obj = self.structured_heads.predict_by_predicate(self.layer_type_emb, h)
+        predicate, real = _group_slots(counts)
+        return torch.stack([predicate, subject[:, 0].gather(-1, predicate), obj[:, 0].gather(-1, predicate)], -1), real
 
     @torch.no_grad()
     def _predict_generated_set(self, time_delta_seq, event_seq, set_seq, set_seq_mask, dtimes_pred,
@@ -1421,7 +1470,7 @@ class BaseModel(nn.Module):
         [B, 1]. The representative is the argmax type when it is in the group, otherwise the group's most
         frequent element.
         """
-        with self.layer_type_emb.bind_set(event_seq, set_seq, set_seq_mask):
+        with self._bind_generated_sets(event_seq, set_seq, set_seq_mask):
             embeddings = self.layer_type_emb(event_seq)
         # states before events 1..n from events 0..n-1; the last one precedes the generated event
         h = self.set_heads.history(embeddings, torch.cat([time_delta_seq, dtimes_pred], dim=-1))[:, -1:]

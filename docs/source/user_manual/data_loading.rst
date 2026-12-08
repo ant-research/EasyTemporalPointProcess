@@ -392,7 +392,11 @@ identical elements: the last term counts the orderings of an unordered group, so
 probability of the group as a multiset of triples. One-step prediction appends the predicted
 elements ``[batch, len - 1, W, 3]`` of (predicate, subject, object), ``-1`` padded, before the
 predicted counts; register ``set_triple_f1`` (micro F1 over matched triples) next to ``set_f1``.
-Multi-step generation and ``forecast()`` of such groups raise ``NotImplementedError``.
+Multi-step generation predicts each group's predicates with the set head and gives every element
+the argmax subject and object; it returns predicted and label elements ``[batch, num_step_gen, W,
+3]`` before the counts. ``forecast()`` samples the predicates from the set distribution and each
+element's subject and object from the structured heads; a history gives a list of
+``(predicate, subject, object)`` triples per event, and sample-path marks are such lists.
 
 Keys: ``model_config.set_distribution`` (``count``, the default: multisets; ``bernoulli``: sets
 without repeated marks, data with a repeated mark raise ``ValueError``) and
