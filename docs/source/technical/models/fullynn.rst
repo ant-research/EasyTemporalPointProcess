@@ -39,6 +39,12 @@ a numerical epsilon. Setting ``subtract_zero_hazard: false`` retains
 the legacy integral. No numerical likelihood quadrature is needed in
 either mode of this loss.
 
+Limitations: when the key is absent, the code default of
+``proper_marked_intensities`` is ``False`` (the packaged presets set it to
+``true``). FullyNN does not support ``set_marks``. The next-event distribution
+can be defective (the cumulative hazard may saturate), so multi-step generated
+streams can end; see "Multi-step generation" in :doc:`../thinning_algo`.
+
 Implementation: `easy_tpp/model/fullynn.py <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/easy_tpp/model/fullynn.py>`_.
 The formulas above summarize this implementation, including its numerical
 choices, rather than asserting equivalence to every variant in the reference.
@@ -61,3 +67,5 @@ API
 ---
 
 :class:`easy_tpp.model.FullyNN` · :doc:`/api/models`
+
+Notebook: `FullyNN notebook <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/models/fullynn.ipynb>`__ (`Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/models/fullynn.ipynb>`__).

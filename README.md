@@ -13,6 +13,12 @@
   <a href="https://github.com/ant-research/EasyTemporalPointProcess/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/ant-research/EasyTemporalPointProcess"></a>
   <a href="https://github.com/ant-research/EasyTemporalPointProcess/issues"><img alt="Open issues" src="https://img.shields.io/github/issues-raw/ant-research/EasyTemporalPointProcess"></a>
 </div>
+<p align="center">
+  <b><a href="https://ant-research.github.io/EasyTemporalPointProcess/">Documentation</a></b> |
+  <b><a href="https://ant-research.github.io/EasyTemporalPointProcess/user_manual/notebooks.html">Notebooks</a></b> |
+  <b><a href="https://ant-research.github.io/EasyTemporalPointProcess/changelog.html">Changelog</a></b> |
+  <b><a href="https://pypi.org/project/easy-tpp/">PyPI</a></b>
+</p>
 
 `EasyTPP` is a PyTorch toolkit for [temporal point processes](https://mathworld.wolfram.com/TemporalPointProcess.html)
 (TPPs): train, evaluate, predict and generate event sequences with 11 neural TPP models, ready-made presets,
@@ -26,7 +32,7 @@ Documentation: **https://ant-research.github.io/EasyTemporalPointProcess/**
 
 <span id='top'/>
 
-| <a href='#news'>News</a> | <a href='#features'>Features</a> | <a href='#model-list'>Models</a> | <a href='#dataset'>Datasets</a> | <a href='#quick-start'>Quick Start</a> | <a href='#experiments'>Running Experiments</a> | <a href='#doc'>Documentation</a> | <a href='#citation'>Citation</a> | <a href='#acknowledgment'>Acknowledgment</a> |
+| <a href='#news'>News</a> | <a href='#features'>Features</a> | <a href='#model-list'>Models</a> | <a href='#dataset'>Datasets</a> | <a href='#quick-start'>Quick Start</a> | <a href='#notebooks'>Notebooks</a> | <a href='#experiments'>Running Experiments</a> | <a href='#doc'>Documentation</a> | <a href='#citation'>Citation</a> | <a href='#acknowledgment'>Acknowledgment</a> |
 
 ## News <a href='#top'>[Back to Top]</a>
 <span id='news'/>
@@ -61,8 +67,8 @@ Documentation: **https://ant-research.github.io/EasyTemporalPointProcess/**
 - **Data**: five benchmark datasets on the Hugging Face Hub, plus local JSON, JSON Lines and pickle files; time rescaling; time-based splits.
 - **Prediction and generation**: next-event prediction by thinning or by exact quadrature, multi-step generation and forecasting from any time point.
 - **Simulation**: synthetic Poisson, Hawkes and self-correcting processes with exact log-likelihoods, for testing and benchmarking.
-- **Real-world event data**: events at the same timestamp (tie policies, grouping into set-valued marks following [Chang et al., AISTATS 2024](https://arxiv.org/abs/2312.15045), and an IntensityFree tie head following [Yuan et al., 2026](https://arxiv.org/abs/2609.21382)); structured subject–predicate–object events with text, as in [LAMP](https://arxiv.org/abs/2305.16646); an optional beginning-of-stream event as in the [Neural Hawkes Process](https://arxiv.org/abs/1612.09328).
-- **Hyper-parameter optimisation** with [Optuna](https://github.com/optuna/optuna) (`pip install 'easy_tpp[hpo]'`).
+- **Real-world event data**: events at the same timestamp (tie policies, grouping into set-valued marks following [Chang et al., AISTATS 2024](https://arxiv.org/abs/2312.15045) ([notebook 08](notebooks/experiments/08_set_marks.ipynb)), and an IntensityFree tie head following [Yuan et al., 2026](https://arxiv.org/abs/2609.21382); [notebook 06](notebooks/experiments/06_simultaneous_events.ipynb)); structured subject–predicate–object events with text, as in [LAMP](https://arxiv.org/abs/2305.16646); an optional beginning-of-stream event as in the [Neural Hawkes Process](https://arxiv.org/abs/1612.09328) ([notebook 07](notebooks/experiments/07_beginning_of_stream.ipynb)).
+- **Hyper-parameter optimisation** with [Optuna](https://github.com/optuna/optuna) (`pip install 'easy-tpp[hpo]'`).
 - **Tested**: contract and property tests on every model, CI on Python 3.10–3.13.
 
 Where each feature comes from, and which ones are EasyTPP's own additions, is listed on the [features and references](https://ant-research.github.io/EasyTemporalPointProcess/technical/references.html) page.
@@ -117,14 +123,44 @@ runner.run()
 
 The first run downloads the dataset from the Hugging Face Hub. Continue with the [user manual](https://ant-research.github.io/EasyTemporalPointProcess/user_manual/index.html) for configuration, data loading, evaluation, prediction and forecasting.
 
-**Colab notebooks**
+## Examples and notebooks <a href='#top'>[Back to Top]</a>
+<span id='notebooks'/>
 
-- [Experiment notebooks](notebooks/experiments/): dataset validation and model checks for every model.
-- [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_1_dataset.ipynb) Datasets in EasyTPP
-- [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_2_tfb_wb.ipynb) TensorBoard in EasyTPP
-- [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_3_train_eval.ipynb) Training and evaluation
-- [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_multistep_generation.ipynb) Multi-step event generation
-- [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_intensityfree_log_stats.ipynb) Log-space statistics in IntensityFree
+Every notebook runs on a free Colab CPU runtime and uses public data. The full, topic-grouped list is on the [notebooks page](https://ant-research.github.io/EasyTemporalPointProcess/user_manual/notebooks.html); each model also has its own notebook in the Notebook column of the [model list](#model-list).
+
+**Getting started**
+
+| Notebook | What it shows | Colab |
+| --- | --- | --- |
+| [Load and inspect a dataset](notebooks/easytpp_1_dataset.ipynb) | Tutorial: load Hub and local data, inspect sequences, build loaders. | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_1_dataset.ipynb) |
+| [Train and evaluate a model](notebooks/easytpp_3_train_eval.ipynb) | Tutorial: the train, evaluate and predict pipeline from a config. | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_3_train_eval.ipynb) |
+| [Log a run to TensorBoard or Weights & Biases](notebooks/easytpp_2_tfb_wb.ipynb) | Tutorial: built-in experiment tracking. | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_2_tfb_wb.ipynb) |
+
+**Data and real-world events**
+
+| Notebook | What it shows | Colab |
+| --- | --- | --- |
+| [Validate the benchmark datasets](notebooks/experiments/01_datasets.ipynb) | Integrity checks and statistics of the five Hub datasets. | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/01_datasets.ipynb) |
+| [Model simultaneous events (ties)](notebooks/experiments/06_simultaneous_events.ipynb) | Tie statistics, loader tie policies, and the IntensityFree tie head against the exact likelihood on simulated data. | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/06_simultaneous_events.ipynb) |
+| [Add a beginning-of-stream event](notebooks/experiments/07_beginning_of_stream.ipynb) | The opt-in BOS event: batch layout, scored events and the exact likelihood with and without it. | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/07_beginning_of_stream.ipynb) |
+| [Model set-valued marks](notebooks/experiments/08_set_marks.ipynb) | Group simultaneous events into sets and recover inclusion probabilities, checked against the exact likelihood. | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/08_set_marks.ipynb) |
+
+**Likelihood, simulation, prediction and forecasting**
+
+| Notebook | What it shows | Colab |
+| --- | --- | --- |
+| [Check models on synthetic Hawkes data](notebooks/experiments/03_synthetic.ipynb) | Simulate with `easy_tpp.simulation`, train NHP and THP, and compare with the exact likelihood. | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/03_synthetic.ipynb) |
+| [Choose a likelihood integration method](notebooks/experiments/04_likelihood_integration.ipynb) | Trapezoid versus Monte Carlo integration of the intensity: bias and variance against exact and dense references. | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/04_likelihood_integration.ipynb) |
+| [Predict the next event and forecast ahead](notebooks/experiments/05_prediction_forecasting.ipynb) | One-step predictors (thinning, quadrature mean and median), multi-step generation, `model.forecast` and time-based splits. | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/05_prediction_forecasting.ipynb) |
+| [Generate multi-step event sequences](notebooks/easytpp_multistep_generation.ipynb) | Multi-step generation with the padding fix and intensity-free thinning. | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_multistep_generation.ipynb) |
+
+**Model-specific walkthroughs**
+
+| Notebook | What it shows | Colab |
+| --- | --- | --- |
+| [Use log-space statistics in IntensityFree](notebooks/easytpp_intensityfree_log_stats.ipynb) | Why IntensityFree needs log-space inter-event time statistics. | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_intensityfree_log_stats.ipynb) |
+| [Preprocess EHRSHOT for S2P2](notebooks/s2p2_preprocess_ehrshot_cpt4.ipynb) | Build an event-sequence dataset from the raw EHRSHOT data, with procedure codes as marks. | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/s2p2_preprocess_ehrshot_cpt4.ipynb) |
+| [Check that every model trains and reloads](notebooks/experiments/02_model_checks.ipynb) | Every model trains, improves, reloads identically and is scored on the same events; parameter counts and timing. | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/02_model_checks.ipynb) |
 
 ## Running Experiments <a href='#top'>[Back to Top]</a>
 <span id='experiments'/>

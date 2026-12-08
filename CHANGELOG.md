@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- `model_config.set_marks` is rejected at configuration time for WSMTHP, whose loss does not go through the
+  shared likelihood (it previously failed only when training started).
+
+### Changed
+- Documentation brought up to date with 0.8.0 (#186, #187) and the example notebooks made easier to find from the
+  README and the docs (#188).
+
 ## 0.8.0
 
 Set-valued and multiset marks for simultaneous events, an opt-in beginning-of-stream event, FullyNN

@@ -49,3 +49,5 @@ API
 ---
 
 :class:`easy_tpp.model.WSMTHP` · :doc:`/api/models`
+
+Notebook: `WSMTHP notebook <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/models/wsmthp.ipynb>`__ (`Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/models/wsmthp.ipynb>`__).

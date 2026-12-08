@@ -17,8 +17,10 @@ Hugging Face dataset. This short run uses the CPU:
    runner.run()
 
 The first run downloads the dataset through the Hugging Face ``datasets``
-package. The run directory below ``base_dir`` contains the resolved config,
-logs, and saved model. See :doc:`configuration` for overrides and preset
+package. Each run creates a directory ``base_dir/<run-id>/`` (here
+``./checkpoints/<run-id>/``) that contains the resolved config
+(``<exp_id>_output.yaml``), the log file ``log``, and the model in
+``models/saved_model``. See :doc:`configuration` for overrides and preset
 settings, or :doc:`data_loading` to use local JSON or pickle files.
 
 Use a YAML experiment
@@ -33,5 +35,8 @@ registered config and runner APIs launch it:
    runner = Runner.build_from_config(config)
    runner.run()
 
-Continue with :doc:`evaluation` to score a checkpoint, :doc:`prediction`
-for generation, or :doc:`notebooks` for a guided Colab walkthrough.
+To score the saved model, build a preset with the same model and dataset,
+``stage="eval"`` and ``model_config.pretrained_model_dir`` set to
+``models/saved_model``; :doc:`evaluation` shows the call. :doc:`prediction`
+uses the same preset form for generation and forecasting. See :doc:`notebooks`
+for a guided Colab walkthrough.

@@ -42,10 +42,12 @@ Use one file per split and configure ``train_dir``, ``valid_dir``, and
 JSON and Hugging Face datasets
 ------------------------------
 
-JSON data represents each event sequence as one record. The loader reads four
-columns: ``time_since_start``, ``time_since_last_event``, ``type_event``, and
-``dim_process``. The first three are equally sized arrays; ``dim_process`` is
-the same scalar number of unpadded event types for every record. Local ``.json``
+JSON data represents each event sequence as one record. The loader always reads
+four core columns: ``time_since_start``, ``time_since_last_event``,
+``type_event``, and ``dim_process``. The first three are equally sized arrays;
+``dim_process`` is the same scalar number of unpadded event types for every
+record. Records may also carry the optional fields listed in
+:ref:`optional-record-fields`. Local ``.json``
 and ``.jsonl`` files support both JSON arrays and JSON lines.
 
 The optional data config field ``source`` accepts ``auto`` (default), ``hub``,
@@ -82,6 +84,56 @@ dataset identifier such as ``easytpp/taxi``; the loader selects ``train``,
 Internally, either input format becomes ``time_seqs`` (from
 ``time_since_start``), ``time_delta_seqs`` (from
 ``time_since_last_event``), and ``type_seqs`` (from ``type_event``).
+
+See the notebook: `Validate the benchmark datasets <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/01_datasets.ipynb>`__ (`Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/01_datasets.ipynb>`__).
+
+.. _optional-record-fields:
+
+Optional record fields
+----------------------
+
+Besides the core columns, a record (a JSON object, or the first event
+dictionary of a pickle sequence for ``window_start``) may carry these optional
+fields. Flat data without them is unchanged.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 30 52
+
+   * - Field
+     - Shape
+     - Used by
+   * - ``window_end``
+     - scalar per sequence
+     - Observation end of the sequence; the survival term of
+       ``model_config.loglike_window: observation`` and the end of a scored
+       span. See `Observation window`_ and :doc:`../technical/likelihood_integration`.
+   * - ``window_start``
+     - scalar per sequence
+     - Time of the beginning-of-stream event with ``data_specs.prepend_bos``.
+       See `Beginning-of-stream event`_.
+   * - ``score_mask``
+     - boolean per event
+     - Selects the events scored by the likelihood and metrics. Written by
+       ``time_split``. See `Time-based splits`_.
+   * - ``score_start``
+     - scalar per sequence
+     - Start of the scored span, written by ``time_split`` together with
+       ``score_mask``. See `Time-based splits`_.
+   * - ``subject``, ``predicate``, ``object``
+     - integer per event, or list for a set of triples
+     - Structured marks. See `Structured and set-valued events`_ and
+       :ref:`structured-marks`.
+   * - ``text``
+     - string per event, or list of strings for sets
+     - Carried along as a Python list per sequence; never tensorised.
+   * - ``type``
+     - same as ``type_event``
+     - Alias of ``type_event``. An error if both are present and differ.
+
+``type_event`` may also be a list of integers per event for set-valued marks
+(see :ref:`set-marks`). ``window_end``, ``window_start`` and ``score_start`` are
+divided by the time scale when ``rescale_time`` is on.
 
 
 Beginning-of-stream event
@@ -134,6 +186,28 @@ event should sit at the split start instead of the start of the source sequence.
       pad_token_id: 10      # BOS id is 11, num_event_types_pad is 12
       prepend_bos: true
 
+See the notebook: `Add a beginning-of-stream event <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/07_beginning_of_stream.ipynb>`__ (`Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/07_beginning_of_stream.ipynb>`__).
+
+
+Observation window
+------------------
+
+By default the likelihood ends at the last event of each sequence. If a
+sequence was observed through a known end time, store it as the optional
+``window_end`` (an absolute time in the units of ``time_since_start``, at least
+the last event time) and set ``model_config.loglike_window: observation``
+(default ``last_event``). The likelihood then includes the survival term from
+the last event to ``window_end``. Records without ``window_end`` fall back to
+the last event, with one warning. ``simulation.to_records`` writes
+``window_end`` for simulated sequences (see :doc:`simulation`).
+
+.. code-block:: yaml
+
+    model_config:
+      loglike_window: observation
+
+The integration is described in :doc:`../technical/likelihood_integration`.
+
 
 Simultaneous events
 -------------------
@@ -164,6 +238,16 @@ lets you choose how to handle them with ``data_config.tie_policy``:
 policy is applied to every split before tokenization and time rescaling, and
 the statistics are stored in ``TPPDataLoader.tie_stats``. Policies change the
 data, so metrics are not comparable across policies.
+
+``IntensityFree`` can also model ties directly. With ``model_config.tie_head: true``
+(default ``false``) a linear head predicts ``P(tau = 0 | history)`` and the
+objective becomes zero-inflated; ``model_config.tie_tolerance`` (default ``0.0``)
+sets the largest inter-event time that counts as a tie. Use it with
+``tie_policy: keep``. Forecasting, multi-step generation and ``score_mask``
+likelihoods are not supported with the tie head. See
+:doc:`../technical/models/intensityfree`.
+
+See the notebook: `Model simultaneous events (ties) <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/06_simultaneous_events.ipynb>`__ (`Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/06_simultaneous_events.ipynb>`__).
 
 
 .. _structured-events:
@@ -209,8 +293,8 @@ The model-facing ``type_seqs`` stays [B, L] integers: it is the projected field
 (``type_event`` or, with ``mark_projection: predicate``, the predicate), and for
 set events the first element after the canonical sort. It is a representative
 id only. Models use this flat projection alone unless ``model_config.structured_marks``
-is on (see :ref:`structured-marks`); set-valued fields are not supported by the
-models yet.
+is on (see :ref:`structured-marks`); set-valued marks are modelled with
+``model_config.set_marks`` (see :ref:`set-marks`).
 
 ``tie_policy: group`` merges events with equal timestamps into one event.
 Multiplicities are kept, so the group ``{a, a, b}`` stays three elements, ordered
@@ -340,6 +424,8 @@ true)``), ``set_jaccard`` (mean of ``sum min / sum max``) and ``set_exact`` unde
       set_marks: true
       set_distribution: count     # or bernoulli (sets)
 
+See the notebook: `Model set-valued marks <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/08_set_marks.ipynb>`__ (`Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/08_set_marks.ipynb>`__).
+
 
 Time rescaling
 --------------
@@ -454,6 +540,8 @@ Without ``window_end``, the span ends at the final event. With no
 WSMTHP suffix scoring with ``model_specs.with_survival: true`` requires an
 explicit ``model_specs.max_observed_time`` for intensity queries on prefixes.
 
+See the notebook: `Predict the next event and forecast ahead <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/05_prediction_forecasting.ipynb>`__ (`Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/05_prediction_forecasting.ipynb>`__).
+
 
 Sequence padding
 ----------------
@@ -491,8 +579,11 @@ After padding, we generate two masks for the event sequences:
 2. ``attention_mask``: ``True`` blocks attention to future events and padding;
    an event can attend to itself and earlier real events.
 
-Each ``BatchEncoding`` contains five named inputs: ``time_seqs``,
+Each ``BatchEncoding`` contains five core inputs: ``time_seqs``,
 ``time_delta_seqs``, ``type_seqs``, ``seq_non_pad_mask``, and ``attention_mask``.
+Optional record fields add further entries when the data carry them
+(``window_end``, ``score_mask``, ``score_start``, and the structured and set
+fields described above).
 Models accept these as keyword arguments, for example
 ``loss, num_events = model.loglike_loss(**batch)``.
 ``BaseModel.resolve_batch_inputs`` also accepts ``batch_non_pad_mask`` as an

@@ -42,3 +42,5 @@ API
 ---
 
 :class:`easy_tpp.model.RMTPP` · :doc:`/api/models`
+
+Notebook: `RMTPP notebook <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/models/rmtpp.ipynb>`__ (`Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/models/rmtpp.ipynb>`__).

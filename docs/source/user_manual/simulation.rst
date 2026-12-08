@@ -26,6 +26,7 @@ history at time zero; Hawkes does not start in its stationary distribution.
     last_event_ll = process.loglik(times, types)  # t_end=None
     average_ll = process.loglik_per_event(times, types)
     records = process.to_records(sequences)  # preserves K even if types are absent
+    # each record also stores window_end, the observation end (t_end)
     write_splits(records, 'simulated', splits={'train': .8, 'dev': .1, 'test': .1})
 
 Point ``train_dir``, ``valid_dir``, and ``test_dir`` at ``simulated/train.json``,
@@ -41,8 +42,8 @@ observed marks; use the process method or explicit K to retain absent types.
 ``simulate(t_end, num_sequences, rng, max_events=None)`` accepts a numpy
 Generator or seed. ``max_events`` returns a capped prefix: do not treat its
 unobserved tail as a complete observation through the original ``t_end``.
-``HawkesProcess.intensity(t, (times, types))`` evaluates the left-limit
-intensity and excludes events exactly at t.
+Only ``HawkesProcess`` has an ``intensity(t, (times, types))`` method; it
+evaluates the left-limit intensity and excludes events exactly at t.
 
 ``loglik`` returns the total marked point-process log likelihood, including
 the compensator from zero through ``t_end``. Omitting ``t_end`` uses the last
@@ -54,7 +55,22 @@ It scores every supplied event from zero. EasyTPP model losses may instead
 condition on the first event and count only subsequent scored events; match
 the scored events and conditioning before comparing numerical values. In
 particular, BaseModel counts nonzero event log terms, so a zero log intensity
-can also affect that denominator. Exported records do not store ``t_end``;
-keep it separately for full-window likelihood comparisons.
+can also affect that denominator.
+
+Exported records do store the observation end as ``window_end`` (``to_records``
+writes it; simulated sequences carry their ``t_end``, plain pairs default to
+the last event, and an explicit ``t_end`` argument overrides both). To train
+on the full observation window, including the event-free tail after the last
+event, set ``loglike_window: observation`` in the model config:
+
+.. code-block:: yaml
+
+    model_config:
+      loglike_window: observation
+
+The model then adds the survival term from the last event to ``window_end``.
+See :doc:`../technical/likelihood_integration` and :doc:`data_loading`.
 
 See :doc:`/api/simulation` for the simulator API.
+See the notebook: `Check models on synthetic Hawkes data <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/03_synthetic.ipynb>`__ (`Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/03_synthetic.ipynb>`__).
+

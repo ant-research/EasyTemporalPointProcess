@@ -17,44 +17,47 @@ Home
        <a class="hero-pill" href="https://pypi.org/project/easy-tpp/">PyPI <span aria-hidden="true">↗</span></a>
        <a class="hero-pill" href="https://github.com/ant-research/EasyTemporalPointProcess/blob/main/LICENCE">Apache-2.0</a>
        <a class="hero-pill" href="https://github.com/ant-research/EasyTemporalPointProcess/actions/workflows/tests.yaml">CI status <span aria-hidden="true">↗</span></a>
-       <img class="hero-visitors" src="https://visitor-badge.laobi.icu/badge?page_id=ant-research.EasyTemporalPointProcess.docs&amp;left_text=Visitors&amp;left_color=%23317873&amp;right_color=%23555555" alt="Visitor count" height="20" loading="lazy">
      </div>
    </div>
 
-Leaderboard
+Features
+--------
+
+* **11 neural TPP models** behind one API: :doc:`model details <technical/models/index>`.
+* **Presets and typed configs**: ``Config.preset(model, dataset)`` gives a ready-to-run setup, see :doc:`configuration <user_manual/configuration>`.
+* **Data**: Hugging Face Hub datasets, local files, time rescaling and time-based splits, see :doc:`data loading <user_manual/data_loading>`.
+* **Prediction and generation**: thinning or exact quadrature, multi-step generation and forecasting, see :doc:`prediction <user_manual/prediction>`.
+* **Simulation** of Poisson, Hawkes and self-correcting processes with exact likelihoods, see :doc:`simulation <user_manual/simulation>`.
+* **Simultaneous events, set-valued marks and beginning-of-stream events**, see :doc:`features and references <technical/references>`.
+* **Hyper-parameter optimisation** with Optuna, see :doc:`hpo <user_manual/hpo>`.
+
+Quick start
 -----------
 
-One place to compare models across datasets, with explicit metric definitions
-and seed-level uncertainty. Release results will appear here when available.
+.. code-block:: python
 
-.. raw:: html
+   from easy_tpp.config_factory import Config
+   from easy_tpp.runner import Runner
 
-   <div id="leaderboard" class="leaderboard" aria-label="EasyTPP model leaderboard">
-     <div id="dataset-tabs" class="dataset-tabs" role="tablist" aria-label="Dataset"></div>
-     <div class="leaderboard-toolbar">
-       <div class="metric-control">
-         <label for="leaderboard-metric">Evaluation metric</label>
-         <div class="metric-input"><select id="leaderboard-metric" aria-describedby="metric-description" disabled><option>Loading metrics…</option></select><button id="metric-help" type="button" class="metric-help" aria-label="Explain selected metric" aria-expanded="false" aria-controls="metric-description">?</button></div>
-       </div>
-       <button id="download-csv" type="button" class="download-csv" disabled>Download CSV <span aria-hidden="true">↓</span></button>
-     </div>
-     <p id="metric-description" class="metric-description"></p>
-     <div id="dataset-panel" role="tabpanel" tabindex="0">
-       <div id="leaderboard-state" class="leaderboard-state" role="status" aria-live="polite">
-         <span class="state-symbol" aria-hidden="true">↗</span>
-         <p class="state-eyebrow">Next release</p>
-         <p id="leaderboard-message" class="state-message">Benchmark results are coming with the next release.</p>
-         <p id="leaderboard-detail">Explore the models and evaluation conventions while the release runs are prepared.</p>
-         <a href="technical/models/index.html">Explore the models <span aria-hidden="true">→</span></a>
-       </div>
-       <div id="leaderboard-table" aria-label="Ranked model results" hidden></div>
-     </div>
-     <noscript><p class="leaderboard-noscript">Benchmark results are coming with the next release. Enable JavaScript for dataset filters and CSV export.</p></noscript>
-   </div>
+   config = Config.preset(
+       "NHP", "taxi",
+       overrides=["trainer_config.max_epoch=1", "trainer_config.gpu=-1"],
+   )
+   runner = Runner.build_from_config(config)
+   runner.run()
 
-:doc:`How metrics are computed <technical/likelihood_integration>` ·
-:doc:`Datasets <technical/datasets>` ·
-:doc:`Leaderboard data contract <technical/leaderboard_schema>`
+Notebooks
+---------
+
+Task-oriented walkthroughs, from loading a dataset to simultaneous events and forecasting,
+all runnable on a free Colab CPU: see the :doc:`notebooks page <user_manual/notebooks>`.
+
+What's new
+----------
+
+:doc:`Version 0.8.0 <changelog>` adds set-valued and multiset marks, an opt-in
+beginning-of-stream event and fixes to left padding, IntensityFree prediction and
+multi-step generation.
 
 Build your next experiment
 --------------------------

@@ -14,7 +14,19 @@ As shown in `Training Pipeline <../user_manual/training.html>`_, enable
 TensorBoard in the experiment's ``trainer_config`` before training.
 
 Set ``trainer_config.use_tfb`` to ``true``. ``ModelWrapper`` initializes
-summary writers for the training and validation metrics.
+summary writers for the training and validation metrics. With a packaged
+preset, enable it through an override:
+
+.. code-block:: python
+
+    from easy_tpp.config_factory import Config
+    from easy_tpp.runner import Runner
+
+    config = Config.preset("NHP", "taxi", overrides=["trainer_config.use_tfb=true"])
+    # or: overrides={"trainer_config": {"use_tfb": True}}
+    Runner.build_from_config(config).run()
+
+The YAML form is:
 
 .. code-block:: yaml
 
@@ -55,9 +67,13 @@ Step 2: Launching the tensorboard
 ========================================================
 
 
-Find ``tfb_train`` in the timestamped run directory below ``base_dir`` and
-launch TensorBoard from the shell:
+The run directory below ``base_dir`` contains two event folders,
+``tfb_train`` (training metrics) and ``tfb_valid`` (validation and evaluation
+metrics). Point ``--logdir`` at the run directory itself to see both in one
+TensorBoard session, with training and validation curves side by side:
 
 .. code-block:: bash
 
-    tensorboard --logdir ./checkpoints/<run-id>/tfb_train
+    tensorboard --logdir ./checkpoints/<run-id>
+
+Use ``--logdir ./checkpoints/<run-id>/tfb_train`` to see only one of them.

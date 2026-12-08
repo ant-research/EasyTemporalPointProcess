@@ -136,6 +136,63 @@ Simulation ``to_records`` exports the retained simulation end as
 ``(times, types)`` pairs, the end defaults to the last event; pass
 ``to_records(..., t_end=T)`` to supply a known observation boundary.
 
+Scored suffix
+-------------
+
+A record can score only the end of a sequence while earlier events stay in
+the history. ``score_mask`` (per event), ``score_start`` and ``window_end``
+(per sequence) are produced by ``time_split`` (see "Time-based splits" in
+:doc:`/user_manual/data_loading`) and routed by ``loglike_loss`` to
+``BaseModel.compute_scored_loglike_loss``. The loss is the conditional
+negative log-likelihood on :math:`[\text{score\_start}, \text{window\_end}]`:
+
+* the first real event is the conditioning anchor and is never scored;
+  events before ``score_start`` update the state but contribute neither an
+  event term nor hazard;
+* an explicit ``window_end`` is honoured irrespective of ``loglike_window``;
+  without one, integration stops at the last event;
+* ``score_mask`` must select a suffix of the real events, and must select all
+  events at or after an explicit ``score_start``; otherwise ``ValueError``;
+* padding on either side is ignored (see below).
+
+Not supported (``NotImplementedError``): ``set_marks`` batches with a
+``score_mask``; IntensityFree with ``tie_head``; WSMTHP with
+``model_specs.with_survival: true`` and no ``model_specs.max_observed_time``
+(the survival horizon cannot be determined from a prefix); and any model
+without ``compute_intensities_at_sample_times``. With structured marks, parts of the history are evaluated through
+regrouped sequences that use the flat mark embedding (a one-time warning); the
+subject and object terms are still scored.
+
+Set-valued marks
+----------------
+
+With ``model_config.set_marks`` and grouped events (``tie_policy: group``,
+see :ref:`set-marks`), the event term of ``compute_loglikelihood`` is the log
+of the *total* intensity :math:`\log\sum_k\lambda_k(t)`, and the group term
+:math:`-\log p(X\mid t,\mathcal H)` of the mark group is added to the loss
+but not to the event count. The two parts of the last call are kept in
+``last_loss_parts``. Models that do not expose per-type intensities at the
+events through ``compute_loglikelihood`` (IntensityFree, FullyNN, ITHP with
+``fixed_grid``) cannot use it, and neither can WSMTHP, whose training loss is
+score matching; see the feature matrix on the :doc:`model index <models/index>`.
+
+Beginning-of-stream event
+-------------------------
+
+By default the first event only conditions the model and is never scored.
+With ``data_specs.prepend_bos: true`` a synthetic event precedes every
+sequence and plays the conditioning role instead, so the first *real* event is
+scored; see "Beginning-of-stream event" in :doc:`/user_manual/data_loading`.
+Likelihoods with and without it therefore cover different numbers of events and
+must not be compared directly.
+
+Padding side
+------------
+
+``loglike_loss`` and ``predict_one_step_at_every_event`` shift left-padded
+batches so real events start at position 0 before the model runs, so losses
+and predictions equal those of the right-padded batch of the same data.
+
 Comparing evaluations
 ---------------------
 
@@ -145,3 +202,8 @@ helper counts nonzero event log terms, while some models explicitly count
 valid target events. Match conditioning, time units, integration settings,
 and event-count conventions before comparing evaluations. The
 :doc:`leaderboard_schema` describes how to aggregate test metrics over seeds.
+
+See the notebook `04_likelihood_integration
+<https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/04_likelihood_integration.ipynb>`__
+(`Colab
+<https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/04_likelihood_integration.ipynb>`__).

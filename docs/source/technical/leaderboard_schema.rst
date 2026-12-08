@@ -1,9 +1,12 @@
 Leaderboard data contract
 =========================
 
-The home page fetches ``_static/leaderboard.json``. Replace that file when
-reviewed results are ready; no JavaScript changes or generated HTML edits
-are needed. Sphinx copies the JSON into the built site's static directory.
+This page defines the data contract for a future results leaderboard. The
+schema is defined, but no scores are published yet, and the leaderboard is not
+shown on the site. The payload lives in ``_static/leaderboard.json``; the
+component that renders it (``_static/leaderboard.js``) draws into an element
+with ``id="leaderboard"`` and does nothing when no such element is present.
+Sphinx copies the JSON into the built site's static directory.
 
 :download:`Download the current JSON <../_static/leaderboard.json>`.
 
@@ -28,9 +31,10 @@ The empty catalog arrays above are placeholders for this structural example;
 the shipped file contains all five datasets, three metrics, and eleven
 models. Keep those catalog entries when publishing results. ``status`` is
 ``pending`` or ``ready``. While status is ``pending`` **or** results is empty,
-the component shows the message rather than a table. To publish results,
+the component (once placed on a page) shows the message rather than a table. To publish results,
 set status to ``ready`` and supply a nonempty results array. A dataset/metric
 combination with no entries has its own empty state and disabled CSV button.
+
 
 Catalogs
 --------
@@ -41,7 +45,10 @@ Catalogs
 * ``metrics``: objects with unique ``id``, ``label``, ``description``, and
   ``direction`` (``higher`` or ``lower``). The IDs are ``loglike``, ``rmse``,
   and ``acc``. Descriptions supply the accessible metric explanation and
-  the score-column tooltip. Accuracy is a fraction, not a percentage.
+  the score-column tooltip. Accuracy is a fraction, not a percentage. ``loglike`` is the
+  log-likelihood per event reported by the runner (the negated average loss,
+  ``loglike`` in the runner's metrics dictionary); ``rmse`` and ``acc`` are the
+  registered prediction metrics of the same names.
 * ``models``: objects with unique ``id``, display ``name``, and ``doc``.
   The latter is a site-root-relative HTML path, for example
   ``technical/models/nhp.html``. The IDs match the packaged model presets.

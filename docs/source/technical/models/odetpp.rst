@@ -80,3 +80,5 @@ API
 ---
 
 :class:`easy_tpp.model.ODETPP` · :doc:`/api/models`
+
+Notebook: `ODETPP notebook <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/models/odetpp.ipynb>`__ (`Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/models/odetpp.ipynb>`__).

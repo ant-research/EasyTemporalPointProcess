@@ -60,3 +60,14 @@ The public torch model classes are exported by ``easy_tpp.model``:
 .. autoclass:: easy_tpp.model.EventSampler
    :members:
    :show-inheritance:
+
+.. autoclass:: easy_tpp.model.ForecastResult
+   :members:
+
+Mark-structure helpers used by the models:
+
+.. automodule:: easy_tpp.model.set_marks
+   :members:
+
+.. automodule:: easy_tpp.model.structured_marks
+   :members:

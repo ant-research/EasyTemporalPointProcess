@@ -83,6 +83,8 @@ class WSMTHP(BaseModel):
                                  T = max(time_seqs) inside each batch.
     """
 
+    supports_set_marks = False  # its loss does not go through the shared likelihood (no per-type event intensities)
+
     def __init__(self, model_config):
         super(WSMTHP, self).__init__(model_config)
 

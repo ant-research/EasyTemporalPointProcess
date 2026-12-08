@@ -41,13 +41,18 @@ The following experiment can live beside the ``data.taxi`` entry shown in
         use_ln: false
         pretrained_model_dir: ./checkpoints/<run-id>/models/saved_model
         thinning:
-          num_sample: 1
+          num_sample: 20
           num_exp: 500
           over_sample_rate: 5
-          num_samples_boundary: 5
+          num_samples_boundary: 21
           dtime_max: 5
           patience_counter: 5
           num_step_gen: 1
+
+The thinning values above are those of the packaged presets (``num_sample: 20``,
+``num_samples_boundary: 21``). The schema defaults are ``num_sample: 1`` and
+``num_samples_boundary: 21``; with ``num_sample: 1`` the time prediction is a
+single draw and RMSE includes its variance (see :doc:`prediction`).
 
 The architecture and time-rescaling settings must match the checkpoint.
 Checkpoint statistics and the saved time scale allow evaluation without
@@ -64,10 +69,9 @@ time prediction by intensity-based models. The supported thinning keys are
 Run evaluation
 ==============
 
-Add ``NHP_eval`` to ``examples/configs/experiment_config.yaml`` and run the
-following from the repository root:
-
-Use ``Config``, not a separate evaluation config class:
+Edit ``NHP_eval`` in ``examples/configs/experiment_config.yaml`` (set
+``pretrained_model_dir`` to your run) and run the following from the
+repository root. Use ``Config``, not a separate evaluation config class:
 
 .. code-block:: python
 
@@ -85,6 +89,35 @@ Metrics are printed and written to the log below ``base_dir``. When dataset
 time rescaling is active, predicted and target times are restored to their
 original units before RMSE is calculated.
 
+Evaluate with a preset
+----------------------
+
+A packaged preset needs only the checkpoint path. ``stage="eval"`` selects
+evaluation, and ``Runner.build_from_config(config)`` restores the model from
+``pretrained_model_dir``:
+
+.. code-block:: python
+
+    from easy_tpp.config_factory import Config
+    from easy_tpp.runner import Runner
+
+    config = Config.preset(
+        "NHP", "taxi", stage="eval",
+        overrides={"model_config": {
+            "pretrained_model_dir": "./checkpoints/<run-id>/models/saved_model",
+        }},
+    )
+    runner = Runner.build_from_config(config)
+    metrics = runner.evaluate()
+
+The preset must use the same model and dataset settings as the training run.
+``runner.evaluate()`` returns a dictionary with the configured metrics plus
+``loglike`` (per-event log-likelihood) and ``num_events`` (the number of scored
+events). When ``trainer_config.metrics`` lists the structured-mark or set-mark
+metrics, those are returned as well: ``subject_acc``, ``object_acc`` and
+``triple_acc`` (see :ref:`structured-marks`) and ``set_f1``, ``set_jaccard`` and
+``set_exact`` (see :ref:`set-marks`).
+
 
 Next-event time metrics and baselines
 =====================================
@@ -101,12 +134,15 @@ units. Available metric names for ``trainer_config.metrics``:
 ``mae`` and ``medae`` ignore NaN steps and return NaN if nothing is scored.
 
 Each metric pairs with a predictor. Squared error is minimised by the
-predictive mean, absolute error by the predictive median. The default
-thinning predictor returns a sample mean, so ``rmse`` is its natural score and
-``mae``/``medae`` are best read with a median predictor. The deterministic
-quadrature predictor provides one: set
+predictive mean, absolute error by the predictive median. The built-in
+``rmse``, ``mae`` and ``medae`` all score the first prediction output, the
+(window-truncated) mean. The median is an additional output: set
 ``model_config.thinning.one_step_predictor: quadrature`` and
-``predict_median: true``, then use ``BaseModel.predict_median``.
+``predict_median: true`` (or ``predict_median: true`` for IntensityFree, which
+returns its exact mixture median) and score it with a custom metric that reads
+``predictions[2]``; see :doc:`prediction` for an example. Without that, ``mae``
+and ``medae`` measure the distance of the mean prediction to the observed
+interval.
 
 Set ``trainer_config.report_baselines: true`` (default ``false``) to add
 data baselines to the evaluation result under ``baselines``. They are computed
