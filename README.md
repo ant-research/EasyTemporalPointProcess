@@ -64,7 +64,7 @@ Documentation: **https://ant-research.github.io/EasyTemporalPointProcess/**
 
 - **11 neural TPP models in PyTorch**, from RMTPP and the Neural Hawkes Process to transformer, ODE and state-space models, behind one model API.
 - **Configurable with presets**: typed configs validate keys and values; `Config.preset(model, dataset)` gives a ready-to-run configuration for every model and benchmark dataset, with dict or command-line style overrides.
-- **Data**: five benchmark datasets on the Hugging Face Hub, plus local JSON, JSON Lines and pickle files; time rescaling; time-based splits.
+- **Data**: seven real-world datasets on the Hugging Face Hub (including GDELT and Amazon reviews with text from LAMP), plus local JSON, JSON Lines and pickle files; time rescaling; time-based splits.
 - **Prediction and generation**: next-event prediction by thinning or by exact quadrature, multi-step generation and forecasting from any time point.
 - **Simulation**: synthetic Poisson, Hawkes and self-correcting processes with exact log-likelihoods, for testing and benchmarking.
 - **Real-world event data**: events at the same timestamp (tie policies, grouping into set-valued marks following [Chang et al., AISTATS 2024](https://arxiv.org/abs/2312.15045) ([notebook 08](notebooks/experiments/08_set_marks.ipynb)), and an IntensityFree tie head following [Yuan et al., 2026](https://arxiv.org/abs/2609.21382); [notebook 06](notebooks/experiments/06_simultaneous_events.ipynb)); structured subject–predicate–object events with text, as in [LAMP](https://arxiv.org/abs/2305.16646); an optional beginning-of-stream event as in the [Neural Hawkes Process](https://arxiv.org/abs/1612.09328) ([notebook 07](notebooks/experiments/07_beginning_of_stream.ipynb)).
@@ -95,12 +95,13 @@ Each model has a page with its formulation, reference and preset in the [technic
 ## Dataset <a href='#top'>[Back to Top]</a>
 <span id='dataset'/>
 
-Five real-world benchmark datasets are available on the [Hugging Face Hub](https://huggingface.co/easytpp) and load by name (for example `easytpp/taxi`):
+Seven real-world datasets are available on the [Hugging Face Hub](https://huggingface.co/easytpp) and load by name (for example `easytpp/taxi`):
 
 - **Retweet** ([Zhou, 2013](http://proceedings.mlr.press/v28/zhou13.pdf)): user retweet events.
 - **Taxi** ([Whong, 2014](https://chriswhong.com/open-data/foil_nyc_taxi/)): taxi pick-up events.
 - **StackOverflow** ([Leskovec, 2014](https://snap.stanford.edu/data/)): user badge rewards.
 - **Taobao** and **Amazon** ([Xue et al., 2022](https://arxiv.org/abs/2210.01753)): online shopping behaviour.
+- **GDELT** and **Amazon text reviews** ([LAMP, Shi et al., NeurIPS 2023](https://arxiv.org/abs/2305.16646)): political subject-predicate-object events with headlines ([`easytpp/gdelt`](https://huggingface.co/datasets/easytpp/gdelt)), and review events with text ([`easytpp/amazon_text`](https://huggingface.co/datasets/easytpp/amazon_text)); presets `gdelt` and `amazon_text`.
 
 Additional datasets: [Earthquake](https://drive.google.com/drive/folders/1ubeIz_CCNjHyuu6-XXD0T-gdOLm12rf4) (conterminous U.S., 1996–2023, from [USGS](https://www.usgs.gov/programs/earthquake-hazards/science/earthquake-data)), [Volcano eruption](https://drive.google.com/drive/folders/1KSWbNi8LUwC-dxz1T5sOnd9zwAot95Tp?usp=drive_link) (from [the Smithsonian Institution](https://volcano.si.edu/)), and legacy pickle files on [Google Drive](https://drive.google.com/drive/u/0/folders/1f8k82-NL6KFKuNMsUwozmbzDSFycYvz7). Synthetic data can be generated with `easy_tpp.simulation`. See the [datasets page](https://ant-research.github.io/EasyTemporalPointProcess/technical/datasets.html) for formats and statistics.
 

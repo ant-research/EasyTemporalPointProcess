@@ -209,6 +209,8 @@ the last event, with one warning. ``simulation.to_records`` writes
 The integration is described in :doc:`../technical/likelihood_integration`.
 
 
+.. _simultaneous-events:
+
 Simultaneous events
 -------------------
 

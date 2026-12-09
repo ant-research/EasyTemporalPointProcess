@@ -1,0 +1,18 @@
+# GDELT political events (LAMP release): subject-predicate-object events, 15-minute timestamps, many ties.
+# Flat models use the predicate as the event type. For groups of triples per timestamp set
+# data_config.tie_policy: group and model_config.structured_marks / set_marks: true.
+data_format: json
+train_dir: easytpp/gdelt
+valid_dir: easytpp/gdelt
+test_dir: easytpp/gdelt
+tie_policy: keep
+data_specs:
+  num_event_types: 20
+  pad_token_id: 20
+  padding_side: right
+  truncation_side: right
+  rescale_time: false
+  dim_subject: 2279
+  dim_object: 2279
+  dim_predicate: 20
+  mark_projection: predicate

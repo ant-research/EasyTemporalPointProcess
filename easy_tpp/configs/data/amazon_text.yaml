@@ -1,0 +1,11 @@
+# Amazon review events with text (LAMP release): 24 product categories, review text in each event.
+data_format: json
+train_dir: easytpp/amazon_text
+valid_dir: easytpp/amazon_text
+test_dir: easytpp/amazon_text
+data_specs:
+  num_event_types: 24
+  pad_token_id: 24
+  padding_side: right
+  truncation_side: right
+  rescale_time: false

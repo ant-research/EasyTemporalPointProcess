@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Added
+- Datasets: GDELT and Amazon text reviews from LAMP (Shi et al., NeurIPS 2023) on the Hugging Face Hub as
+  `easytpp/gdelt` and `easytpp/amazon_text`, with data presets `gdelt` and `amazon_text`; their dataset cards
+  document the source, conversion and interpretation.
 - Groups of structured events: `set_marks` with `structured_marks` scores grouped subject-predicate-object
   data (e.g. daily GDELT events with `tie_policy: group`): pooled structured embeddings, the set head for the
   multiset of predicates, the structured heads for each element's subject and object, and the exact ordering
