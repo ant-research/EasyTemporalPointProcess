@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.9.0
+
+Prediction with simultaneous events and new real-world data: multi-step generation and `forecast()` for set-valued
+marks and the IntensityFree tie head, groups of subject-predicate-object events, hitting-time and A-before-B queries,
+ranking metrics (MRR, Hits@k, NDCG), the GDELT and Amazon text-review datasets from LAMP on the Hub with presets,
+`runner.evaluate(split=...)`, a docs refresh, and fixes (THP `use_ln`, histories with same-time events, memory of
+grouped structured events).
 
 ### Added
 - `runner.evaluate(split=...)`: evaluate on the `valid` (default), `test` or `train` split; the docs state that
