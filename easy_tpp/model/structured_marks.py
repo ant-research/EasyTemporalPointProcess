@@ -180,20 +180,19 @@ class StructuredHeads(nn.Module):
         """Summed -log P(s | p, h) and -log P(o | s, p, h) over the elements of groups.
 
         ``h`` [B, L - 1, H] are the states before events 1..L-1; ``predicate``, ``subject`` and ``obj``
-        [B, L - 1, M] the elements of those events, ``valid`` [B, L - 1, M] the scored elements.
-        Returns (subject_total, object_total).
+        [B, L - 1, M] the elements of those events, ``valid`` [B, L - 1, M] the scored elements. The heads
+        run on the scored elements only (not on padded slots), so memory grows with the number of
+        elements rather than with B x L x the largest group. Returns (subject_total, object_total).
         """
-        width = predicate.shape[-1]
-        he = h[:, :, None, :].expand(-1, -1, width, -1)
-        p = predicate.masked_fill(~valid, 0).clamp(0, self.num_predicates - 1)
-        s = subject.masked_fill(~valid, 0).clamp(0, self.num_subjects - 1)
-        o = obj.masked_fill(~valid, 0).clamp(0, self.num_objects - 1)
-        s_nll = F.cross_entropy(self.subject_logits(marks, he, p).flatten(0, 2), s.flatten(),
-                                reduction='none').view_as(s)
-        o_nll = F.cross_entropy(self.object_logits(marks, he, p, s).flatten(0, 2), o.flatten(),
-                                reduction='none').view_as(o)
-        zero = torch.zeros_like(s_nll)
-        return torch.where(valid, s_nll, zero).sum(), torch.where(valid, o_nll, zero).sum()
+        rows, steps, _ = valid.nonzero(as_tuple=True)
+        if rows.numel() == 0:
+            zero = h.sum() * 0
+            return zero, zero
+        he = h[rows, steps]
+        p, s, o = predicate[valid], subject[valid], obj[valid]
+        s_nll = F.cross_entropy(self.subject_logits(marks, he, p), s, reduction='sum')
+        o_nll = F.cross_entropy(self.object_logits(marks, he, p, s), o, reduction='sum')
+        return s_nll, o_nll
 
     @torch.no_grad()
     def predict_by_predicate(self, marks, h):
