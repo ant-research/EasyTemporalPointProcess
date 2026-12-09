@@ -333,8 +333,15 @@ class TPPRunner(Runner):
             epoch_label[PredOutputIndex.TimePredIndex] = \
                 epoch_label[PredOutputIndex.TimePredIndex] * time_scale
 
+        pop_ranks = getattr(self.model_wrapper, 'pop_ranks', None)
+        ranks = pop_ranks() if pop_ranks is not None and phase == RunnerPhase.VALIDATE else {}
         if pred_exists and label_exists:
-            metrics_dict.update(self.metric_functions(epoch_pred, epoch_label, seq_mask=epoch_mask))
+            metrics_dict.update(self.metric_functions(epoch_pred, epoch_label, seq_mask=epoch_mask, ranks=ranks))
+        elif ranks:
+            # only ranking metrics were requested: no predictions are made
+            from easy_tpp.default_registers.register_metrics import RANKING_METRICS
+            names = [name for name in self.runner_config.trainer_config.metrics if name in RANKING_METRICS]
+            metrics_dict.update(MetricsHelper.get_metrics_callback_from_names(names)(None, None, ranks=ranks))
             if with_baselines:
                 metrics_dict['baselines'] = self._baseline_metrics(epoch_label, epoch_mask)
 

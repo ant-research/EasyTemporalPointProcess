@@ -205,3 +205,62 @@ def set_triple_f1_metric_function(predictions, labels, **kwargs):
         hit += sum((p_count & t_count).values())
         total += sum(p_count.values()) + sum(t_count.values())
     return float(2 * hit / total) if total > 0 else float('nan')
+
+
+# ---------------------------------------------------------------- ranking metrics (#211)
+# Computed from the ranks of the true marks (easy_tpp.model.ranking.rank_true_marks), passed by the runner
+# as ``ranks``; None when the needed ranks are absent.
+RANKING_METRICS = ('mrr', 'hits_at_1', 'hits_at_3', 'hits_at_10',
+                   'subject_mrr', 'subject_hits_at_1', 'subject_hits_at_3', 'subject_hits_at_10',
+                   'object_mrr', 'object_hits_at_1', 'object_hits_at_3', 'object_hits_at_10',
+                   'ndcg_at_5', 'ndcg_at_10')
+
+
+def _rank_array(kwargs, key):
+    ranks = (kwargs.get('ranks') or {}).get(key)
+    if ranks is None or len(ranks) == 0:
+        return None
+    return np.asarray(ranks, dtype=float)
+
+
+def _register_rank_metric(name, key, k=None):
+    def metric(predictions, labels, **kwargs):
+        r = _rank_array(kwargs, key)
+        if r is None:
+            return None
+        return float(np.mean(1.0 / r)) if k is None else float(np.mean(r <= k))
+    metric.__doc__ = (f'Mean reciprocal rank of the true {key}' if k is None
+                      else f'Share of true {key}s ranked in the top {k}') + '; None without ranks.'
+    MetricsHelper.register(name=name, direction=MetricsHelper.MAXIMIZE, overwrite=False)(metric)
+
+
+for _prefix, _key in (('', 'type'), ('subject_', 'subject'), ('object_', 'object')):
+    _register_rank_metric(f'{_prefix}mrr', _key)
+    for _k in (1, 3, 10):
+        _register_rank_metric(f'{_prefix}hits_at_{_k}', _key, _k)
+
+
+def ndcg(scores, counts, k):
+    """Mean NDCG@k of ranking the types by ``scores`` [N, K] with relevance ``counts`` [N, K] (true counts)."""
+    scores, counts = np.asarray(scores, dtype=float), np.asarray(counts, dtype=float)
+    k = min(k, scores.shape[-1])
+    discount = 1.0 / np.log2(np.arange(2, k + 2))
+    order = np.argsort(-scores, axis=-1, kind='stable')[:, :k]
+    dcg = (np.take_along_axis(counts, order, -1) * discount).sum(-1)
+    ideal = (-np.sort(-counts, axis=-1)[:, :k] * discount).sum(-1)
+    keep = ideal > 0
+    return float(np.mean(dcg[keep] / ideal[keep])) if keep.any() else float('nan')
+
+
+def _register_ndcg(k):
+    def metric(predictions, labels, **kwargs):
+        ranks = kwargs.get('ranks') or {}
+        if ranks.get('group_scores') is None or len(ranks['group_scores']) == 0:
+            return None
+        return ndcg(ranks['group_scores'], ranks['group_counts'], k)
+    metric.__doc__ = f'NDCG@{k} of the types ranked by expected count in the next group; None without set marks.'
+    MetricsHelper.register(name=f'ndcg_at_{k}', direction=MetricsHelper.MAXIMIZE, overwrite=False)(metric)
+
+
+for _k in (5, 10):
+    _register_ndcg(_k)

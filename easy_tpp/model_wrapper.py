@@ -22,10 +22,13 @@ class ModelWrapper:
         self.model_config = model_config
         self.trainer_config = trainer_config
         self.last_grad_norm = None
+        from easy_tpp.default_registers.register_metrics import RANKING_METRICS
+        requested = list(getattr(trainer_config, 'metrics', None) or [])
         self.needs_prediction = any(
-            MetricsHelper.is_registered_metric(name)
-            for name in (getattr(trainer_config, 'metrics', None) or [])
-        )
+            MetricsHelper.is_registered_metric(name) and name not in RANKING_METRICS for name in requested)
+        # ranking metrics use the ranks of the true marks (easy_tpp.model.ranking), not the predictions
+        self.needs_ranks = any(name in RANKING_METRICS for name in requested)
+        self._ranks = []
         
         self.model_id = self.base_config.model_id
         # Sometimes PyTorch may not switch the active device context for all operations
@@ -47,6 +50,12 @@ class ModelWrapper:
         if self.trainer_config.use_tfb:
             self.train_summary_writer = SummaryWriter(log_dir=self.base_config.specs['tfb_train_dir'])
             self.valid_summary_writer = SummaryWriter(log_dir=self.base_config.specs['tfb_valid_dir'])
+
+    def pop_ranks(self):
+        """Ranks of the true marks collected since the last call, concatenated per key (numpy arrays)."""
+        collected, self._ranks = self._ranks, []
+        keys = {key for item in collected for key in item}
+        return {key: torch.cat([item[key] for item in collected if key in item]).numpy() for key in keys}
 
     def restore(self, ckpt_dir):
         """Load the checkpoint to restore the model.
@@ -154,6 +163,10 @@ class ModelWrapper:
                         error_if_nonfinite=True).item()
                 self.opt.step()
             else:  # by default we do not do evaluation on train set which may take a long time
+                if self.needs_ranks:
+                    from easy_tpp.model.ranking import rank_true_marks
+                    self.model.eval()
+                    self._ranks.append(rank_true_marks(self.model, batch))
                 if self.model.event_sampler and self.needs_prediction:
                     self.model.eval()
                     with torch.no_grad():

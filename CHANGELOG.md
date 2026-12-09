@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Added
+- Ranking metrics: `mrr` and `hits_at_{1,3,10}` for event types, `subject_*` / `object_*` versions for
+  structured marks (time-aware filtered within groups), and `ndcg_at_{5,10}` for set-valued marks (#211).
 - Datasets: GDELT and Amazon text reviews from LAMP (Shi et al., NeurIPS 2023) on the Hugging Face Hub as
   `easytpp/gdelt` and `easytpp/amazon_text`, with data presets `gdelt` and `amazon_text`; their dataset cards
   document the source, conversion and interpretation.
