@@ -118,6 +118,24 @@ metrics, those are returned as well: ``subject_acc``, ``object_acc`` and
 ``triple_acc`` (see :ref:`structured-marks`) and ``set_f1``, ``set_jaccard`` and
 ``set_exact`` (see :ref:`set-marks`).
 
+Ranking metrics
+^^^^^^^^^^^^^^^
+
+With many event types or entities (for example GDELT: 20 predicates, 2279 entities) the rank of the
+true answer is more informative than top-1 accuracy. The ranking metrics use the ranks of the true
+marks, not the point predictions (tied scores share the average rank):
+
+- ``mrr``, ``hits_at_1``, ``hits_at_3``, ``hits_at_10``: the true event type among all types, ranked
+  by ``P(type | true next time, history)``, the per-type intensities at the true time.
+- ``subject_mrr``, ``object_mrr`` and ``subject_hits_at_{1,3,10}``, ``object_hits_at_{1,3,10}``
+  (structured marks): the true subject given the true predicate, and the true object given the true
+  predicate and subject. For groups of structured events the other true answers of the same group
+  are filtered out (time-aware filtered setting).
+- ``ndcg_at_5``, ``ndcg_at_10`` (set-valued marks): the types ranked by their expected count in the
+  next group, with the true counts as relevance.
+
+When only ranking metrics are requested no thinning predictions are made.
+
 
 Next-event time metrics and baselines
 =====================================
