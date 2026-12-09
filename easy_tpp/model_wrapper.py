@@ -169,8 +169,10 @@ class ModelWrapper:
                             group = (self.model._structured_group(batch)
                                      if getattr(self.model, 'set_marks', False) else None)
                             type_set = batch.get('type_set_seqs')
-                            if group is not None and type_set is None:
-                                type_set = group['predicate']
+                            if type_set is None:
+                                predicate = group['predicate'] if group is not None else batch.get('predicate_seqs')
+                                if predicate is not None and predicate.dim() == 3:
+                                    type_set = predicate
                             if (getattr(self.model, 'set_marks', False) and type_set is not None
                                     and batch.get('set_mask') is not None):
                                 # predictions then end with the predicted counts per mark; see BaseModel
