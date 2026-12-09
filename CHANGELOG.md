@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Notebooks: 09 (GDELT and Amazon text reviews) and 10 (probabilistic queries); 06 and 08 show generation and
+  forecasting with same-time events and groups. All pin `easy-tpp==0.9.0`.
+
 ## 0.9.0
 
 Prediction with simultaneous events and new real-world data: multi-step generation and `forecast()` for set-valued
