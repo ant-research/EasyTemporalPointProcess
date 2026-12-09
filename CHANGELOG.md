@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Added
+- `runner.evaluate(split=...)`: evaluate on the `valid` (default), `test` or `train` split; the docs state that
+  `evaluate()` scores the validation split by default.
 - Ranking metrics: `mrr` and `hits_at_{1,3,10}` for event types, `subject_*` / `object_*` versions for
   structured marks (time-aware filtered within groups), and `ndcg_at_{5,10}` for set-valued marks (#211).
 - Datasets: GDELT and Amazon text reviews from LAMP (Shi et al., NeurIPS 2023) on the Hugging Face Hub as
@@ -39,6 +41,8 @@
   previously had no effect. The default (`false`) is unchanged (#190).
 
 ### Changed
+- The `amazon_text` preset rescales time (`rescale_time: true`): its times are days up to about 4,400 with long
+  gaps, and without rescaling some models' intensities collapse or blow up.
 - Documentation brought up to date with 0.8.0 (#186, #187) and the example notebooks made easier to find from the
   README and the docs (#188).
 

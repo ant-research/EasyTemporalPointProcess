@@ -137,9 +137,20 @@ class Runner(Registrable):
         logger.info(f'End {model_id} train! Cost time: {timer.end()}')
         return model
 
-    def evaluate(self, valid_loader=None, **kwargs):
+    def evaluate(self, valid_loader=None, split='valid', **kwargs):
+        """Evaluate the model on one data split and return its metrics.
+
+        Args:
+            valid_loader (optional): a data loader to evaluate on; overrides ``split``.
+            split (str): ``'valid'`` (default; also ``'dev'`` or ``'validation'``), ``'test'`` or ``'train'``.
+        """
         if valid_loader is None:
-            valid_loader = self._data_loader.valid_loader()
+            loaders = {'valid': self._data_loader.valid_loader, 'dev': self._data_loader.valid_loader,
+                       'validation': self._data_loader.valid_loader, 'test': self._data_loader.test_loader,
+                       'train': self._data_loader.train_loader}
+            if split not in loaders:
+                raise ValueError(f"split must be one of {sorted(loaders)}, not {split!r}")
+            valid_loader = loaders[split]()
 
         logger.info(f'Data \'{self.runner_config.base_config.dataset_id}\' loaded...')
 
