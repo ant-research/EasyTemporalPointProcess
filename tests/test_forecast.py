@@ -192,7 +192,7 @@ def test_unsupported_and_invalid_history(model_config_factory):
     with pytest.raises(NotImplementedError, match='multi-step generation'):
         BaseModel(config).forecast({'times': [0.], 'types': [0]}, 1., 1.)
     model = ConstantIntensity(config)
-    for times in ([], [1.], [0., 0.], [float('nan')]):
+    for times in ([], [1.], [0.5, 0.2], [float('nan')]):
         with pytest.raises(ValueError, match='history'):
             model.forecast({'times': times, 'types': [0] * len(times)}, 1., 1.)
 
@@ -248,3 +248,25 @@ def test_waits_below_float_resolution_do_not_stop_the_forecast(model_config_fact
         assert all(b > a for a, b in zip(times, times[1:]))
         assert all(t0 <= t <= t0 + 8. + 4. for t in times)
     assert torch.isfinite(result.expected_count).all()
+
+
+def test_history_with_same_time_events(model_config_factory, contract_cpu):
+    """Histories kept with tie_policy: keep contain zero gaps (#206): forecast and queries accept them and
+    condition on them like any other history."""
+    config = model_config_factory('NHP')
+    torch.manual_seed(0)
+    model = BaseModel.generate_model_from_config(config).eval()
+    tied = {'times': [0., 0.5, 0.5, 0.5, 1.0], 'types': [0, 1, 2, 1, 0]}
+    result = model.forecast(tied, 1.2, 2.0, num_paths=50, seed=1)
+    for times, _ in result.sample_paths:
+        assert all(t > 1.2 for t in times) and all(b > a for a, b in zip(times, times[1:]))
+    distinct = {'times': [0., 0.5, 1.0], 'types': [0, 1, 0]}
+    assert model.forecast(distinct, 1.2, 2.0, num_paths=50, seed=1).sample_paths != result.sample_paths
+    hit = model.hitting_probability(tied, 1.2, 2.0, [2], num_paths=50, seed=2)
+    assert 0 <= hit.probability <= 1
+    first = model.a_before_b_probability(tied, 1.2, 2.0, [0], [1], num_paths=50, seed=3)
+    assert 0 <= first.probability <= 1
+    # constant rates: the same-time events do not change the closed form
+    constant = ConstantIntensity(config)
+    exact = -math.expm1(-.6 * 1.5)
+    assert constant.hitting_probability(tied, 2., 1.5, [0], num_paths=10, seed=0).probability == pytest.approx(exact, abs=1e-5)

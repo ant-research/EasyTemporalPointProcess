@@ -273,9 +273,10 @@ first-occurrence times count every element of a group. IntensityFree with
 ``tie_head`` samples its paths directly from its next-event distribution
 (thinning cannot sample the point mass at a zero wait): the first wait is
 conditioned on no event before ``t0``, later waits are a same-time event with
-probability P(tie) or a draw from the continuous part. A history may contain
-same-time events, and a path stops after 10,000 consecutive same-time events
+probability P(tie) or a draw from the continuous part. A path stops after 10,000 consecutive same-time events
 with a ``RuntimeWarning``.
+For every model the history may contain same-time events (non-decreasing
+times, as kept by ``tie_policy: keep``); sampled events come strictly after it.
 WSMTHP with ``model_specs.with_survival: true`` additionally requires an
 explicit ``model_specs.max_observed_time``; a partial history cannot determine
 its survival horizon.

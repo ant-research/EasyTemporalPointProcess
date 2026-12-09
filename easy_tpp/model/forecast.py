@@ -309,11 +309,11 @@ def _parse_history(model, history, t0, set_mode=False, direct=False):
     if times.ndim != 1 or marks.shape != times.shape or times.numel() == 0:
         raise ValueError('history must contain nonempty, equally sized time and type vectors')
     # with the tie head a history may contain same-time events (zero waits)
-    decreasing = (times[1:] < times[:-1]) if direct else (times[1:] <= times[:-1])
+    # a history may contain same-time events (zero waits, e.g. data kept with tie_policy: keep)
+    decreasing = times[1:] < times[:-1]
     if (not torch.isfinite(times).all() or (times < 0).any()
             or decreasing.any() or (times >= t0).any()):
-        raise ValueError('history times must be finite, nonnegative, increasing (strictly, unless the model '
-                         'has a tie head) and strictly before t0')
+        raise ValueError('history times must be finite, nonnegative, non-decreasing and strictly before t0')
     if (not torch.isfinite(marks).all() or (marks != marks.long()).any()
             or (marks < 0).any() or (marks >= model.num_event_types).any()):
         raise ValueError('history types must be integer event-type indices')
