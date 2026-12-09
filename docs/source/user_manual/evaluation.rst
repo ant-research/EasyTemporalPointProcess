@@ -111,7 +111,8 @@ evaluation, and ``Runner.build_from_config(config)`` restores the model from
     metrics = runner.evaluate()
 
 The preset must use the same model and dataset settings as the training run.
-``runner.evaluate()`` returns a dictionary with the configured metrics plus
+``runner.evaluate()`` scores the **validation** split by default; use
+``runner.evaluate(split="test")`` for the test split (``"train"`` is also accepted). It returns a dictionary with the configured metrics plus
 ``loglike`` (per-event log-likelihood) and ``num_events`` (the number of scored
 events). When ``trainer_config.metrics`` lists the structured-mark or set-mark
 metrics, those are returned as well: ``subject_acc``, ``object_acc`` and

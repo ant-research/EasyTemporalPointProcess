@@ -219,7 +219,7 @@ def test_every_preset(model, dataset, tmp_path, runner_config_setup):
         assert config.data_config.train_dir == f'easytpp/{dataset}'
         assert config.data_config.data_specs.padding_side == 'right'
         assert config.data_config.data_specs.truncation_side == 'right'
-        assert config.data_config.data_specs.rescale_time == (dataset == 'retweet')
+        assert config.data_config.data_specs.rescale_time == (dataset in ('retweet', 'amazon_text'))
         assert config.trainer_config.max_epoch == 100
         assert config.trainer_config.early_stopping_patience == 10
         assert config.trainer_config.gpu == -1
@@ -421,3 +421,8 @@ def test_removed_model_reports_alternatives(source):
             from easy_tpp.model import BaseModel
             BaseModel.generate_model_from_config(ModelConfig(model_id='ANHN'))
     assert str(caught.value) == message
+
+
+def test_amazon_text_preset_rescales_time():
+    config = Config.preset('NHP', 'amazon_text')
+    assert config.data_config.data_specs.rescale_time is True

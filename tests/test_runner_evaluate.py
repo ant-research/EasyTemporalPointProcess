@@ -167,3 +167,22 @@ def test_baselines_only_for_requested_metrics_and_default_off(tmp_path):
     assert set(base) == {'train_mean', 'train_median'}
     assert set(base['train_mean']) == {'rmse'}
     assert 'baselines' not in runner.evaluate()
+
+
+def test_evaluate_split(tmp_path):
+    """evaluate() scores the validation split by default; split= selects test or train."""
+    path = tmp_path / 'splits.pkl'
+    event = lambda t, d, k: {'time_since_start': t, 'time_since_last_event': d, 'type_event': k}  # noqa: E731
+    seq = lambda n: [event(float(i), 0. if i == 0 else 1., i % 2) for i in range(n)]  # noqa: E731
+    with path.open('wb') as stream:
+        pickle.dump({'dim_process': 2, 'train': [seq(3)] * 2, 'dev': [seq(4)] * 2, 'test': [seq(6)] * 2}, stream)
+    config = tiny_runner_config(tmp_path)
+    config.data_config = DataConfig(str(path), str(path), str(path), 'pkl', DataSpecConfig(num_event_types=2, pad_token_id=2))
+    runner = Runner.build_from_config(config)
+    # scored events: every event after the first of each sequence
+    assert runner.evaluate()['num_events'] == 2 * 3
+    assert runner.evaluate(split='dev')['num_events'] == 2 * 3
+    assert runner.evaluate(split='test')['num_events'] == 2 * 5
+    assert runner.evaluate(split='train')['num_events'] == 2 * 2
+    with pytest.raises(ValueError, match='split'):
+        runner.evaluate(split='holdout')

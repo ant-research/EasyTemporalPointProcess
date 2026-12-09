@@ -8,4 +8,4 @@ data_specs:
   pad_token_id: 24
   padding_side: right
   truncation_side: right
-  rescale_time: false
+  rescale_time: true   # times are days up to ~4400 with long gaps; rescaling keeps intensities well scaled
