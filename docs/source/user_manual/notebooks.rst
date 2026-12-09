@@ -48,7 +48,7 @@ Data and real-world events
      - `Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/01_datasets.ipynb>`__
      - `GitHub <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/01_datasets.ipynb>`__
    * - **Model simultaneous events (ties)**
-     - Tie statistics, loader tie policies, and the IntensityFree tie head against the exact likelihood on simulated data.
+     - Tie statistics, loader tie policies, and the IntensityFree tie head against the exact likelihood on simulated data; P(same-time next event), generation and forecasts with ties.
      - `Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/06_simultaneous_events.ipynb>`__
      - `GitHub <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/06_simultaneous_events.ipynb>`__
    * - **Add a beginning-of-stream event**
@@ -56,9 +56,13 @@ Data and real-world events
      - `Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/07_beginning_of_stream.ipynb>`__
      - `GitHub <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/07_beginning_of_stream.ipynb>`__
    * - **Model set-valued marks**
-     - Group simultaneous events into sets and recover inclusion probabilities, checked against the exact likelihood.
+     - Group simultaneous events into sets and recover inclusion probabilities, checked against the exact likelihood; generate and forecast groups.
      - `Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/08_set_marks.ipynb>`__
      - `GitHub <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/08_set_marks.ipynb>`__
+   * - **Explore GDELT and Amazon text reviews**
+     - The LAMP datasets from the Hub: fields, time units, same-time events, entity names, presets, and ranking metrics (MRR, Hits@k).
+     - `Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/09_lamp_datasets.ipynb>`__
+     - `GitHub <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/09_lamp_datasets.ipynb>`__
 
 Likelihood and simulation
 -------------------------
@@ -99,6 +103,10 @@ Prediction and forecasting
      - Multi-step generation with the padding fix and intensity-free thinning.
      - `Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_multistep_generation.ipynb>`__
      - `GitHub <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/easytpp_multistep_generation.ipynb>`__
+   * - **Ask probabilistic questions about the future**
+     - Hitting-time and A-before-B queries by importance sampling: exact checks, variance against path counting, and an Amazon example.
+     - `Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/10_probabilistic_queries.ipynb>`__
+     - `GitHub <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/10_probabilistic_queries.ipynb>`__
 
 Models
 ------
