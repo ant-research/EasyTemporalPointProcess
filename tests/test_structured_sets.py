@@ -355,3 +355,49 @@ def test_concat_pads_element_widths():
     out = concat_element([[a], [b]], pad_index=-1)[0]
     assert out.shape == (2, 2, 2, 3)
     assert (out[0, :, 1] == -1).all() and (out[1, 1] == -1).all() and (out[1, 0, 1] == [2, 1, 1]).all()
+
+
+# ---------------------------------------------------------------- #205: set_marks without structured_marks
+def flat_set_model(factory, name='NHP', seed=3):
+    config = factory(name)
+    config.set_marks, config.structured_marks = True, False
+    torch.manual_seed(seed)
+    return BaseModel.generate_model_from_config(config).eval()
+
+
+GROUP_FIELDS = ('subject_seqs', 'object_seqs', 'predicate_seqs')
+
+
+@pytest.mark.parametrize('name', ['NHP', 'THP', 'RMTPP'])
+def test_flat_set_marks_ignore_grouped_structure(name, model_config_factory, groups, contract_cpu):
+    model = flat_set_model(model_config_factory, name)
+    with pytest.warns(UserWarning, match='ignored'):
+        loss, n = model.loglike_loss(**groups)
+    flat = {k: v for k, v in groups.items() if k not in GROUP_FIELDS}
+    reference, n_ref = model.loglike_loss(**flat)
+    assert torch.isfinite(loss) and n == n_ref
+    torch.testing.assert_close(loss, reference)
+    assert set(model.last_loss_parts) == {'base', 'set'}
+    with torch.no_grad():
+        out = model.predict_one_step_at_every_event(**groups)
+        ref = model.predict_one_step_at_every_event(**flat)
+    assert len(out) == len(ref) == 3
+    torch.testing.assert_close(out[-1], ref[-1])
+
+
+def test_flat_set_marks_use_predicate_groups(model_config_factory, groups, contract_cpu):
+    """Without type_set_seqs the set-valued predicates are the event-type groups (mark_projection: predicate)."""
+    model = flat_set_model(model_config_factory)
+    only_predicate = {k: v for k, v in groups.items() if k != 'type_set_seqs'}
+    as_type_set = {k: v for k, v in groups.items() if k not in GROUP_FIELDS}
+    as_type_set['type_set_seqs'] = groups['predicate_seqs']
+    loss, _ = model.loglike_loss(**only_predicate)
+    reference, _ = model.loglike_loss(**as_type_set)
+    torch.testing.assert_close(loss, reference)
+    assert 'set' in model.last_loss_parts
+
+
+def test_structured_without_set_marks_still_raises(model_config_factory, groups):
+    model = build(model_config_factory, 'NHP', set_marks=False)
+    with pytest.raises(NotImplementedError, match='set_marks'):
+        model.loglike_loss(**groups)

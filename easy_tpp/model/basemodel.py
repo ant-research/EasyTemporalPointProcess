@@ -412,8 +412,11 @@ class BaseModel(nn.Module):
             return None
         group = self._structured_group(inputs)
         type_set, set_mask = inputs.get('type_set_seqs'), inputs.get('set_mask')
-        if group is not None and type_set is None:
-            type_set = group['predicate']   # the flat mark is the predicate (mark_projection: predicate)
+        if type_set is None:
+            # the flat mark is the predicate (mark_projection: predicate): its groups are the event-type groups
+            predicate = group['predicate'] if group is not None else inputs.get('predicate_seqs')
+            if predicate is not None and predicate.dim() == 3:
+                type_set = predicate
         if type_set is None:
             return None
         if set_mask is None:
@@ -423,14 +426,23 @@ class BaseModel(nn.Module):
     def _structured_group(self, inputs):
         """Subject, object and predicate sets [B, L, M] of grouped structured events, or None.
 
-        Present when the batch holds set-valued (3-D) subject/object fields; they need both
-        ``structured_marks`` and ``set_marks``.
+        Present when the batch holds set-valued (3-D) subject/object fields and the model has both
+        ``structured_marks`` and ``set_marks``. With ``set_marks`` alone the subjects and objects are
+        ignored (one warning) and the groups of event types are modelled; with ``structured_marks``
+        alone grouped data cannot be scored and raise.
         """
         if not isinstance(inputs, Mapping):
             return None
         grouped = [key for key in ('subject_seqs', 'predicate_seqs', 'object_seqs')
                    if inputs.get(key) is not None and inputs[key].dim() != 2]
         if not grouped:
+            return None
+        if self.set_marks and not self.structured_marks:
+            if not getattr(self, '_warned_ignored_structure', False):
+                warnings.warn('set_marks without structured_marks: the set-valued subject/object fields of the '
+                              'grouped events are ignored; only the groups of event types are modelled',
+                              UserWarning, stacklevel=3)
+                self._warned_ignored_structure = True
             return None
         if not (self.structured_marks and self.set_marks):
             raise NotImplementedError('groups of structured events (set-valued subject/predicate/object) need '

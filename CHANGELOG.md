@@ -24,6 +24,9 @@
   `forecast()` by direct sampling from the zero-inflated next-event distribution (#193).
 
 ### Fixed
+- `set_marks` without `structured_marks` accepts grouped structured data (e.g. the `gdelt` preset with
+  `tie_policy: group`): the subjects and objects are ignored with a warning and the groups of event types (or of
+  predicates) are modelled (#205).
 - `model_config.set_marks` is rejected at configuration time for WSMTHP, whose loss does not go through the
   shared likelihood (it previously failed only when training started).
 - THP now applies `model_config.use_ln` (a layer norm after each encoder layer, as in SAHP and AttNHP); the setting
