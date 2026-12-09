@@ -139,7 +139,8 @@ def test_thinning_boundary_default():
 
 MODELS = ('RMTPP', 'NHP', 'FullyNN', 'IntensityFree', 'ODETPP', 'SAHP',
           'THP', 'AttNHP', 'S2P2', 'ITHP', 'WSMTHP')
-DATASETS = {'taxi': 10, 'taobao': 17, 'amazon': 16, 'retweet': 3, 'stackoverflow': 22}
+DATASETS = {'taxi': 10, 'taobao': 17, 'amazon': 16, 'retweet': 3, 'stackoverflow': 22, 'gdelt': 20,
+            'amazon_text': 24}
 EXAMPLE_PATH = Path(__file__).parents[1] / 'examples/configs/experiment_config.yaml'
 EXAMPLES = OmegaConf.load(EXAMPLE_PATH)
 EXPERIMENTS = [key for key in EXAMPLES if key.endswith(('_train', '_gen', '_eval'))]

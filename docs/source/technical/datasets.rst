@@ -34,6 +34,14 @@ legacy Gatech-format pickle files remain available from `Google Drive
      - ``easytpp/amazon``
      - 16
      - yes
+   * - GDELT (LAMP)
+     - ``easytpp/gdelt``
+     - 20 predicates; 2279 entities
+     - yes (``gdelt``)
+   * - Amazon text reviews (LAMP)
+     - ``easytpp/amazon_text``
+     - 24
+     - yes (``amazon_text``)
 
 Event-type counts are the ``num_event_types`` values in
 ``easy_tpp/configs/data/<name>.yaml``; "preset" means a data preset used by
@@ -50,14 +58,19 @@ Two further datasets, Earthquake and Volcano, are also on the Hugging Face Hub
 and `easytpp/volcano <https://huggingface.co/datasets/easytpp/volcano>`_).
 No statistics are given here, and there is no packaged preset for them yet.
 
-Besides, we also published two textual event sequence datasets, available from
+Two event datasets with text, released with LAMP (`Shi et al., NeurIPS 2023
+<https://arxiv.org/abs/2305.16646>`_), are on the Hub in EasyTPP format:
+`easytpp/gdelt <https://huggingface.co/datasets/easytpp/gdelt>`_ and
+`easytpp/amazon_text <https://huggingface.co/datasets/easytpp/amazon_text>`_. Their
+dataset cards describe the source, the conversion from LAMP's files, every field and
+how to interpret it; please cite LAMP when you use them. The original files remain on
 Google Drive (`GDELT
-<https://drive.google.com/drive/folders/1Ms-ATMMFf6v4eesfJndyuPLGtX58fCnk>`_ and
+<https://drive.google.com/drive/folders/1Ms-ATMMFf6v4eesfJndyuPLGtX58fCnk>`_,
 `Amazon-text-review
-<https://drive.google.com/drive/folders/1-SLYyrl7ucEG7NpSIF0eSoG9zcbZagZw>`_):
+<https://drive.google.com/drive/folders/1-SLYyrl7ucEG7NpSIF0eSoG9zcbZagZw>`_).
 
-- GDELT (`Shi et al, 2023  <https://arxiv.org/abs/2305.16646>`_). The GDELT Project monitors events all over the world, with live datasets updated every 15 minutes. We only focused on the political events that happened in G20 countries from 2022-01-01 to 2022-07-31, ending up with a corpus of 109000 time-stamped event tokens. The event type of each token has a structured name of the format subject-predicate-object. Each {predicate} is one of the twenty CAMEO codes such as {CONSULT} and {INVESTIGATE}; each {subject} or {object} is one of the 2279 political entities (individuals, groups, and states) such as {Tesla} and {Australia}. GDELT is the subject-predicate-object source used with structured marks (see :ref:`structured-marks`). We split the dataset into disjoint train, dev, and test sets based on their dates: the 83100 events that happened before 2022-07-05 are training data; the 16650 events after 2022-07-19 are test data; the 9250 events between these dates are development data.
-- Amazon-text-review (`Shi et al, 2023  <https://arxiv.org/abs/2305.16646>`_). This dataset contains user reviews on Amazon shopping website from 2014-01-04 to 2016-10-02. We focused on the most active 2500 users and each user has a sequence of product review events. The type is the category of the product: we selected the most frequently-reviewed 23 categories and grouped all the others into a special OTHER category, ending up with 24 categories in total. Each review event also has a mark which is the actual content of the review. Each of the 2500 sequences is cut into three segments: the events that happened before 2015-08-01 are training data; those after 2016-02-01 are test data; the events between these dates are dev data. Then we have 49,680 training tokens, 7,020 dev tokens, and 13,090 test tokens.
+- GDELT (`Shi et al, 2023  <https://arxiv.org/abs/2305.16646>`_). The GDELT Project monitors events all over the world, with live datasets updated every 15 minutes. We only focused on the political events that happened in G20 countries from 2022-01-01 to 2022-07-31, ending up with a corpus of 109000 time-stamped event tokens. The event type of each token has a structured name of the format subject-predicate-object. Each {predicate} is one of the twenty CAMEO codes such as {CONSULT} and {INVESTIGATE}; each {subject} or {object} is one of the 2279 political entities (individuals, groups, and states) such as {Tesla} and {Australia}. GDELT is the subject-predicate-object source used with structured marks (see :ref:`structured-marks`). We split the dataset into disjoint train, dev, and test sets based on their dates: the 83100 events that happened before 2022-07-05 are training data; the 16650 events after 2022-07-19 are test data; the 9250 events between these dates are development data. In the Hub version (``easytpp/gdelt``, 107,836 events as released) times are days since 2022-01-01 at 15-minute resolution, each split is cut into consecutive sequences of 100 events, about 90% of gaps are zero (see :ref:`simultaneous-events` for tie policies), and entity ids group related actor names (the card lists the names under each id). The ``gdelt`` preset uses the predicate as the flat event type and declares the subject and object vocabularies; add ``tie_policy: group`` with ``structured_marks`` and ``set_marks`` to model each timestamp's group of triples.
+- Amazon-text-review (`Shi et al, 2023  <https://arxiv.org/abs/2305.16646>`_). This dataset contains user reviews on Amazon shopping website (from `Amazon Review Data 2018 <https://nijianmo.github.io/amazon/index.html>`_); the released file spans 2006-06-23 to 2018-06-28, mostly 2013-2016. We focused on the most active 2500 users and each user has a sequence of product review events. The type is the category of the product: we selected the most frequently-reviewed 23 categories and grouped all the others into a special OTHER category, ending up with 24 categories in total. Each review event also has a mark which is the actual content of the review. Each of the 2500 sequences is cut into three segments: the events that happened before 2015-08-01 are training data; those after 2016-02-01 are test data; the events between these dates are dev data. Then we have 49,680 training tokens, 7,020 dev tokens, and 13,090 test tokens (46,940 / 6,161 / 12,722 in the Hub version, built from the released file). Same-day reviews carry fractional within-day offsets rather than clock times, and a user's dev and test segments are stored without the earlier history; the dataset card explains both.
 
 
 See the notebook `01_datasets
