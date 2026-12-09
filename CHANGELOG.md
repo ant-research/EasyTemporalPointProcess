@@ -29,6 +29,8 @@
   predicates) are modelled (#205).
 - `forecast()`, `hitting_probability()` and `a_before_b_probability()` accept histories with same-time events
   (non-decreasing times, as kept by `tie_policy: keep`) for every model, not only with the tie head (#206).
+- Groups of structured events: the subject and object heads run on the real elements of the groups only, not on
+  padded slots, so GDELT with `tie_policy: group` (groups of up to 100 triples, 2279 entities) fits in memory (#207).
 - `model_config.set_marks` is rejected at configuration time for WSMTHP, whose loss does not go through the
   shared likelihood (it previously failed only when training started).
 - THP now applies `model_config.use_ln` (a layer norm after each encoder layer, as in SAHP and AttNHP); the setting

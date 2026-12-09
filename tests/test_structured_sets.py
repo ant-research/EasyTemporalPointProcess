@@ -401,3 +401,15 @@ def test_structured_without_set_marks_still_raises(model_config_factory, groups)
     model = build(model_config_factory, 'NHP', set_marks=False)
     with pytest.raises(NotImplementedError, match='set_marks'):
         model.loglike_loss(**groups)
+# ---------------------------------------------------------------- #207: heads run on real elements only
+def test_heads_run_on_real_elements_only(model_config_factory, groups, contract_cpu):
+    model = build(model_config_factory, 'NHP')
+    rows = []
+    handle = model.structured_heads.subject_head.register_forward_hook(
+        lambda module, inputs, output: rows.append(inputs[0].shape[:-1]))
+    model.loglike_loss(**groups)
+    handle.remove()
+    mask = groups['seq_non_pad_mask']
+    real = (groups['set_mask'][:, 1:].bool() & mask[:, 1:, None].bool()).sum().item()
+    padded = groups['set_mask'][:, 1:].numel()
+    assert rows == [torch.Size([real])] and real < padded
