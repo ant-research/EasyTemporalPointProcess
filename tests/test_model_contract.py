@@ -5,7 +5,7 @@ import torch
 from easy_tpp.model import BaseModel
 
 MODELS = ('NHP', 'THP', 'SAHP', 'AttNHP', 'RMTPP', 'FullyNN',
-          'IntensityFree', 'ODETPP', 'S2P2', 'WSMTHP', 'ITHP')
+          'IntensityFree', 'ODETPP', 'S2P2', 'WSMTHP', 'ITHP', 'PromptNHP')
 CHECKS = ('train_step', 'causality', 'path_agreement', 'padding', 'one_step', 'multi_step', 'determinism')
 
 

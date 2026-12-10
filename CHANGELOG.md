@@ -3,6 +3,13 @@
 ## Unreleased
 
 ### Added
+- `PromptNHP` (model id `PromptNHP`): NHP with a retrieval prompt pool, a reimplementation of the prompt mechanism
+  of PromptTPP (Xue et al., NeurIPS 2023, arXiv:2310.04993); `model_config.prompt` (pool size, top-N, prompt
+  length, key-loss weight, refresh period), `freeze_prompts()` / `unfreeze_prompts()`, and the preset
+  `PromptNHP.yaml`. With `pool_size: 0` it equals NHP.
+- `easy_tpp.continual`: `make_tasks` cuts event data into consecutive time windows with a chronological 70/10/20
+  split per task, and `run_stream` trains on the stream (`prompt`, `finetune`, `pretrained`, `retrain`) and reports
+  per-task scores, averages and forgetting.
 - Notebooks: 09 (GDELT and Amazon text reviews) and 10 (probabilistic queries); 06 and 08 show generation and
   forecasting with same-time events and groups. All pin `easy-tpp==0.9.0`.
 

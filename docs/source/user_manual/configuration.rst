@@ -7,7 +7,7 @@ Packaged presets
 ``Config.preset(model, dataset)`` combines a model YAML, a dataset YAML, and
 the shared trainer preset. The supported datasets are ``taxi``, ``taobao``,
 ``amazon``, ``retweet``, and ``stackoverflow``. Model names are case-sensitive;
-see :doc:`/technical/models/index` for the eleven registered IDs.
+see :doc:`/technical/models/index` for the twelve registered IDs.
 
 .. code-block:: python
 

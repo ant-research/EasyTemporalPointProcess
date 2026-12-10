@@ -151,6 +151,36 @@ class StructuredConfig:
 
 
 @dataclass
+class PromptConfig:
+    """model_config.prompt: retrieval prompt pool of PromptNHP (PromptTPP, Xue et al., NeurIPS 2023).
+
+    pool_size=0 (or enabled=False) turns the prompts off: the model is then exactly NHP.
+    """
+    enabled: bool = True
+    pool_size: int = 10  # M: number of (key, prompt) pairs
+    top_n: int = 4  # N: prompts retrieved per event
+    prompt_length: int = 10  # Lp: rows of one prompt (even; the two halves become prompt keys and values)
+    key_loss_weight: float = 0.1  # alpha
+    refresh_every: int = 2  # C: epochs between updates of prompts and keys in a stream (easy_tpp.continual)
+    time_emb_size: Optional[int] = None  # D2, width of the temporal prompt; default model_config.time_emb_size
+
+    def __post_init__(self):
+        if self.pool_size < 0:
+            raise ValueError('model_config.prompt.pool_size must be non-negative')
+        if self.pool_size > 0:
+            if self.top_n < 1:
+                raise ValueError('model_config.prompt.top_n must be a positive integer')
+            if self.prompt_length < 2 or self.prompt_length % 2:
+                raise ValueError('model_config.prompt.prompt_length must be a positive even integer')
+        if not self.key_loss_weight >= 0:
+            raise ValueError('model_config.prompt.key_loss_weight must be a non-negative number')
+        if self.refresh_every < 1:
+            raise ValueError('model_config.prompt.refresh_every must be a positive integer')
+        if self.time_emb_size is not None and self.time_emb_size < 1:
+            raise ValueError('model_config.prompt.time_emb_size must be a positive integer')
+
+
+@dataclass
 class ModelConfig:
     rnn_type: str = 'LSTM'
     hidden_size: int = 32
@@ -185,6 +215,7 @@ class ModelConfig:
     tie_tolerance: float = 0.0  # inter-event times <= tie_tolerance count as ties when tie_head is on
     structured_marks: bool = False  # subject/predicate/object heads and embeddings (see model_config.structured)
     structured: Optional[StructuredConfig] = None
+    prompt: Optional[PromptConfig] = None  # PromptNHP only: retrieval prompt pool
     set_marks: bool = False  # events are groups of flat marks (data tie_policy: group); see model_config.set_distribution
     set_distribution: str = 'count'  # count (multiset, Poisson counts) | bernoulli (set, no repeated marks)
     set_pooling: str = 'mean'  # embedding of a group: mean | sum of its element embeddings
@@ -202,6 +233,10 @@ class ModelConfig:
             raise ValueError('model_config.tie_tolerance must be a non-negative number')
         if self.tie_head and self.model_id not in (None, 'IntensityFree'):
             raise ValueError(f"model_config.tie_head is only supported by IntensityFree, not {self.model_id!r}")
+        if self.model_id == 'PromptNHP':
+            for name in ('structured_marks', 'set_marks'):
+                if getattr(self, name):
+                    raise ValueError(f'model_config.{name} is not supported by PromptNHP')
         if self.structured_marks and self.model_id == 'S2P2':
             raise ValueError('model_config.structured_marks is not supported by S2P2 (it has no mark embedding)')
 
@@ -225,7 +260,7 @@ def validate(schema, values, section):
         raise ValueError(f'Invalid value for {section}: expected a mapping, got {type(values).__name__}')
     values = {} if values is None else dict(values)
     nested = {DataConfig: {'data_specs': DataSpecs, 'specs': DataSpecs},
-              ModelConfig: {'thinning': ThinningConfig, 'structured': StructuredConfig}}.get(schema, {})
+              ModelConfig: {'thinning': ThinningConfig, 'structured': StructuredConfig, 'prompt': PromptConfig}}.get(schema, {})
     known = {item.name for item in fields(schema)}
     result = OmegaConf.structured(schema)
     for key, value in values.items():
@@ -243,6 +278,6 @@ def validate(schema, values, section):
         except OmegaConfBaseException as exc:
             raise ValueError(f'Invalid value for {section}.{key}: {exc}') from exc
     validated = OmegaConf.to_container(result, resolve=True)
-    if schema in (TrainerConfig, ThinningConfig, StructuredConfig, ModelConfig, DataConfig, DataSpecs):
+    if schema in (TrainerConfig, ThinningConfig, StructuredConfig, PromptConfig, ModelConfig, DataConfig, DataSpecs):
         schema(**validated)
     return validated

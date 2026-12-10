@@ -672,9 +672,12 @@ class BaseModel(nn.Module):
         model_id = model_config.model_id
         validate_model_id(model_id)
 
-        for subclass in BaseModel.__subclasses__():
+        pending = list(BaseModel.__subclasses__())  # includes models derived from other models
+        while pending:
+            subclass = pending.pop(0)
             if subclass.__name__ == model_id:
                 return subclass(model_config)
+            pending.extend(subclass.__subclasses__())
 
         raise RuntimeError('No model named ' + model_id)
 
