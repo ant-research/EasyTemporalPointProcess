@@ -50,7 +50,8 @@ The shared preset caps training at 100 epochs and sets
 ``trainer_config.early_stopping_patience: 10``. The patience counts validation
 checks without improvement in validation log-likelihood, not training
 epochs. ``valid_freq`` controls validation frequency. The standard runner saves
-the best validation checkpoint. Set patience to ``null`` to disable early
+the best validation checkpoint and, at the end of ``train()``, restores its weights in memory, so a following
+``evaluate()`` scores the selected model (``trainer_config.restore_best: false`` keeps the last epoch instead). Set patience to ``null`` to disable early
 stopping; the bare trainer schema defaults to disabled.
 
 .. literalinclude:: ../../../easy_tpp/configs/trainer/default.yaml
