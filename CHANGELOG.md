@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.10.1
+
+Stabilisation release: fixes from a code review (AttNHP with structured and set marks, best weights after
+training, log-likelihood units with rescaled time, baselines, checkpoint loading, small robustness fixes), an
+opt-in RMTPP time input, and last-epoch selection for streaming evaluation. Behaviour changes: `train()` now
+ends with the best validation weights; with `rescale_time` the reported log-likelihood is in original time
+units; mismatching checkpoints raise instead of loading partly.
 
 ### Added
 - `model_config.rmtpp_time_input`: RMTPP can feed its RNN the inter-event time (`dtime`) or `log(1 + dtime)`
