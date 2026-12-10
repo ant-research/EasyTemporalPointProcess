@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
+import torch
 
 from easy_tpp.runner.tpp_runner import TPPRunner
 from easy_tpp.utils import RunnerPhase
@@ -61,7 +62,7 @@ def _run_early_stopping(patience, valid_freq, expected_epochs, validation_values
                                            early_stopping_patience=patience,
                                            **({} if unit is None else {'early_stopping_unit': unit})),
             base_config=SimpleNamespace(specs={'saved_model_dir': 'unused'})),
-        model_wrapper=Mock(), metrics_tracker=tracker,
+        model=torch.nn.Linear(1, 1), model_wrapper=Mock(), metrics_tracker=tracker,
         run_one_epoch=Mock(side_effect=run_one_epoch), _save_model=Mock())
     with patch('easy_tpp.runner.tpp_runner.logger.info') as info:
         TPPRunner._train_model(runner, train_loader, valid_loader)
@@ -133,3 +134,44 @@ def test_epoch_gradient_norm_metrics_and_batch_context(clip_norm, phase, use_tor
         if use_torch and phase == RunnerPhase.TRAIN:
             expected.update(epoch=epoch, batch_index=batch_index)
         assert call.kwargs == expected
+
+
+@pytest.mark.parametrize('restore_best, kept', [(True, 1.), (False, 4.)])
+def test_train_restores_the_best_validation_weights(restore_best, kept):
+    """#231: after training, the model in memory holds the weights of the best validation epoch (here epoch 1 of
+    5), matching the saved checkpoint; restore_best=False keeps the last epoch."""
+    model = torch.nn.Linear(1, 1, bias=False)
+    with torch.no_grad():
+        model.weight.zero_()
+    valid = iter([-5., -1., -3., -4., -6.])
+    tracker = SimpleNamespace(current_best={'loglike': float('-inf')}, episode_best=None)
+
+    def update_best(metric, value, epoch):
+        if value > tracker.current_best[metric]:
+            tracker.current_best[metric], tracker.episode_best = value, epoch
+            return True
+        return False
+    tracker.update_best = update_best
+    train_loader, valid_loader = object(), object()
+
+    def run_one_epoch(loader, phase, epoch=None):
+        if loader is train_loader:
+            with torch.no_grad():
+                model.weight.fill_(float(epoch))  # the weight records the epoch
+            return {'loglike': -10.}
+        return {'loglike': next(valid)}
+
+    runner = SimpleNamespace(
+        runner_config=SimpleNamespace(
+            trainer_config=SimpleNamespace(max_epoch=5, valid_freq=1, early_stopping_patience=None,
+                                           restore_best=restore_best),
+            base_config=SimpleNamespace(specs={'saved_model_dir': 'unused'})),
+        model=model, model_wrapper=Mock(), metrics_tracker=tracker, run_one_epoch=run_one_epoch,
+        _save_model=Mock())
+    TPPRunner._train_model(runner, train_loader, valid_loader)
+    assert model.weight.item() == kept
+
+
+def test_restore_best_defaults_to_true():
+    from easy_tpp.config_factory.schema import TrainerConfig
+    assert TrainerConfig().restore_best is True

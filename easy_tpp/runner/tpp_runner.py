@@ -1,4 +1,5 @@
 from collections import OrderedDict
+import copy
 import json
 from pathlib import Path
 
@@ -113,6 +114,8 @@ class TPPRunner(Runner):
         unit = getattr(self.runner_config.trainer_config, 'early_stopping_unit', 'validations')
         validations_without_improvement = 0
         last_improvement_epoch = -1
+        restore_best = getattr(self.runner_config.trainer_config, 'restore_best', True)
+        best_state, best_epoch = None, None
         for i in range(self.runner_config.trainer_config.max_epoch):
             train_metrics = self.run_one_epoch(train_loader, RunnerPhase.TRAIN, epoch=i)
 
@@ -140,6 +143,8 @@ class TPPRunner(Runner):
                     last_improvement_epoch = i
                     message_valid += f", best updated at this epoch"
                     self._save_model(self.runner_config.base_config.specs['saved_model_dir'])
+                    if restore_best:
+                        best_state, best_epoch = copy.deepcopy(self.model.state_dict()), i
 
                 if test_loader is not None:
                     test_metrics = self.run_one_epoch(test_loader, RunnerPhase.VALIDATE)
@@ -162,6 +167,10 @@ class TPPRunner(Runner):
                     break
 
         self.model_wrapper.close_summary()
+        if best_state is not None:
+            # the saved checkpoint and the model in memory are then the same model
+            self.model.load_state_dict(best_state)
+            logger.info(f'Restored the weights of the best validation epoch ({best_epoch}).')
 
         return
 

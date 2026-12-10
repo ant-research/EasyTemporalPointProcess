@@ -90,6 +90,7 @@ class TrainerConfig:
     use_tfb: bool = False
     metrics: Optional[List[str]] = field(default_factory=lambda: ['acc', 'rmse'])
     report_baselines: bool = False  # add training-split baselines to evaluation output
+    restore_best: bool = True  # after train(), keep the weights of the best validation epoch (False: last epoch)
 
     def __post_init__(self):
         if self.early_stopping_unit not in ('validations', 'epochs'):
