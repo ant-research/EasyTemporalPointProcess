@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Added
+- `model_config.rmtpp_time_input`: RMTPP can feed its RNN the inter-event time (`dtime`) or `log(1 + dtime)`
+  instead of the absolute time (`time`, the default and earlier behaviour), which makes it invariant to shifting
+  all times (#235).
 - `run_stream(..., selection='last')` keeps each task's last-epoch weights instead of the best validation
   epoch (`best_valid`, the default); useful when validation parts are not representative, e.g. on GDELT.
 
