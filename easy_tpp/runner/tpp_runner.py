@@ -351,8 +351,9 @@ class TPPRunner(Runner):
             from easy_tpp.default_registers.register_metrics import RANKING_METRICS
             names = [name for name in self.runner_config.trainer_config.metrics if name in RANKING_METRICS]
             metrics_dict.update(MetricsHelper.get_metrics_callback_from_names(names)(None, None, ranks=ranks))
-            if with_baselines:
-                metrics_dict['baselines'] = self._baseline_metrics(epoch_label, epoch_mask)
+        if with_baselines and label_exists:
+            # constant training-split predictors scored at the same positions as the model (#233)
+            metrics_dict['baselines'] = self._baseline_metrics(epoch_label, epoch_mask)
 
         if phase == RunnerPhase.PREDICT:
             metrics_dict.update({'pred': epoch_pred, 'label': epoch_label})

@@ -186,3 +186,18 @@ def test_evaluate_split(tmp_path):
     assert runner.evaluate(split='train')['num_events'] == 2 * 2
     with pytest.raises(ValueError, match='split'):
         runner.evaluate(split='holdout')
+
+
+def test_evaluate_reports_baselines(tmp_path):
+    """#233: report_baselines adds the baselines to evaluate() with the usual rmse/acc metrics."""
+    from easy_tpp.config_factory.model_config import ThinningConfig
+    config = tiny_runner_config(tmp_path)
+    config.model_config.thinning = ThinningConfig(num_sample=2, num_exp=8, over_sample_rate=2,
+                                                  num_samples_boundary=3, dtime_max=3., num_step_gen=1)
+    config.trainer_config.metrics = ['acc', 'rmse']
+    config.trainer_config.report_baselines = True
+    result = Runner.build_from_config(config).evaluate()
+    assert 'rmse' in result  # predictions are made
+    assert set(result['baselines']) == {'train_mean', 'train_median', 'train_mode_type'}
+    assert result['baselines']['train_mean']['rmse'] >= 0
+    assert 0 <= result['baselines']['train_mode_type']['acc'] <= 1
