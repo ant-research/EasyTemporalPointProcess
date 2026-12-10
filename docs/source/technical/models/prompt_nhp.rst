@@ -78,7 +78,11 @@ Taobao and Amazon and 6 for StackOverflow) with a chronological 70/10/20 split o
 ``run_stream(config, tasks, mode)`` trains on the stream with ``prompt`` (PromptNHP), ``finetune`` (NHP, sequential),
 ``pretrained`` (first task only) or ``retrain`` (from scratch per task). It reports the test scores of every task right
 after it is trained and with the final model, their averages, and the forgetting (score after the task minus score
-of the final model).
+of the final model). Each task keeps the weights of its best validation epoch, or with
+``run_stream(..., selection='last')`` those of its last epoch. The latter is safer when a task's validation part is
+not representative of its test part: on bursty data such as GDELT, where a short validation stretch can consist almost
+entirely of same-time events, selecting on it favours models that put nearly all their intensity on very short gaps,
+and PromptNHP, which can fit such sharp rates more easily than NHP, is affected most.
 
 Tasks are time windows, so the data need a common calendar time across sequences. The Hub datasets
 ``easytpp/taobao``, ``easytpp/amazon`` and ``easytpp/stackoverflow`` count each sequence's time from its own first
