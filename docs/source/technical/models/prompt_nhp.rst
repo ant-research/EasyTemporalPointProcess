@@ -80,6 +80,37 @@ Taobao and Amazon and 6 for StackOverflow) with a chronological 70/10/20 split o
 after it is trained and with the final model, their averages, and the forgetting (score after the task minus score
 of the final model).
 
+Tasks are time windows, so the data need a common calendar time across sequences. The Hub datasets
+``easytpp/taobao``, ``easytpp/amazon`` and ``easytpp/stackoverflow`` count each sequence's time from its own first
+event, so windows over them are not periods of a stream. Two streams with calendar time are on the Hub, with one
+configuration per task: `easytpp/amazon_text_stream <https://huggingface.co/datasets/easytpp/amazon_text_stream>`_
+(10 half-year tasks, 2013-2017) and `easytpp/gdelt_stream <https://huggingface.co/datasets/easytpp/gdelt_stream>`_
+(10 windows of about three weeks in 2022).
+
+Behaviour in a drifting stream
+------------------------------
+
+What to expect, from a synthetic stream whose generating Hawkes process changes from task to task (the dominant,
+self-exciting event type rotates every task), trained in every mode:
+
+* Every mode that keeps training forgets: after the last task, its scores on earlier tasks are well below the scores
+  it had right after training on them. ``retrain`` forgets most, then ``finetune``.
+* With enough data and epochs per task, ``prompt`` (PromptNHP) forgets less than ``finetune`` and ends with a
+  better average over all tasks, but the reduction is modest and varies with the seed. With little data or few
+  epochs (as in the notebook's Colab budget) the prompts are not trained enough and ``prompt`` can forget as much as
+  ``finetune`` or more. All parameters keep training on later tasks (as in the paper's algorithm), so the shared LSTM
+  and intensity layer still drift; only the retrieved prompts carry task-specific information.
+* ``pretrained`` (trained on the first task only) does not forget by construction; when the regimes differ strongly
+  it can have the best average over all tasks after the stream, although it fits every later task worse when that
+  task arrives. Which mode is preferable depends on whether recent tasks or all tasks matter.
+* Freezing the LSTM and the intensity layer after the first task (training only the prompt pool and the prompt
+  attention) did not reduce forgetting consistently: the shared prompt-attention projections drift in the same way.
+  It is therefore not offered as a mode.
+
+The notebook below runs the comparison on a small stream; at its default (Colab) budget the differences between
+``prompt`` and ``finetune`` are within seed noise.
+See the notebook: `Learn from a stream of tasks with PromptTPP <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/11_streaming_prompt_tpp.ipynb>`__ (`Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/11_streaming_prompt_tpp.ipynb>`__).
+
 Reference
 ---------
 

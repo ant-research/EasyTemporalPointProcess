@@ -107,6 +107,10 @@ Prediction and forecasting
      - Hitting-time and A-before-B queries by importance sampling: exact checks, variance against path counting, and an Amazon example.
      - `Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/10_probabilistic_queries.ipynb>`__
      - `GitHub <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/10_probabilistic_queries.ipynb>`__
+   * - **Learn from a stream of tasks with PromptTPP**
+     - Streaming (continual) evaluation: time-window tasks, PromptNHP vs fine-tuning, forgetting, and the Hub stream easytpp/amazon_text_stream.
+     - `Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/11_streaming_prompt_tpp.ipynb>`__
+     - `GitHub <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/11_streaming_prompt_tpp.ipynb>`__
 
 Models
 ------

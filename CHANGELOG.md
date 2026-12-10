@@ -7,6 +7,8 @@ train on time-window tasks and measure forgetting, calendar-time streams of GDEL
 and `time_split` for data with same-time events.
 
 ### Added
+- Notebook 11 (streaming evaluation with PromptNHP); the PromptNHP page describes its behaviour in a drifting
+  stream and the calendar-time Hub streams `easytpp/amazon_text_stream` and `easytpp/gdelt_stream`.
 - `PromptNHP` (model id `PromptNHP`): NHP with a retrieval prompt pool, a reimplementation of the prompt mechanism
   of PromptTPP (Xue et al., NeurIPS 2023, arXiv:2310.04993); `model_config.prompt` (pool size, top-N, prompt
   length, key-loss weight, refresh period), `freeze_prompts()` / `unfreeze_prompts()`, and the preset
