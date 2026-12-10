@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.10.0
+
+Streaming (continual) learning: PromptNHP, a reimplementation of PromptTPP on NHP, the `easy_tpp.continual` tools to
+train on time-window tasks and measure forgetting, calendar-time streams of GDELT and Amazon text reviews on the Hub,
+and `time_split` for data with same-time events.
 
 ### Added
 - `PromptNHP` (model id `PromptNHP`): NHP with a retrieval prompt pool, a reimplementation of the prompt mechanism
@@ -10,8 +14,13 @@
 - `easy_tpp.continual`: `make_tasks` cuts event data into consecutive time windows with a chronological 70/10/20
   split per task, and `run_stream` trains on the stream (`prompt`, `finetune`, `pretrained`, `retrain`) and reports
   per-task scores, averages and forgetting.
+- Datasets: `easytpp/amazon_text_stream` (10 half-year tasks, 2013-2017) and `easytpp/gdelt_stream` (10 windows of
+  about three weeks in 2022) on the Hugging Face Hub, one configuration per task.
 - Notebooks: 09 (GDELT and Amazon text reviews) and 10 (probabilistic queries); 06 and 08 show generation and
   forecasting with same-time events and groups. All pin `easy-tpp==0.9.0`.
+
+### Changed
+- Model lookup by `model_id` also finds models derived from other models (e.g. `PromptNHP`, a subclass of NHP).
 
 ### Fixed
 - `time_split` (and `easy_tpp.continual.make_tasks`) accept sequences with same-time events; events at one time
