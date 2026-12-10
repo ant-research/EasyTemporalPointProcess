@@ -154,6 +154,8 @@ class TimeShiftedPositionalEncoding(nn.Module):
 
     def __init__(self, d_model, max_len=5000, device='cpu'):
         super().__init__()
+        if d_model % 2:
+            raise ValueError(f'the SAHP time-shifted positional encoding needs an even hidden size, got {d_model}')
         # [max_len, 1]
         position = torch.arange(0, max_len, device=device).float().unsqueeze(1)
         # [model_dim //2 ]
@@ -182,7 +184,10 @@ class TimeShiftedPositionalEncoding(nn.Module):
         else:
             length = x.size(0)
 
-        arc = (self.position[:length] * self.div_term).unsqueeze(0)
+        # positions beyond the precomputed table (long generated histories) are computed directly
+        position = self.position[:length] if length <= self.position.shape[0] else \
+            torch.arange(length, device=self.div_term.device, dtype=self.position.dtype)[:, None]
+        arc = (position * self.div_term).unsqueeze(0)
 
         pe_sin = torch.sin(arc + phi)
         pe_cos = torch.cos(arc + phi)

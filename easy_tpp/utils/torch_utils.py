@@ -27,14 +27,14 @@ def set_device(gpu=-1):
     Args:
         gpu (int, optional): num of GPU to use. Defaults to -1 (not use GPU, i.e., use CPU).
     """
+    if gpu >= 0 and torch.cuda.is_available():
+        return torch.device("cuda:" + str(gpu))
+    if gpu >= 0 and is_torch_mps_available():
+        return torch.device("mps")
     if gpu >= 0:
-        if torch.cuda.is_available():
-            device = torch.device("cuda:" + str(gpu))
-        elif is_torch_mps_available():
-            device = torch.device("mps")
-    else:
-        device = torch.device("cpu")
-    return device
+        from easy_tpp.utils.log_utils import default_logger
+        default_logger.warning(f'gpu={gpu} was requested but neither CUDA nor MPS is available; using the CPU.')
+    return torch.device("cpu")
 
 
 def set_optimizer(optimizer, params, lr):

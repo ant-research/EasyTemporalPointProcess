@@ -10,6 +10,9 @@
   epoch (`best_valid`, the default); useful when validation parts are not representative, e.g. on GDELT.
 
 ### Fixed
+- Robustness (#236): `gpu >= 0` without CUDA or MPS falls back to the CPU with a warning; SAHP's positional
+  encoding works beyond 5000 events and rejects odd hidden sizes clearly; IntensityFree with `tie_head` scores
+  gaps below 1e-5 exactly; right truncation warns when it drops scored events.
 - Restoring a checkpoint maps it to the configured device (GPU checkpoints load on CPU) and raises with the key
   names when it does not match the configured model, instead of silently leaving those weights at their
   initial values (#234).
