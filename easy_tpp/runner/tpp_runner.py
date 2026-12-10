@@ -1,6 +1,7 @@
 from collections import OrderedDict
 import copy
 import json
+import math
 from pathlib import Path
 
 import numpy as np
@@ -9,6 +10,15 @@ from easy_tpp.runner.base_runner import Runner
 from easy_tpp.utils import RunnerPhase, logger, MetricsHelper, MetricsTracker, concat_element, save_pickle
 from easy_tpp.utils.const import Backend, PredOutputIndex
 from easy_tpp.utils.metrics import compute_baseline_stats
+
+
+
+def input_time_scale(data_loader):
+    """The scale the data loader divided event times by, or None when times are not rescaled."""
+    scale = getattr(data_loader, 'time_scale', None)
+    if data_loader is None or not getattr(data_loader, 'rescale_time', False) or scale is None or scale == 1:
+        return None
+    return float(scale)
 
 
 @Runner.register(name='std_tpp')
@@ -301,7 +311,14 @@ class TPPRunner(Runner):
             # per-event likelihood is undefined for such an entire epoch.
             avg_loss = total_loss / total_num_event if total_num_event else float('nan')
 
-            metrics_dict.update({'loglike': -avg_loss, 'num_events': total_num_event})
+            loglike = -avg_loss
+            time_scale = input_time_scale(getattr(self, '_data_loader', None))
+            if time_scale is not None:
+                # the model saw times divided by time_scale: a density per rescaled unit is time_scale times the
+                # density per original unit, so report the log-likelihood per event in original units (#232)
+                metrics_dict['loglike_rescaled'] = loglike
+                loglike = loglike - math.log(time_scale)
+            metrics_dict.update({'loglike': loglike, 'num_events': total_num_event})
             if track_grad_norm:
                 metrics_dict['grad_norm_max'] = grad_norm_max
                 logger.info(f'[ Epoch {epoch} (train) ]: grad_norm_max={grad_norm_max:.6g} (before clipping)')

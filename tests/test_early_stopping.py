@@ -1,4 +1,5 @@
 """Training budget checks without model construction or data loading."""
+import math
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -175,3 +176,17 @@ def test_train_restores_the_best_validation_weights(restore_best, kept):
 def test_restore_best_defaults_to_true():
     from easy_tpp.config_factory.schema import TrainerConfig
     assert TrainerConfig().restore_best is True
+
+@pytest.mark.parametrize('rescale, scale, expected', [(False, 10., -2.), (True, 10., -2. - math.log(10.)),
+                                                      (True, None, -2.), (True, 1., -2.)])
+def test_loglike_is_reported_in_original_time_units(rescale, scale, expected):
+    """#232: with rescale_time, the log-likelihood per event is converted to original time units."""
+    wrapper = SimpleNamespace(run_batch=Mock(return_value=(4., 2, (None, None), (None, None), (None,))))
+    runner = SimpleNamespace(
+        use_torch=True,
+        runner_config=SimpleNamespace(trainer_config=SimpleNamespace(grad_clip_norm=None),
+                                      data_config=SimpleNamespace(data_specs=SimpleNamespace(pad_token_id=0))),
+        model_wrapper=wrapper, _data_loader=SimpleNamespace(rescale_time=rescale, time_scale=scale))
+    result = TPPRunner.run_one_epoch(runner, [{}], RunnerPhase.VALIDATE)
+    assert result['loglike'] == pytest.approx(expected)
+    assert ('loglike_rescaled' in result) == (expected != -2.)

@@ -466,7 +466,10 @@ inter-event times are divided by a single scale:
   approximately 1.
 
 Time predictions and their labels are converted back to the original units
-before metrics such as RMSE are computed. The resolved divisor is also copied
+before metrics such as RMSE are computed, and the reported log-likelihood per
+event is converted too (it is ``log(time_scale)`` lower than in the rescaled
+units, reported as ``loglike_rescaled``), so runs with and without rescaling
+are comparable. The resolved divisor is also copied
 to ``model_config.time_scale`` so the model configuration used by the run
 retains the scale. Training reads training data to compute inter-event statistics. Evaluation
 and generation can restore statistics and the time scale from a checkpoint
