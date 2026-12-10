@@ -309,3 +309,26 @@ def test_evaluate_empty_scored_epoch(tmp_path, local_datasets):
     metrics = runner.evaluate()
     assert metrics['num_events'] == 0
     assert math.isnan(metrics['loglike'])
+
+
+def test_time_split_accepts_same_time_events():
+    """Data kept with tie_policy keep (#225): ties are allowed and never separated by a split boundary."""
+    tied = {'dim_process': 3, 'time_since_start': [0., 1., 2., 2., 2., 3., 4.],
+            'time_since_last_event': [0., 1., 1., 0., 0., 1., 1.], 'type_event': [0, 1, 2, 0, 1, 2, 0]}
+    splits = time_split([tied], 2., 3.5)
+    train, valid, test = (splits[s][0] for s in ('train', 'valid', 'test'))
+    assert train['time_since_start'] == [0., 1.]
+    # the three events at t = 2 are all in the validation period (2 <= t < 3.5)
+    assert valid['time_since_start'] == [0., 1., 2., 2., 2., 3.]
+    assert valid['score_mask'] == [False, False, True, True, True, True]
+    assert test['score_mask'][-1] and test['time_since_start'][-1] == 4.
+    decreasing = dict(tied, time_since_start=[0., 2., 1., 3., 4., 5., 6.])
+    with pytest.raises(ValueError, match='non-decreasing'):
+        time_split([decreasing], 2., 3.5)
+
+
+def test_simulation_events_stay_strict():
+    from easy_tpp.simulation.base import events
+    with pytest.raises(ValueError, match='strictly increasing'):
+        events([0., 1., 1.], [0, 0, 0], 1)
+    assert events([0., 1., 1.], [0, 0, 0], 1, allow_ties=True)[0].tolist() == [0., 1., 1.]

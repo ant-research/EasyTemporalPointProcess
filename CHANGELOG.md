@@ -13,6 +13,10 @@
 - Notebooks: 09 (GDELT and Amazon text reviews) and 10 (probabilistic queries); 06 and 08 show generation and
   forecasting with same-time events and groups. All pin `easy-tpp==0.9.0`.
 
+### Fixed
+- `time_split` (and `easy_tpp.continual.make_tasks`) accept sequences with same-time events; events at one time
+  always fall in the same split (#225).
+
 ## 0.9.0
 
 Prediction with simultaneous events and new real-world data: multi-step generation and `forecast()` for set-valued

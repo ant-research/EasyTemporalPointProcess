@@ -12,14 +12,16 @@ def vector(value, name):
     return value
 
 
-def events(times, types, num_types, t_end=None):
+def events(times, types, num_types, t_end=None, allow_ties=False):
+    """Validate one sequence; with ``allow_ties`` same-time events (non-decreasing times) are accepted."""
     times = np.asarray(times, dtype=float)
     types = np.asarray(types)
     if times.ndim != 1 or types.shape != times.shape:
         raise ValueError('times and types must be equally sized vectors')
-    if (not np.all(np.isfinite(times)) or np.any(times < 0)
-            or np.any(np.diff(times) <= 0)):
-        raise ValueError('times must be finite, nonnegative and strictly increasing')
+    decreasing = np.diff(times) < 0 if allow_ties else np.diff(times) <= 0
+    if not np.all(np.isfinite(times)) or np.any(times < 0) or np.any(decreasing):
+        raise ValueError('times must be finite, nonnegative and '
+                         + ('non-decreasing' if allow_ties else 'strictly increasing'))
     if (not np.all(np.isfinite(types)) or np.any(types != np.floor(types))
             or np.any(types < 0) or np.any(types >= num_types)):
         raise ValueError('types must be integer indices in [0, K)')
