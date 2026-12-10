@@ -1,13 +1,15 @@
 """Streaming tasks and the continual training protocol."""
 import math
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
+import torch
 
 from easy_tpp.config_factory import RunnerConfig
 from easy_tpp.continual import MODES, make_tasks, run_stream
 from easy_tpp.model import PromptNHP
-from easy_tpp.utils import logger
+from easy_tpp.utils import RunnerPhase, logger
 
 
 def record(times, types, num_types=3):
@@ -149,3 +151,46 @@ def test_make_tasks_with_same_time_events():
            'time_since_last_event': [0., 0.5, 0., 1., 1., 0., 1., 0.4], 'type_event': [0, 1, 0, 1, 0, 1, 0, 1]}
     tasks = make_tasks([rec, dict(rec)], 2)
     assert len(tasks) == 2 and all(task['test'] for task in tasks)
+
+
+class _CountingModel(torch.nn.Module):
+    """A model whose single weight counts the training epochs."""
+    def __init__(self):
+        super().__init__()
+        self.weight = torch.nn.Parameter(torch.zeros(()))
+
+
+def _fake_runner(max_epoch, valid_loglikes):
+    model, calls = _CountingModel(), []
+
+    def run_one_epoch(loader, phase, epoch=None):
+        calls.append(phase)
+        if phase == RunnerPhase.TRAIN:
+            with torch.no_grad():
+                model.weight += 1
+            return {}
+        return {'loglike': valid_loglikes[sum(c == RunnerPhase.TRAIN for c in calls) - 1]}
+    loaders = SimpleNamespace(train_loader=lambda: 'train', valid_loader=lambda: 'valid')
+    runner = SimpleNamespace(model=model, _data_loader=loaders, run_one_epoch=run_one_epoch,
+                             runner_config=SimpleNamespace(trainer_config=SimpleNamespace(max_epoch=max_epoch,
+                                                                                          valid_freq=1)))
+    return runner, calls
+
+
+@pytest.mark.parametrize('selection, kept, validations', [('best_valid', 1, 4), ('last', 4, 0)])
+def test_train_task_selection(selection, kept, validations):
+    """best_valid restores the best validation epoch (here the first); last keeps the last epoch, never validates."""
+    from easy_tpp.continual import _train_task
+    runner, calls = _fake_runner(4, [0.5, 0.1, -1.0, -2.0])
+    best = _train_task(runner, 'finetune', first_task=True, selection=selection)
+    assert runner.model.weight.item() == kept
+    assert sum(c == RunnerPhase.VALIDATE for c in calls) == validations
+    assert (best == 0.5) if selection == 'best_valid' else math.isnan(best)
+
+
+def test_run_stream_last_epoch_selection(stream_config, stream_tasks):
+    result = run_stream(stream_config, stream_tasks, 'finetune', selection='last')
+    assert result['selection'] == 'last' and len(result['tasks']) == 2
+    assert all(math.isfinite(r['final']['loglike']) for r in result['tasks'])
+    with pytest.raises(ValueError, match='selection'):
+        run_stream(stream_config, stream_tasks, 'finetune', selection='best')

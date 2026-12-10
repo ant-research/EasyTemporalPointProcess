@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `run_stream(..., selection='last')` keeps each task's last-epoch weights instead of the best validation
+  epoch (`best_valid`, the default); useful when validation parts are not representative, e.g. on GDELT.
+
 ## 0.10.0
 
 Streaming (continual) learning: PromptNHP, a reimplementation of PromptTPP on NHP, the `easy_tpp.continual` tools to

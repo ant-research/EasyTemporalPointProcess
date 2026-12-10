@@ -20,6 +20,7 @@ from easy_tpp.preprocess.time_split import time_split
 from easy_tpp.utils import RunnerPhase, logger
 
 MODES = ('prompt', 'finetune', 'pretrained', 'retrain')
+SELECTIONS = ('best_valid', 'last')
 METRICS = ('loglike', 'rmse', 'acc')
 
 
@@ -102,8 +103,9 @@ def _task_config(config, mode, paths, base_dir):
     return RunnerConfig.parse_from_yaml_config(raw, direct_parse=True)
 
 
-def _train_task(runner, mode, first_task):
-    """Train one task; keep the weights of the best validation epoch. Returns the best validation loglike."""
+def _train_task(runner, mode, first_task, selection='best_valid'):
+    """Train one task and keep the weights of the best validation epoch (``best_valid``) or of the last epoch
+    (``last``, no validation). Returns the best validation loglike (NaN for ``last``)."""
     model, trainer = runner.model, runner.runner_config.trainer_config
     train_loader, valid_loader = runner._data_loader.train_loader(), runner._data_loader.valid_loader()
     async_prompts = mode == 'prompt' and not first_task and model.prompts_enabled
@@ -113,7 +115,7 @@ def _train_task(runner, mode, first_task):
             # Alg. 1 of the paper: prompts and keys are refreshed every C epochs, the rest is trained every epoch
             (model.unfreeze_prompts if epoch % model.refresh_every == 0 else model.freeze_prompts)()
         runner.run_one_epoch(train_loader, RunnerPhase.TRAIN, epoch=epoch)
-        if epoch % trainer.valid_freq == 0:
+        if selection == 'best_valid' and epoch % trainer.valid_freq == 0:
             loglike = runner.run_one_epoch(valid_loader, RunnerPhase.VALIDATE)['loglike']
             if best_state is None or (not math.isnan(loglike) and (math.isnan(best) or loglike > best)):
                 best, best_state = loglike, copy.deepcopy(model.state_dict())
@@ -121,7 +123,7 @@ def _train_task(runner, mode, first_task):
         model.unfreeze_prompts()
     if best_state is not None:
         model.load_state_dict(best_state)
-    return best
+    return best if selection == 'best_valid' else math.nan
 
 
 def _scores(metrics):
@@ -132,7 +134,7 @@ def _mean(rows):
     return {name: sum(r[name] for r in rows) / len(rows) for name in rows[0]} if rows else {}
 
 
-def run_stream(config, tasks, mode):
+def run_stream(config, tasks, mode, selection='best_valid'):
     """Train on a stream of tasks and measure forgetting.
 
     Args:
@@ -140,6 +142,10 @@ def run_stream(config, tasks, mode):
             replaced by the tasks. For ``prompt`` the model is PromptNHP (with ``model_config.prompt``), otherwise NHP.
         tasks (list): the output of ``make_tasks``.
         mode (str): ``prompt``, ``finetune``, ``pretrained`` or ``retrain``.
+        selection (str): which weights a task's training keeps: ``best_valid`` (the epoch with the best validation
+            log-likelihood) or ``last`` (the last epoch). Prefer ``last`` when the validation part of a task is not
+            representative of its test part, e.g. a short burst of same-time events: selecting on it can pick an
+            overconfident model.
 
     Returns:
         dict: ``tasks`` (per task: ``when_trained`` = test scores of the task right after its training,
@@ -151,6 +157,8 @@ def run_stream(config, tasks, mode):
     from easy_tpp.runner import Runner
     if mode not in MODES:
         raise ValueError(f'mode must be one of {MODES}, not {mode!r}')
+    if selection not in SELECTIONS:
+        raise ValueError(f'selection must be one of {SELECTIONS}, not {selection!r}')
     if not tasks:
         raise ValueError('run_stream needs at least one task')
     original_handlers = set(logger.handlers)
@@ -166,7 +174,7 @@ def run_stream(config, tasks, mode):
                 if state is not None and mode != 'retrain':
                     runner.model.load_state_dict(state)
                 if train:
-                    _train_task(runner, mode, first_task=index == 0 or mode == 'retrain')
+                    _train_task(runner, mode, first_task=index == 0 or mode == 'retrain', selection=selection)
                     state = copy.deepcopy(runner.model.state_dict())
                 when_trained.append(_scores(runner.evaluate(split='test')))
             final = [when_trained[-1]]
@@ -181,6 +189,6 @@ def run_stream(config, tasks, mode):
     for before, after in zip(when_trained, final):
         rows.append({'when_trained': before, 'final': after,
                      'forgetting': {name: before[name] - after[name] for name in before if name in after}})
-    return {'mode': mode, 'tasks': rows,
+    return {'mode': mode, 'selection': selection, 'tasks': rows,
             'average': {'when_trained': _mean(when_trained), 'final': _mean(final)},
             'forgetting': _mean([r['forgetting'] for r in rows])}
