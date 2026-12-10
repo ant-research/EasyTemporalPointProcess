@@ -7,6 +7,9 @@
   epoch (`best_valid`, the default); useful when validation parts are not representative, e.g. on GDELT.
 
 ### Fixed
+- Restoring a checkpoint maps it to the configured device (GPU checkpoints load on CPU) and raises with the key
+  names when it does not match the configured model, instead of silently leaving those weights at their
+  initial values (#234).
 - `trainer_config.report_baselines` adds the training-split baselines to `evaluate()` with the usual metrics;
   before, it only acted with ranking-only metrics (#233).
 - AttNHP with `structured_marks` or `set_marks`: intensities at sample times (the likelihood's integral term,

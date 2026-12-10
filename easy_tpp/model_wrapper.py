@@ -64,7 +64,16 @@ class ModelWrapper:
             ckpt_dir (str): path for the checkpoint.
         """
 
-        self.model.load_state_dict(torch.load(ckpt_dir), strict=False)
+        # map to this wrapper's device, so GPU checkpoints load on CPU; a checkpoint must match the configured
+        # model (older IntensityFree checkpoints are completed by the model's own load hook)
+        state = torch.load(ckpt_dir, map_location=self.device)
+        result = self.model.load_state_dict(state, strict=False)
+        if result.missing_keys or result.unexpected_keys:
+            raise ValueError(
+                f'checkpoint {ckpt_dir} does not match the configured {type(self.model).__name__}: '
+                f'missing keys {list(result.missing_keys)}, unexpected keys {list(result.unexpected_keys)}. '
+                'Check model_id and model_config (e.g. use_ln, prompt, structured_marks, set_marks); to load '
+                'matching weights only, call model.load_state_dict(torch.load(path), strict=False) yourself.')
 
     def save(self, ckpt_dir):
         """Save the checkpoint for the model.
