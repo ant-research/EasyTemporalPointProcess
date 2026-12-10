@@ -31,6 +31,23 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+
+def tile_bound(types, bound):
+    """The bound per-sequence tensors matching the rows of ``types``, or None.
+
+    ``types`` may be the bound batch itself or ``r`` stacked copies of it (``[r * batch_size, seq_len]``, e.g.
+    AttNHP repeats the history once per sample time); the bound tensors are then tiled the same way.
+    """
+    if bound is None or types.dim() != 2:
+        return None
+    batch = bound[0].shape[0]
+    if batch == 0 or types.shape[0] % batch:
+        return None
+    reps = types.shape[0] // batch
+    if reps == 1:
+        return bound
+    return tuple(t.repeat(reps, *([1] * (t.dim() - 1))) for t in bound)
+
 DISTRIBUTIONS = ('count', 'bernoulli')
 POOLINGS = ('mean', 'sum')
 
@@ -132,8 +149,8 @@ class SetMarkEmbedding(nn.Embedding):
             self._bound = previous
 
     def forward(self, types):
-        bound = self._bound
-        if bound is not None and types.dim() == 2 and types.shape[0] == bound[0].shape[0]:
+        bound = tile_bound(types, self._bound)
+        if bound is not None:
             bound_types, type_set, set_mask = bound
             n, length = types.shape[1], bound_types.shape[1]
             m = min(n, length)

@@ -13,6 +13,8 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+from easy_tpp.model.set_marks import tile_bound
+
 
 class MarkEmbedding(nn.Embedding):
     """``layer_type_emb`` of a model with structured marks.
@@ -60,8 +62,8 @@ class MarkEmbedding(nn.Embedding):
             self._bound = previous
 
     def forward(self, types):
-        bound = self._bound
-        if bound is not None and types.dim() == 2 and types.shape[0] == bound[0].shape[0]:
+        bound = tile_bound(types, self._bound)
+        if bound is not None:
             bound_types, subject, obj = bound
             n, length = types.shape[1], bound_types.shape[1]
             m = min(n, length)
@@ -245,8 +247,8 @@ class StructuredSetEmbedding(MarkEmbedding):
         return total
 
     def forward(self, types):
-        group = self._group
-        if group is not None and types.dim() == 2 and types.shape[0] == group[0].shape[0]:
+        group = tile_bound(types, self._group)
+        if group is not None:
             bound_types, type_set, set_mask, subject, obj = group
             n, length = types.shape[1], bound_types.shape[1]
             m = min(n, length)

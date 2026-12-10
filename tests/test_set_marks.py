@@ -436,3 +436,15 @@ def test_wsmthp_set_marks_rejected_at_config_time():
     from easy_tpp.config_factory import ModelConfig
     with pytest.raises(ValueError, match='set_marks'):
         ModelConfig(model_id='WSMTHP', set_marks=True)
+
+
+def test_pooled_embedding_of_stacked_histories():
+    """#230: a history stacked r times (AttNHP repeats it per sample time) keeps the pooled set embedding."""
+    emb = SetMarkEmbedding(5, 4, padding_idx=4, pooling='mean')
+    types = torch.tensor([[0, 1, 4], [2, 3, 4]])
+    sets = torch.tensor([[[0, 1, 1], [1, 4, 4], [4, 4, 4]], [[2, 3, 3], [3, 4, 4], [4, 4, 4]]])
+    with emb.bind_set(types, sets, sets.ne(4)):
+        out = emb(types)
+        stacked = emb(types.expand(3, -1, -1).reshape(6, 3))
+        assert torch.equal(stacked, out.repeat(3, 1, 1))
+        assert torch.equal(emb(types.flip(0).repeat(3, 1)), emb.flat(types.flip(0).repeat(3, 1)))  # other ids
