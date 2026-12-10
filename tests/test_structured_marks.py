@@ -394,3 +394,36 @@ def test_default_embed_combine_is_learned_merge(model_config_factory):
     # Summing three embeddings triples the input variance; RMTPP's RNN trains poorly on it.
     model = build(model_config_factory, name='RMTPP')
     assert model.layer_type_emb.merge is not None
+
+
+def test_binding_applies_to_stacked_histories(model_config_factory, batch):
+    """#230: types stacked r times (as AttNHP does per sample time) get the bound subject/object embeddings."""
+    emb = build(model_config_factory, embed_combine='sum').layer_type_emb
+    types = batch['type_seqs']
+    with emb.bind(types, batch['subject_seqs'], batch['object_seqs']):
+        bound = emb(types)
+        stacked = emb(types.expand(4, -1, -1).reshape(4 * types.shape[0], -1))
+    torch.testing.assert_close(stacked, bound.repeat(4, 1, 1))
+
+
+def test_attnhp_sample_time_intensity_matches_event_intensity(model_config_factory, batch):
+    """#230: with structured marks, AttNHP's intensity at the true next time (sample-time path, used by the
+    compensator, thinning and forecasts) equals the intensity used for the event term of the likelihood."""
+    model = build(model_config_factory, name='AttNHP', embed_combine='sum')
+    ts, dts, ks = batch['time_seqs'], batch['time_delta_seqs'], batch['type_seqs']
+    attn = batch['attention_mask'][:, :-1, :-1]
+    mask = batch['seq_non_pad_mask'][:, 1:]
+    with torch.no_grad(), model.layer_type_emb.bind(ks, batch['subject_seqs'], batch['object_seqs']):
+        at_event = model.layer_intensity(model.forward(ts[:, :-1], ks[:, :-1], attn, ts[:, 1:]))
+        sampled = model.compute_intensities_at_sample_times(ts[:, :-1], dts[:, :-1], ks[:, :-1],
+                                                            torch.stack([dts[:, 1:], dts[:, 1:]], -1),
+                                                            attention_mask=attn)
+        changed = torch.where(batch['subject_seqs'] < NUM_S, (batch['subject_seqs'] + 1) % NUM_S,
+                              batch['subject_seqs'])
+    with torch.no_grad(), model.layer_type_emb.bind(ks, changed, batch['object_seqs']):
+        sampled_changed = model.compute_intensities_at_sample_times(ts[:, :-1], dts[:, :-1], ks[:, :-1],
+                                                                    torch.stack([dts[:, 1:], dts[:, 1:]], -1),
+                                                                    attention_mask=attn)
+    for k in range(2):
+        torch.testing.assert_close(sampled[:, :, k][mask], at_event[mask], rtol=1e-5, atol=1e-6)
+    assert not torch.allclose(sampled[mask], sampled_changed[mask])  # subjects reach the sample-time path
