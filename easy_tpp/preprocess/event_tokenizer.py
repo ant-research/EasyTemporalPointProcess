@@ -245,6 +245,13 @@ class EventTokenizer:
             py_assert(max_length is not None, ValueError, 'must pass max_length when truncation is activated!')
             removed_right = [truncation_side == 'right' and len(times) > max_length
                              for times in encoded_inputs[self.model_input_names[0]]]
+            if truncation_side == 'right' and encoded_inputs.get('score_mask') is not None:
+                lost = sum(1 for scores in encoded_inputs['score_mask']
+                           if scores is not None and any(bool(s) for s in scores[max_length:]))
+                if lost:
+                    logger.warning(f'right truncation to max_length={max_length} drops scored events of {lost} '
+                                   'sequence(s) (score_mask); their likelihood covers only the retained events. '
+                                   'Use left truncation or a larger max_len for time-split data.')
             if truncation_side == 'right' and 'window_end' in encoded_inputs:
                 encoded_inputs['window_end'] = [
                     (times[max_length - 1] if max_length else 0.)

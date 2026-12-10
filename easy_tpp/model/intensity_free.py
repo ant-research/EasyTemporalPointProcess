@@ -365,7 +365,8 @@ class IntensityFree(BaseModel):
             raw_times = time_delta_seqs[:, 1:]
             is_tie = raw_times <= self.tie_tolerance
             # Ties never reach the density; a harmless value keeps its gradients finite.
-            inter_times = torch.where(is_tie, torch.ones_like(raw_times), raw_times).clamp(min=1e-5)
+            # non-ties are > tie_tolerance >= 0, so they are scored at their exact value
+            inter_times = torch.where(is_tie, torch.ones_like(raw_times), raw_times)
             logit = self.tie_logit(context)
             time_ll = torch.where(is_tie, F.logsigmoid(logit),
                                   F.logsigmoid(-logit) + inter_time_dist.log_prob(inter_times))

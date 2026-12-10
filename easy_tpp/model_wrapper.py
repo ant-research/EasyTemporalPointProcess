@@ -33,9 +33,9 @@ class ModelWrapper:
         self.model_id = self.base_config.model_id
         # Sometimes PyTorch may not switch the active device context for all operations
         # This causes illegal memory access error
-        if self.trainer_config.gpu!=-1:
-            torch.cuda.set_device(self.trainer_config.gpu)
         self.device = set_device(self.trainer_config.gpu)
+        if self.device.type == 'cuda':
+            torch.cuda.set_device(self.device)
 
         self.model.to(self.device)
 
