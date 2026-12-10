@@ -140,3 +140,12 @@ def test_prompts_refresh_every_c_epochs(stream_config, stream_tasks, monkeypatch
     # task 0 is trained fully (only the final unfreeze); task 1 refreshes at epochs 0 and 2
     assert calls == ['unfreeze_prompts',
                      'unfreeze_prompts', 'freeze_prompts', 'unfreeze_prompts', 'freeze_prompts', 'unfreeze_prompts']
+
+
+def test_make_tasks_with_same_time_events():
+    """make_tasks works on data with ties (#225)."""
+    from easy_tpp.continual import make_tasks
+    rec = {'dim_process': 2, 'time_since_start': [0., 0.5, 0.5, 1.5, 2.5, 2.5, 3.5, 3.9],
+           'time_since_last_event': [0., 0.5, 0., 1., 1., 0., 1., 0.4], 'type_event': [0, 1, 0, 1, 0, 1, 0, 1]}
+    tasks = make_tasks([rec, dict(rec)], 2)
+    assert len(tasks) == 2 and all(task['test'] for task in tasks)

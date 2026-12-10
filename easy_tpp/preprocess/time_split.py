@@ -28,8 +28,10 @@ def time_split(records, train_end, valid_end):
                       or any(record.get(key) is not None for key in _PER_EVENT_EXTRAS))
         # set-valued marks: the flat mark (first element of the canonically sorted event) checks ranges
         flat_types = [as_list(e)[0] for e in raw_types] if structured else raw_types
+        # same-time events are allowed (data kept with tie_policy: keep); a split boundary compares times,
+        # so all events at one time fall on the same side
         ts, ks, observed_end = events(record['time_since_start'], flat_types,
-                                      record['dim_process'], record.get('window_end'))
+                                      record['dim_process'], record.get('window_end'), allow_ties=True)
         if len(record['time_since_last_event']) != len(ts):
             raise ValueError('time_since_last_event must contain one interval per event')
         for name, start, stop in (('train', 0., train_end),
