@@ -18,6 +18,11 @@ class RMTPP(BaseModel):
         super(RMTPP, self).__init__(model_config)
 
         self.layer_temporal_emb = nn.Linear(1, self.hidden_size)
+        # time feature fed to the RNN: the absolute time (default, as in earlier releases), or the inter-event time
+        # (dtime) or log(1 + dtime), which make the model invariant to shifting all times (#235)
+        self.time_input = getattr(model_config, 'rmtpp_time_input', 'time') or 'time'
+        if self.time_input not in ('time', 'dtime', 'log_dtime'):
+            raise ValueError("model_config.rmtpp_time_input must be 'time', 'dtime' or 'log_dtime'")
         self.layer_rnn = nn.RNN(input_size=self.hidden_size, hidden_size=self.hidden_size,
                                 num_layers=1, batch_first=True)
 
@@ -51,7 +56,13 @@ class RMTPP(BaseModel):
 
         t_BN, dt_BN, marks_BN, _, _ = batch
         mark_emb_BNH = self.layer_type_emb(marks_BN)
-        time_emb_BNH = self.layer_temporal_emb(t_BN[..., None])
+        if self.time_input == 'time':
+            time_feature_BN = t_BN
+        elif self.time_input == 'dtime':
+            time_feature_BN = dt_BN
+        else:
+            time_feature_BN = torch.log1p(dt_BN.clamp_min(0))
+        time_emb_BNH = self.layer_temporal_emb(time_feature_BN[..., None])
         right_hiddens_BNH, _ = self.layer_rnn(mark_emb_BNH + time_emb_BNH)
         left_intensity_B_Nm1_M = self.evolve_and_get_intentsity(right_hiddens_BNH[:, :-1, :], dt_BN[:, 1:][...,None]).squeeze(-2)
         return left_intensity_B_Nm1_M, right_hiddens_BNH

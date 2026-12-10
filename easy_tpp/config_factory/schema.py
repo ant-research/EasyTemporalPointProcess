@@ -220,6 +220,7 @@ class ModelConfig:
     set_marks: bool = False  # events are groups of flat marks (data tie_policy: group); see model_config.set_distribution
     set_distribution: str = 'count'  # count (multiset, Poisson counts) | bernoulli (set, no repeated marks)
     set_pooling: str = 'mean'  # embedding of a group: mean | sum of its element embeddings
+    rmtpp_time_input: str = 'time'  # RMTPP only: RNN time input time (absolute, default) | dtime | log_dtime
 
     def __post_init__(self):
         if self.set_distribution not in ('count', 'bernoulli'):
@@ -228,6 +229,8 @@ class ModelConfig:
             raise ValueError("model_config.set_pooling must be 'mean' or 'sum'")
         if self.set_marks and self.model_id in ('S2P2', 'IntensityFree', 'FullyNN', 'WSMTHP'):
             raise ValueError(f'model_config.set_marks is not supported by {self.model_id}')
+        if self.rmtpp_time_input not in ('time', 'dtime', 'log_dtime'):
+            raise ValueError("model_config.rmtpp_time_input must be 'time', 'dtime' or 'log_dtime'")
         if self.loglike_window not in ('last_event', 'observation'):
             raise ValueError("model_config.loglike_window must be 'last_event' or 'observation'")
         if not self.tie_tolerance >= 0:
