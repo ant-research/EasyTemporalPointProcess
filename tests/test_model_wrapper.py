@@ -177,3 +177,44 @@ def test_generation_disables_dropout_and_gradients(monkeypatch):
     assert len(calls) == 8
     for before, after in zip(calls[:4], calls[4:]):
         torch.testing.assert_close(before, after)
+
+
+def _bare_wrapper(model):
+    wrapper = object.__new__(ModelWrapper)
+    wrapper.model, wrapper.device = model, torch.device('cpu')
+    return wrapper
+
+
+def test_restore_loads_a_matching_checkpoint(tmp_path):
+    source, target = torch.nn.Linear(2, 3), torch.nn.Linear(2, 3)
+    torch.save(source.state_dict(), tmp_path / 'ckpt')
+    _bare_wrapper(target).restore(str(tmp_path / 'ckpt'))
+    assert torch.equal(target.weight, source.weight) and torch.equal(target.bias, source.bias)
+
+
+@pytest.mark.parametrize('saved, configured', [
+    (lambda: torch.nn.Sequential(torch.nn.Linear(2, 2)),
+     lambda: torch.nn.Sequential(torch.nn.Linear(2, 2), torch.nn.LayerNorm(2))),   # missing keys
+    (lambda: torch.nn.Sequential(torch.nn.Linear(2, 2), torch.nn.LayerNorm(2)),
+     lambda: torch.nn.Sequential(torch.nn.Linear(2, 2))),                          # unexpected keys
+])
+def test_restore_rejects_a_mismatching_checkpoint(tmp_path, saved, configured):
+    """#234: a checkpoint of another configuration is not loaded with keys silently ignored."""
+    torch.save(saved().state_dict(), tmp_path / 'ckpt')
+    with pytest.raises(ValueError, match='does not match'):
+        _bare_wrapper(configured()).restore(str(tmp_path / 'ckpt'))
+
+
+def test_restore_maps_to_the_wrapper_device(tmp_path, monkeypatch):
+    """#234: checkpoints are loaded onto the wrapper's device (GPU checkpoints load on CPU-only machines)."""
+    model = torch.nn.Linear(2, 2)
+    torch.save(model.state_dict(), tmp_path / 'ckpt')
+    seen = {}
+    original = torch.load
+
+    def load(path, *args, **kwargs):
+        seen.update(kwargs)
+        return original(path, *args, **kwargs)
+    monkeypatch.setattr(torch, 'load', load)
+    _bare_wrapper(model).restore(str(tmp_path / 'ckpt'))
+    assert seen.get('map_location') == torch.device('cpu')
