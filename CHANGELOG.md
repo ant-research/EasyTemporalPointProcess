@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed
+- `trainer_config.report_baselines` adds the training-split baselines to `evaluate()` with the usual metrics;
+  before, it only acted with ranking-only metrics (#233).
+
+## Unreleased
+
 ### Added
 - `run_stream(..., selection='last')` keeps each task's last-epoch weights instead of the best validation
   epoch (`best_valid`, the default); useful when validation parts are not representative, e.g. on GDELT.
