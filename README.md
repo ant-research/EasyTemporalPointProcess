@@ -91,6 +91,7 @@ Where each feature comes from, and which ones are EasyTPP's own additions, is li
 |  9  | NeurIPS'24  |    WSMTHP     | [Is Score Matching Suitable for Estimating Point Processes?](https://arxiv.org/abs/2410.04037)                                           | [PyTorch](easy_tpp/model/wsm_thp.py) | [Notebook](notebooks/models/wsmthp.ipynb) |
 | 10  | NeurIPS'25  |     S2P2      | [Deep Continuous-Time State-Space Models for Marked Event Sequences](https://openreview.net/pdf?id=74SvE2GZwW)                           | [PyTorch](easy_tpp/model/s2p2.py) | [Notebook](notebooks/models/s2p2.ipynb) |
 | 11  | KDD'24 | ITHP (iTHP) | [Interpretable Transformer Hawkes Process](https://arxiv.org/abs/2405.16059) | [PyTorch](easy_tpp/model/ithp.py) | [Notebook](notebooks/models/ithp.ipynb) |
+| 12  | NeurIPS'23 |  PromptNHP    | [Prompt-augmented Temporal Point Process for Streaming Event Sequence](https://arxiv.org/abs/2310.04993) | [PyTorch](easy_tpp/model/prompt_nhp.py) | [Docs](https://ant-research.github.io/EasyTemporalPointProcess/technical/models/prompt_nhp.html) |
 
 Each model has a page with its formulation, reference and preset in the [technical details](https://ant-research.github.io/EasyTemporalPointProcess/technical/models/index.html). Each model also has a short notebook (runs on a free Colab CPU) showing how to train, evaluate, predict, generate and forecast with it, plus the checks it passes; see [notebooks/models](notebooks/models/README.md).
 

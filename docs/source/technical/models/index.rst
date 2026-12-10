@@ -1,7 +1,7 @@
 Models
 ======
 
-Eleven reference implementations share the EasyTPP runner and data pipeline.
+Twelve reference implementations share the EasyTPP runner and data pipeline.
 Their training objectives and likelihood integration paths differ; consult
 the individual page before comparing evaluations.
 
@@ -39,6 +39,13 @@ and ``tie_head`` are ``model_config`` switches (see :doc:`/user_manual/data_load
      - yes
      - no
      - yes
+   * - PromptNHP
+     - yes
+     - yes
+     - no (d)
+     - no (d)
+     - no (d)
+     - yes (e)
    * - FullyNN
      - yes
      - yes
@@ -121,11 +128,16 @@ Notes.
   expose per-type intensities at the events and raises ``NotImplementedError``
   with ``set_marks``.
 
+* (d) PromptNHP rejects ``structured_marks``, ``set_marks`` and ``tie_head`` at configuration time.
+* (e) PromptNHP scores ``score_mask`` batches with the prompts, but the key loss is added only to the
+  plain likelihood.
+
 .. toctree::
    :maxdepth: 1
 
    rmtpp
    nhp
+   prompt_nhp
    fullynn
    sahp
    thp

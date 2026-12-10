@@ -8,7 +8,7 @@ from easy_tpp.model import basemodel
 from tests.test_structured_events_data import make_loader, specs, write_json
 
 MODELS = ('NHP', 'THP', 'SAHP', 'AttNHP', 'RMTPP', 'FullyNN',
-          'IntensityFree', 'ODETPP', 'S2P2', 'WSMTHP', 'ITHP')
+          'IntensityFree', 'ODETPP', 'S2P2', 'WSMTHP', 'ITHP', 'PromptNHP')
 LENGTHS = (8, 5, 3)
 NUM_S, NUM_O, NUM_P = 4, 5, 3
 DIMS = dict(dim_subject=NUM_S, dim_object=NUM_O, dim_predicate=NUM_P)

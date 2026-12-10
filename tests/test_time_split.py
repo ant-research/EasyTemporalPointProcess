@@ -111,7 +111,7 @@ def test_no_events_in_scored_span_still_integrates(model_config_factory, data_co
 
 
 @pytest.mark.parametrize('name', ['NHP', 'AttNHP', 'FullyNN', 'ITHP', 'IntensityFree',
-                                  'ODETPP', 'RMTPP', 'S2P2', 'SAHP', 'THP', 'WSMTHP'])
+                                  'ODETPP', 'RMTPP', 'S2P2', 'SAHP', 'THP', 'WSMTHP', 'PromptNHP'])
 def test_all_model_suffix_routes_and_default_unchanged(
         name, model_config_factory, data_config_factory, contract_cpu, monkeypatch):
     model = BaseModel.generate_model_from_config(model_config_factory(name)).eval()

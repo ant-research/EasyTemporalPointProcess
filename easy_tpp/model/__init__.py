@@ -6,6 +6,7 @@ from easy_tpp.model.fullynn import FullyNN
 from easy_tpp.model.ithp import ITHP
 from easy_tpp.model.intensity_free import IntensityFree
 from easy_tpp.model.nhp import NHP
+from easy_tpp.model.prompt_nhp import PromptNHP
 from easy_tpp.model.ode_tpp import ODETPP
 from easy_tpp.model.rmtpp import RMTPP
 from easy_tpp.model.s2p2 import S2P2
@@ -33,6 +34,7 @@ __all__ = [
     'IntensityFree',
     'NHP',
     'ODETPP',
+    'PromptNHP',
     'RMTPP',
     'S2P2',
     'SAHP',

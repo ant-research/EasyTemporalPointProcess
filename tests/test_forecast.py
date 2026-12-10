@@ -90,7 +90,7 @@ def test_seed_generator_and_rescaling(model_config_factory, contract_cpu):
 
 
 @pytest.mark.parametrize('name', ['NHP', 'AttNHP', 'FullyNN', 'ITHP', 'IntensityFree',
-                                  'ODETPP', 'RMTPP', 'S2P2', 'SAHP', 'THP', 'WSMTHP'])
+                                  'ODETPP', 'RMTPP', 'S2P2', 'SAHP', 'THP', 'WSMTHP', 'PromptNHP'])
 def test_forecast_model_support(name, model_config_factory, contract_cpu, monkeypatch):
     model = BaseModel.generate_model_from_config(model_config_factory(name)).eval()
     history = {'time_seqs': torch.tensor([[0., .3, .7, 0.]]),

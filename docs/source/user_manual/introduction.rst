@@ -27,7 +27,7 @@ optimization (:doc:`hpo`) complete the pipeline.
    * - Preprocessing
      - Loads event sequences, pads batches, and creates masks.
    * - Models
-     - Implements the :doc:`eleven reference models </technical/models/index>`.
+     - Implements the :doc:`twelve reference models </technical/models/index>`.
    * - Configuration
      - Combines dataset, model, trainer, and runner settings.
    * - Runner
