@@ -2,23 +2,22 @@
 
 ## Unreleased
 
-### Fixed
-- `trainer_config.report_baselines` adds the training-split baselines to `evaluate()` with the usual metrics;
-  before, it only acted with ranking-only metrics (#233).
-
-## Unreleased
-
 ### Added
 - `run_stream(..., selection='last')` keeps each task's last-epoch weights instead of the best validation
   epoch (`best_valid`, the default); useful when validation parts are not representative, e.g. on GDELT.
 
 ### Fixed
+- `trainer_config.report_baselines` adds the training-split baselines to `evaluate()` with the usual metrics;
+  before, it only acted with ranking-only metrics (#233).
 - AttNHP with `structured_marks` or `set_marks`: intensities at sample times (the likelihood's integral term,
   thinning, quadrature, `forecast()`, queries and ranking) now use the subject/object and group embeddings like
   the event term; before, they fell back to the flat mark embedding (#230).
 - `runner.train()` restores the weights of the best validation epoch at the end of training, so a following
   `evaluate()` scores the selected model, as the saved checkpoint does; `trainer_config.restore_best: false` keeps
   the last epoch (#231).
+- With `data_specs.rescale_time`, the reported log-likelihood is in original time units (per event, minus
+  `log(time_scale)`), like RMSE and MAE; the value in rescaled units is reported as `loglike_rescaled`. Results
+  with rescaling (e.g. the retweet and amazon_text presets) change by this constant (#232).
 
 ## 0.10.0
 
