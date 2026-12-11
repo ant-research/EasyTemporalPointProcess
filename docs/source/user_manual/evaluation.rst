@@ -180,6 +180,13 @@ positions as the model, and only for metrics listed in ``metrics``:
 interval; ``train_mode_type`` predicts the most frequent training type. A
 model that does not beat them adds little over the data distribution.
 
+Ranking metrics also report ``train_frequency`` (marginal training counts) and
+``train_conditional`` (type bigrams and predicate-conditioned subject/object counts,
+with object back-off and add-0.5 smoothing), using the model's masks and filtered ranks.
+For set marks, NDCG uses type frequencies or the previous group's counts; requested
+``set_f1``, ``set_jaccard`` and ``set_exact`` also score ``repeat_previous`` and
+``train_frequent_types`` (top types, with size given by the training median group size).
+
 
 To evaluate the Hub test split, replace ``runner.run()`` with:
 

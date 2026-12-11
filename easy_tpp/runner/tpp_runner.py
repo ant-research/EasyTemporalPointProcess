@@ -240,6 +240,17 @@ class TPPRunner(Runner):
             self._baseline_stats = stats
         return self._baseline_stats
 
+    def _training_count_tables(self):
+        """Cached tables from the training loader, using the model's vocabularies."""
+        if getattr(self, '_count_tables', None) is None:
+            from easy_tpp.model.baselines import build_count_tables
+            heads = getattr(self.model, 'structured_heads', None)
+            self._count_tables = build_count_tables(
+                self._data_loader.train_loader(), self.model.num_event_types,
+                getattr(heads, 'num_subjects', None), getattr(heads, 'num_objects', None),
+                getattr(heads, 'num_predicates', None))
+        return self._count_tables
+
     def _baseline_metrics(self, epoch_label, epoch_mask):
         """Score constant training-split predictors with the configured metrics at the same positions."""
         if getattr(self, 'metric_functions', None) is None:
@@ -289,90 +300,132 @@ class TPPRunner(Runner):
             and getattr(self.runner_config.trainer_config, 'grad_clip_norm', None) is not None
         )
         grad_norm_max = 0.0
-        if phase in [RunnerPhase.TRAIN, RunnerPhase.VALIDATE]:
-            for batch_index, batch in enumerate(data_loader):
-                batch_context = (
-                    {'epoch': epoch, 'batch_index': batch_index}
-                    if phase == RunnerPhase.TRAIN and self.use_torch else {}
-                )
-                batch_loss, batch_num_event, batch_pred, batch_label, batch_mask = \
-                    self.model_wrapper.run_batch(batch, phase=phase, **batch_context)
+        count_baselines = with_baselines and self.use_torch and phase == RunnerPhase.VALIDATE
+        set_baselines = {}
+        set_truth = []
+        requested = []
+        set_names = []
+        try:
+            if count_baselines:
+                self.model_wrapper.baseline_tables = self._training_count_tables()
+                requested = getattr(self.runner_config.trainer_config, 'metrics', None) or []
+                set_names = [name for name in requested if name in ('set_f1', 'set_jaccard', 'set_exact')]
+            if phase in [RunnerPhase.TRAIN, RunnerPhase.VALIDATE]:
+                for batch_index, batch in enumerate(data_loader):
+                    if count_baselines and set_names:
+                        from easy_tpp.model.baselines import baseline_set_predictions, _positions, _groups
+                        tables = self.model_wrapper.baseline_tables
+                        ntypes = self.model.num_event_types
+                        predictions = baseline_set_predictions(batch, tables, ntypes)
+                        if predictions:
+                            b, valid = _positions(batch, ntypes)
+                            counts, _ = _groups(b, ntypes)
+                            keep = valid & counts[:, 1:].sum(-1).gt(0)
+                            set_truth.append(counts[:, 1:][keep].numpy())
+                            for name, counts in predictions.items():
+                                set_baselines.setdefault(name, []).append(counts[0].numpy())
+                    batch_context = (
+                        {'epoch': epoch, 'batch_index': batch_index}
+                        if phase == RunnerPhase.TRAIN and self.use_torch else {}
+                    )
+                    batch_loss, batch_num_event, batch_pred, batch_label, batch_mask = \
+                        self.model_wrapper.run_batch(batch, phase=phase, **batch_context)
 
+                    if track_grad_norm:
+                        grad_norm_max = max(grad_norm_max, self.model_wrapper.last_grad_norm)
+
+                    total_loss += batch_loss
+                    total_num_event += batch_num_event
+                    epoch_pred.append(batch_pred)
+                    epoch_label.append(batch_label)
+                    epoch_mask.append(batch_mask)
+
+                # A time split can observe survival without any scored events;
+                # per-event likelihood is undefined for such an entire epoch.
+                avg_loss = total_loss / total_num_event if total_num_event else float('nan')
+
+                loglike = -avg_loss
+                time_scale = input_time_scale(getattr(self, '_data_loader', None))
+                if time_scale is not None:
+                    # the model saw times divided by time_scale: a density per rescaled unit is time_scale times the
+                    # density per original unit, so report the log-likelihood per event in original units (#232)
+                    metrics_dict['loglike_rescaled'] = loglike
+                    loglike = loglike - math.log(time_scale)
+                metrics_dict.update({'loglike': loglike, 'num_events': total_num_event})
                 if track_grad_norm:
-                    grad_norm_max = max(grad_norm_max, self.model_wrapper.last_grad_norm)
+                    metrics_dict['grad_norm_max'] = grad_norm_max
+                    logger.info(f'[ Epoch {epoch} (train) ]: grad_norm_max={grad_norm_max:.6g} (before clipping)')
 
-                total_loss += batch_loss
-                total_num_event += batch_num_event
-                epoch_pred.append(batch_pred)
-                epoch_label.append(batch_label)
-                epoch_mask.append(batch_mask)
+            else:
+                for batch in data_loader:
+                    batch_pred, batch_label = self.model_wrapper.run_batch(batch, phase=phase)
+                    epoch_pred.append(batch_pred)
+                    epoch_label.append(batch_label)
 
-            # A time split can observe survival without any scored events;
-            # per-event likelihood is undefined for such an entire epoch.
-            avg_loss = total_loss / total_num_event if total_num_event else float('nan')
+            # we need to improve the code here
+            # classify batch_output to list
+            pred_exists, label_exists = False, False
+            if epoch_pred[0][0] is not None:
+                epoch_pred = concat_element(epoch_pred, pad_index)
+                pred_exists = True
+            if len(epoch_label) > 0 and epoch_label[0][0] is not None:
+                epoch_label = concat_element(epoch_label, pad_index)
+                label_exists = True
+                if len(epoch_mask):
+                    epoch_mask = concat_element(epoch_mask, False)[0]  # retrieve the first element of concat array
+                    epoch_mask = epoch_mask.astype(bool)
 
-            loglike = -avg_loss
-            time_scale = input_time_scale(getattr(self, '_data_loader', None))
-            if time_scale is not None:
-                # the model saw times divided by time_scale: a density per rescaled unit is time_scale times the
-                # density per original unit, so report the log-likelihood per event in original units (#232)
-                metrics_dict['loglike_rescaled'] = loglike
-                loglike = loglike - math.log(time_scale)
-            metrics_dict.update({'loglike': loglike, 'num_events': total_num_event})
-            if track_grad_norm:
-                metrics_dict['grad_norm_max'] = grad_norm_max
-                logger.info(f'[ Epoch {epoch} (train) ]: grad_norm_max={grad_norm_max:.6g} (before clipping)')
+            data_loader_rescales_time = (
+                hasattr(self, '_data_loader')
+                and getattr(self._data_loader, 'rescale_time', False)
+                and getattr(self._data_loader, 'time_scale', None) is not None
+            )
+            if pred_exists and label_exists and data_loader_rescales_time:
+                time_scale = self._data_loader.time_scale
+                epoch_pred[PredOutputIndex.TimePredIndex] = \
+                    epoch_pred[PredOutputIndex.TimePredIndex] * time_scale
+                # Structured marks append (subject, object), set marks the predicted counts, to predictions and labels.
+                n_struct = len(epoch_label) - 2
+                if len(epoch_pred) - n_struct > 2:
+                    # Optional quadrature median is another interval prediction.
+                    epoch_pred[2] = epoch_pred[2] * time_scale
+                epoch_label[PredOutputIndex.TimePredIndex] = \
+                    epoch_label[PredOutputIndex.TimePredIndex] * time_scale
 
-        else:
-            for batch in data_loader:
-                batch_pred, batch_label = self.model_wrapper.run_batch(batch, phase=phase)
-                epoch_pred.append(batch_pred)
-                epoch_label.append(batch_label)
+            pop_ranks = getattr(self.model_wrapper, 'pop_ranks', None)
+            ranks = pop_ranks() if pop_ranks is not None and phase == RunnerPhase.VALIDATE else {}
+            if pred_exists and label_exists:
+                metrics_dict.update(self.metric_functions(epoch_pred, epoch_label, seq_mask=epoch_mask, ranks=ranks))
+            elif ranks:
+                # only ranking metrics were requested: no predictions are made
+                from easy_tpp.default_registers.register_metrics import RANKING_METRICS
+                names = [name for name in self.runner_config.trainer_config.metrics if name in RANKING_METRICS]
+                metrics_dict.update(MetricsHelper.get_metrics_callback_from_names(names)(None, None, ranks=ranks))
+            if with_baselines and label_exists:
+                # constant training-split predictors scored at the same positions as the model (#233)
+                metrics_dict['baselines'] = self._baseline_metrics(epoch_label, epoch_mask)
+            if count_baselines:
+                pop_baselines = getattr(self.model_wrapper, 'pop_baseline_ranks', None)
+                baseline_ranks = pop_baselines() if pop_baselines is not None else {}
+                if count_baselines:
+                    from easy_tpp.default_registers.register_metrics import RANKING_METRICS
+                    names = [name for name in requested if name in RANKING_METRICS]
+                    callback = MetricsHelper.get_metrics_callback_from_names(names)
+                    for name, ranks in baseline_ranks.items():
+                        scores = callback(None, None, ranks=ranks)
+                        if scores:
+                            metrics_dict.setdefault('baselines', {})[name] = scores
+                    if set_truth:
+                        callback = MetricsHelper.get_metrics_callback_from_names(set_names)
+                        labels = (None, None, np.concatenate(set_truth)[None])
+                        for name, counts in set_baselines.items():
+                            preds = (None, None, np.concatenate(counts)[None])
+                            metrics_dict.setdefault('baselines', {})[name] = callback(preds, labels)
 
-        # we need to improve the code here
-        # classify batch_output to list
-        pred_exists, label_exists = False, False
-        if epoch_pred[0][0] is not None:
-            epoch_pred = concat_element(epoch_pred, pad_index)
-            pred_exists = True
-        if len(epoch_label) > 0 and epoch_label[0][0] is not None:
-            epoch_label = concat_element(epoch_label, pad_index)
-            label_exists = True
-            if len(epoch_mask):
-                epoch_mask = concat_element(epoch_mask, False)[0]  # retrieve the first element of concat array
-                epoch_mask = epoch_mask.astype(bool)
+            if phase == RunnerPhase.PREDICT:
+                metrics_dict.update({'pred': epoch_pred, 'label': epoch_label})
 
-        data_loader_rescales_time = (
-            hasattr(self, '_data_loader')
-            and getattr(self._data_loader, 'rescale_time', False)
-            and getattr(self._data_loader, 'time_scale', None) is not None
-        )
-        if pred_exists and label_exists and data_loader_rescales_time:
-            time_scale = self._data_loader.time_scale
-            epoch_pred[PredOutputIndex.TimePredIndex] = \
-                epoch_pred[PredOutputIndex.TimePredIndex] * time_scale
-            # Structured marks append (subject, object), set marks the predicted counts, to predictions and labels.
-            n_struct = len(epoch_label) - 2
-            if len(epoch_pred) - n_struct > 2:
-                # Optional quadrature median is another interval prediction.
-                epoch_pred[2] = epoch_pred[2] * time_scale
-            epoch_label[PredOutputIndex.TimePredIndex] = \
-                epoch_label[PredOutputIndex.TimePredIndex] * time_scale
-
-        pop_ranks = getattr(self.model_wrapper, 'pop_ranks', None)
-        ranks = pop_ranks() if pop_ranks is not None and phase == RunnerPhase.VALIDATE else {}
-        if pred_exists and label_exists:
-            metrics_dict.update(self.metric_functions(epoch_pred, epoch_label, seq_mask=epoch_mask, ranks=ranks))
-        elif ranks:
-            # only ranking metrics were requested: no predictions are made
-            from easy_tpp.default_registers.register_metrics import RANKING_METRICS
-            names = [name for name in self.runner_config.trainer_config.metrics if name in RANKING_METRICS]
-            metrics_dict.update(MetricsHelper.get_metrics_callback_from_names(names)(None, None, ranks=ranks))
-        if with_baselines and label_exists:
-            # constant training-split predictors scored at the same positions as the model (#233)
-            metrics_dict['baselines'] = self._baseline_metrics(epoch_label, epoch_mask)
-
-        if phase == RunnerPhase.PREDICT:
-            metrics_dict.update({'pred': epoch_pred, 'label': epoch_label})
-
-        return metrics_dict
+            return metrics_dict
+        finally:
+            if count_baselines:
+                self.model_wrapper.baseline_tables = None
