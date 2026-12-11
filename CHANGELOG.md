@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Training-count ranking baselines and previous-group/frequent-type set baselines with `report_baselines` (#247)
+
 ## 0.10.1
 
 Stabilisation release: fixes from a code review (AttNHP with structured and set marks, best weights after

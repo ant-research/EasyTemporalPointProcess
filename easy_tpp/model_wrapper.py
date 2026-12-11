@@ -29,6 +29,8 @@ class ModelWrapper:
         # ranking metrics use the ranks of the true marks (easy_tpp.model.ranking), not the predictions
         self.needs_ranks = any(name in RANKING_METRICS for name in requested)
         self._ranks = []
+        self.baseline_tables = None
+        self._baseline_ranks = []
         
         self.model_id = self.base_config.model_id
         # Sometimes PyTorch may not switch the active device context for all operations
@@ -56,6 +58,15 @@ class ModelWrapper:
         collected, self._ranks = self._ranks, []
         keys = {key for item in collected for key in item}
         return {key: torch.cat([item[key] for item in collected if key in item]).numpy() for key in keys}
+
+    def pop_baseline_ranks(self):
+        """Collected count-predictor ranks, concatenated per predictor and key."""
+        collected, self._baseline_ranks = self._baseline_ranks, []
+        names = {name for item in collected for name in item}
+        return {name: {key: torch.cat([item[name][key] for item in collected
+                                      if key in item[name]]).numpy()
+                       for key in {key for item in collected for key in item[name]}}
+                for name in names}
 
     def restore(self, ckpt_dir):
         """Load the checkpoint to restore the model.
@@ -176,6 +187,10 @@ class ModelWrapper:
                     from easy_tpp.model.ranking import rank_true_marks
                     self.model.eval()
                     self._ranks.append(rank_true_marks(self.model, batch))
+                    if self.baseline_tables is not None:
+                        from easy_tpp.model.baselines import baseline_ranks
+                        self._baseline_ranks.append(baseline_ranks(
+                            batch, self.baseline_tables, self.model.num_event_types))
                 if self.model.event_sampler and self.needs_prediction:
                     self.model.eval()
                     with torch.no_grad():
