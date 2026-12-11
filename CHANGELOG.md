@@ -5,6 +5,10 @@
 ### Added
 - Training-count ranking baselines and previous-group/frequent-type set baselines with `report_baselines` (#247)
 
+### Changed
+- PromptNHP docs: use `selection='last'` on bursty data such as `easytpp/gdelt_stream`; results vary strongly
+  between seeds.
+
 ## 0.10.1
 
 Stabilisation release: fixes from a code review (AttNHP with structured and set marks, best weights after
