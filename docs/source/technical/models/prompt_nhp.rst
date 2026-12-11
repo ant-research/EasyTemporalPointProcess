@@ -110,6 +110,10 @@ self-exciting event type rotates every task), trained in every mode:
 * Freezing the LSTM and the intensity layer after the first task (training only the prompt pool and the prompt
   attention) did not reduce forgetting consistently: the shared prompt-attention projections drift in the same way.
   It is therefore not offered as a mode.
+* On bursty real data with many same-time events (for example ``easytpp/gdelt_stream``), use
+  ``selection='last'``. With best-validation selection ``prompt`` tends to collapse there; with last-epoch selection
+  it can do better than ``finetune`` and forget less, but its results vary much more between seeds than those of the
+  other modes, so compare several seeds before relying on it.
 
 The notebook below runs the comparison on a small stream; at its default (Colab) budget the differences between
 ``prompt`` and ``finetune`` are within seed noise.
