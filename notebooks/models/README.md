@@ -18,4 +18,4 @@ One short usage notebook per model, all on a small subset of the `easytpp/taxi` 
 
 All notebooks, grouped by topic, are on the [notebooks page](https://ant-research.github.io/EasyTemporalPointProcess/user_manual/notebooks.html).
 
-Environment variables: `EASYTPP_BUDGET` (`colab` or `full`), `EASYTPP_OUT` (output directory, default `./easytpp_out/models/<model>`), `EASYTPP_PIP_SPEC` (install spec, default `easy-tpp==0.7.0`), `EASYTPP_NB_LOCAL=1` (skip the install cell).
+Environment variables: `EASYTPP_BUDGET` (`colab` or `full`), `EASYTPP_OUT` (output directory, default `./easytpp_out/models/<model>`), `EASYTPP_PIP_SPEC` (install spec, default `easy-tpp==0.10.1`), `EASYTPP_NB_LOCAL=1` (skip the install cell).
