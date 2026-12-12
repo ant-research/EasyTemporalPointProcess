@@ -5,7 +5,7 @@ import torch
 from easy_tpp.model import BaseModel
 
 MODELS = ('NHP', 'THP', 'SAHP', 'AttNHP', 'RMTPP', 'FullyNN',
-          'IntensityFree', 'ODETPP', 'S2P2', 'WSMTHP', 'ITHP')
+          'IntensityFree', 'FlexTPP', 'ODETPP', 'S2P2', 'WSMTHP', 'ITHP')
 
 
 def _extreme(batch):

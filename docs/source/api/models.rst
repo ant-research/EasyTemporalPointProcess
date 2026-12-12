@@ -82,3 +82,6 @@ Mark-structure helpers used by the models:
 
 .. automodule:: easy_tpp.model.structured_marks
    :members:
+
+.. autoclass:: easy_tpp.model.FlexTPP
+   :members:

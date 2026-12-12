@@ -817,3 +817,29 @@ WSMTHP_gen:
       with_survival: false
       alpha_survival: 10.0
       alpha_neg: 10.0
+
+FlexTPP_train:
+  base_config:
+    stage: train
+    backend: torch
+    dataset_id: taxi
+    runner_id: std_tpp
+    model_id: FlexTPP
+    base_dir: './checkpoints/'
+  trainer_config:
+    batch_size: 128
+    max_epoch: 1000
+    optimizer: AdamW
+    learning_rate: 5.e-4
+    gpu: -1
+  model_config:
+    hidden_size: 48
+    num_heads: 4
+    num_layers: 5
+    max_len: 512
+    flextpp:
+      num_bins: 10
+    thinning:
+      num_sample: 20
+      dtime_max: 5
+      num_step_gen: 1

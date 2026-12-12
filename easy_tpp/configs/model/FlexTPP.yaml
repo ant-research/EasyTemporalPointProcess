@@ -1,0 +1,27 @@
+trainer_config:
+  max_epoch: 1000
+  batch_size: 128
+  shuffle: true
+  optimizer: AdamW
+  learning_rate: 5.e-4
+  grad_clip_norm: 1.0
+  metrics: ['acc', 'rmse']
+  seed: 2019
+  gpu: -1
+model_config:
+  hidden_size: 48
+  num_heads: 4
+  num_layers: 5
+  dropout: 0.4
+  max_len: 512
+  flextpp:
+    dim_ff: 256
+    normalize: true
+    non_linearity: GELU
+    num_bins: 10
+    mark_prediction: predicted_time
+    score_first_event: false
+  thinning:
+    num_sample: 20
+    dtime_max: 5
+    num_step_gen: 1

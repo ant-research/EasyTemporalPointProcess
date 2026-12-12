@@ -41,7 +41,13 @@ def _type_mask(model, types, name):
 
 
 def _direct(model):
-    """Models with a point mass at a zero wait (IntensityFree tie head) are queried by direct sampling."""
+    """Direct importance proposals require type/wait independence.
+
+    samples_directly models use forecast direct draws for naive queries, but
+    must use the marked-intensity proposal for importance queries.
+    """
+    if getattr(model, 'samples_directly', False):
+        return False
     return bool(getattr(model, 'tie_head', False)) and callable(getattr(model, 'sample_next_waits', None))
 
 

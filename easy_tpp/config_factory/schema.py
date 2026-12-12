@@ -207,6 +207,35 @@ class FimppConfig:
 
 
 @dataclass
+class FlexTPPConfig:
+    """Scalar-token FlexTPP, event times and discrete types."""
+    dim_k: Optional[int] = None
+    dim_ff: int = 256
+    non_linearity: str = 'GELU'
+    normalize: bool = True
+    num_bins: int = 10
+    param_net_hidden_layers: int = 1
+    param_net_hidden_factor: int = 2
+    log_epsilon: float = 1e-5
+    max_positions: Optional[int] = None
+    mark_prediction: str = 'predicted_time'
+    num_mark_samples: int = 32
+    score_first_event: bool = False
+
+    def __post_init__(self):
+        if self.mark_prediction not in ('predicted_time', 'marginal', 'true_time'):
+            raise ValueError('model_config.flextpp.mark_prediction must be predicted_time, marginal or true_time')
+        if not 2 <= self.num_bins < 60:
+            raise ValueError('model_config.flextpp.num_bins must be between 2 and 59')
+        if self.log_epsilon <= 0 or self.num_mark_samples < 1 or self.dim_ff < 1:
+            raise ValueError('model_config.flextpp requires positive epsilon, sample count and dim_ff')
+        if self.param_net_hidden_layers < 0 or self.param_net_hidden_factor < 1:
+            raise ValueError('model_config.flextpp requires nonnegative hidden layers and positive hidden factor')
+        if self.max_positions is not None and self.max_positions < 2:
+            raise ValueError('model_config.flextpp.max_positions must be at least 2')
+
+
+@dataclass
 class ModelConfig:
     rnn_type: str = 'LSTM'
     hidden_size: int = 32
@@ -241,6 +270,7 @@ class ModelConfig:
     tie_tolerance: float = 0.0  # inter-event times <= tie_tolerance count as ties when tie_head is on
     structured_marks: bool = False  # subject/predicate/object heads and embeddings (see model_config.structured)
     structured: Optional[StructuredConfig] = None
+    flextpp: Optional[FlexTPPConfig] = None
     fimpp: Optional[FimppConfig] = None
     prompt: Optional[PromptConfig] = None  # PromptNHP only: retrieval prompt pool
     set_marks: bool = False  # events are groups of flat marks (data tie_policy: group); see model_config.set_distribution
@@ -263,10 +293,10 @@ class ModelConfig:
             raise ValueError('model_config.tie_tolerance must be a non-negative number')
         if self.tie_head and self.model_id not in (None, 'IntensityFree'):
             raise ValueError(f"model_config.tie_head is only supported by IntensityFree, not {self.model_id!r}")
-        if self.model_id == 'PromptNHP':
+        if self.model_id in ('PromptNHP', 'FlexTPP'):
             for name in ('structured_marks', 'set_marks'):
                 if getattr(self, name):
-                    raise ValueError(f'model_config.{name} is not supported by PromptNHP')
+                    raise ValueError(f'model_config.{name} is not supported by {self.model_id}')
         if self.structured_marks and self.model_id == 'S2P2':
             raise ValueError('model_config.structured_marks is not supported by S2P2 (it has no mark embedding)')
 
@@ -290,7 +320,7 @@ def validate(schema, values, section):
         raise ValueError(f'Invalid value for {section}: expected a mapping, got {type(values).__name__}')
     values = {} if values is None else dict(values)
     nested = {DataConfig: {'data_specs': DataSpecs, 'specs': DataSpecs},
-              ModelConfig: {'thinning': ThinningConfig, 'structured': StructuredConfig, 'prompt': PromptConfig, 'fimpp': FimppConfig}}.get(schema, {})
+              ModelConfig: {'thinning': ThinningConfig, 'structured': StructuredConfig, 'prompt': PromptConfig, 'fimpp': FimppConfig, 'flextpp': FlexTPPConfig}}.get(schema, {})
     known = {item.name for item in fields(schema)}
     result = OmegaConf.structured(schema)
     for key, value in values.items():
@@ -308,6 +338,6 @@ def validate(schema, values, section):
         except OmegaConfBaseException as exc:
             raise ValueError(f'Invalid value for {section}.{key}: {exc}') from exc
     validated = OmegaConf.to_container(result, resolve=True)
-    if schema in (TrainerConfig, ThinningConfig, StructuredConfig, PromptConfig, FimppConfig, ModelConfig, DataConfig, DataSpecs):
+    if schema in (TrainerConfig, ThinningConfig, StructuredConfig, PromptConfig, FimppConfig, FlexTPPConfig, ModelConfig, DataConfig, DataSpecs):
         schema(**validated)
     return validated

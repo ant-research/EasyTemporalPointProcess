@@ -232,7 +232,7 @@ def test_v6_scored_events(name, model_config_factory, contract_batch,
     loss, count = model.loglike_loss(**batch)
     assert torch.isfinite(loss)
     assert isinstance(count, int) and count == int(expected.sum())
-    if name not in ('FullyNN', 'IntensityFree'):
+    if name not in ('FullyNN', 'IntensityFree', 'FlexTPP'):
         # These models expose their unreduced likelihood through the base
         # helper (WSMTHP does so in evaluation rather than training mode).
         assert len(captured) == 1

@@ -8,14 +8,14 @@ from easy_tpp.model import basemodel
 from tests.test_structured_events_data import make_loader, specs, write_json
 
 MODELS = ('NHP', 'THP', 'SAHP', 'AttNHP', 'RMTPP', 'FullyNN',
-          'IntensityFree', 'ODETPP', 'S2P2', 'WSMTHP', 'ITHP', 'PromptNHP')
+          'IntensityFree', 'FlexTPP', 'ODETPP', 'S2P2', 'WSMTHP', 'ITHP', 'PromptNHP')
 LENGTHS = (8, 5, 3)
 NUM_S, NUM_O, NUM_P = 4, 5, 3
 DIMS = dict(dim_subject=NUM_S, dim_object=NUM_O, dim_predicate=NUM_P)
 KEYS = ('time_seqs', 'time_delta_seqs', 'type_seqs', 'seq_non_pad_mask', 'attention_mask')
 
 # IntensityFree predicts times by sampling its mixture (no quadrature); its types are deterministic.
-MONTE_CARLO_TIMES = ('IntensityFree',)
+MONTE_CARLO_TIMES = ('IntensityFree', 'FlexTPP')
 
 
 @pytest.fixture(autouse=True)
