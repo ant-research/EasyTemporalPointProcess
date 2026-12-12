@@ -1,7 +1,7 @@
 Models
 ======
 
-Twelve reference implementations share the EasyTPP runner and data pipeline.
+The reference implementations share the EasyTPP runner and data pipeline.
 Their training objectives and likelihood integration paths differ; consult
 the individual page before comparing evaluations.
 
@@ -67,6 +67,13 @@ and ``tie_head`` are ``model_config`` switches (see :doc:`/user_manual/data_load
      - yes
      - no
      - yes
+   * - FlexTPP
+     - no (own predictor)
+     - yes (direct sampling)
+     - no
+     - no
+     - no
+     - yes (exact)
    * - IntensityFree
      - no (own predictor)
      - yes (no ``tie_head``)
@@ -143,6 +150,7 @@ Notes.
    sahp
    thp
    intensityfree
+   flextpp
    odetpp
    attnhp
    wsmthp

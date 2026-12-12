@@ -3,6 +3,7 @@ from easy_tpp.model.basemodel import BaseModel, TorchBaseModel
 from easy_tpp.model.forecast import ForecastResult
 from easy_tpp.model.queries import QueryResult
 from easy_tpp.model.fimpp import FIMPP
+from easy_tpp.model.flextpp import FlexTPP
 from easy_tpp.model.fullynn import FullyNN
 from easy_tpp.model.ithp import ITHP
 from easy_tpp.model.intensity_free import IntensityFree
@@ -18,6 +19,7 @@ from easy_tpp.model.wsm_thp import WSMTHP
 
 TorchAttNHP = AttNHP
 TorchFullyNN = FullyNN
+TorchFlexTPP = FlexTPP
 TorchITHP = ITHP
 TorchIntensityFree = IntensityFree
 TorchNHP = NHP
@@ -32,6 +34,8 @@ __all__ = [
     'AttNHP',
     'FullyNN',
     'FIMPP',
+    'FlexTPP',
+    'TorchFlexTPP',
     'ITHP',
     'IntensityFree',
     'NHP',

@@ -62,7 +62,7 @@ def forecast(model, history, t0, horizon, num_paths, quantiles, grid, generator,
 def _forecast(model, history, t0, horizon, num_paths, quantiles, grid, generator):
     # The tie head puts a point mass at a zero wait, which has no finite intensity: such models
     # sample their paths directly from their own next-event distribution (sample_next_waits).
-    direct = bool(getattr(model, 'tie_head', False)) and callable(getattr(model, 'sample_next_waits', None))
+    direct = (getattr(model, 'samples_directly', False) or bool(getattr(model, 'tie_head', False))) and callable(getattr(model, 'sample_next_waits', None))
     if not direct:
         model._validate_prefix_intensity('forecast')
     set_mode = bool(getattr(model, 'set_marks', False))
