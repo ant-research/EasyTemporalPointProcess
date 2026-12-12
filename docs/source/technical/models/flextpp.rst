@@ -46,6 +46,17 @@ official-code parity requires dropout zero. Paper metric definitions and
 training recipes differ from EasyTPP; this integration does not establish
 reproduction of the published numbers.
 
+Differences from the released code. With the same weights and inputs, this
+implementation gives the same per-event log-densities as the released code
+after two changes to the latter, where EasyTPP follows the model described in
+the paper: (1) the released ``embed_data`` shifts the token values by one
+position but not their modalities, so the previous type is embedded with the
+continuous embedding and the previous log inter-event time with the type
+embedding; EasyTPP embeds every token with its own modality; (2) the released
+categorical log-probability calls ``cross_entropy`` with its default mean
+reduction, which assigns the batch mean to every type token; EasyTPP scores
+each type token separately.
+
 .. literalinclude:: ../../../../easy_tpp/configs/model/FlexTPP.yaml
    :language: yaml
 
