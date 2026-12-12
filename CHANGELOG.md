@@ -1,17 +1,28 @@
 # Changelog
 
-## Unreleased
+## 0.11.0
+
+New models and faster sampling: FIM-PP for zero-shot inference, FlexTPP with a spline-flow time head, TPP-SD
+speculative sampling with a transformer encoder for IntensityFree, and count-based baselines for ranking and
+set-valued metrics.
 
 ### Added
-- FlexTPP scalar-token transformer with a log-time spline flow, time-conditioned types, direct forecasts and exact window/suffix likelihood.
-- Self-contained FIM-PP zero-shot inference with training-split context, strict checkpoint loading, and exact likelihood integration (#219)
-- Training-count ranking baselines and previous-group/frequent-type set baselines with `report_baselines` (#247)
-- Optional THP-style causal transformer history encoder for IntensityFree with `model_specs.encoder: thp`, retaining the log-normal-mixture time and mark heads; GRU remains the default.
-- TPP-SD speculative sampling and a plain autoregressive reference for IntensityFree's GRU and THP encoders, with generator-controlled draws, component-wise rejection correction, and sampling statistics.
+- `FIMPP`: FIM-PP (foundation inference model for point processes, arXiv:2509.24762) as a self-contained
+  re-implementation that loads the released weights; zero-shot by default, with context sequences taken from the
+  training split automatically; at most 22 event types (#219, #250). Differences from the reference code: #251.
+- `FlexTPP`: transformer with a rational-quadratic spline flow on the log inter-event time and a type head
+  conditioned on the time (Draxler et al., NeurIPS 2025); exact likelihood, direct sampling for prediction,
+  generation and `forecast()` (#252).
+- `speculative_sample` / `autoregressive_sample`: TPP-SD speculative sampling (Gong et al., NeurIPS 2025) for
+  IntensityFree models; the output distribution equals plain sampling from the target (#253).
+- IntensityFree `model_specs.encoder: thp`: an optional causal transformer encoder; `gru` (default) is unchanged
+  (#253).
+- `trainer_config.report_baselines` also reports count-based baselines for ranking metrics (`train_frequency`,
+  `train_conditional`) and set-valued marks (`repeat_previous`, `train_frequent_types`) (#247, #248).
 
 ### Changed
 - PromptNHP docs: use `selection='last'` on bursty data such as `easytpp/gdelt_stream`; results vary strongly
-  between seeds.
+  between seeds (#249).
 
 ## 0.10.1
 
