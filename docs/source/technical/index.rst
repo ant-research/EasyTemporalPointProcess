@@ -11,6 +11,7 @@ of the code with its original reference and the packaged YAML preset.
    Models <models/index>
    Likelihood integration <likelihood_integration>
    Thinning algorithm <thinning_algo>
+   TPP-SD speculative sampling <speculative_sampling>
    Datasets <datasets>
    Leaderboard data contract <leaderboard_schema>
    Features and references <references>

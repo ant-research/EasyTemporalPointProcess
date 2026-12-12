@@ -6,6 +6,8 @@
 - FlexTPP scalar-token transformer with a log-time spline flow, time-conditioned types, direct forecasts and exact window/suffix likelihood.
 - Self-contained FIM-PP zero-shot inference with training-split context, strict checkpoint loading, and exact likelihood integration (#219)
 - Training-count ranking baselines and previous-group/frequent-type set baselines with `report_baselines` (#247)
+- Optional THP-style causal transformer history encoder for IntensityFree with `model_specs.encoder: thp`, retaining the log-normal-mixture time and mark heads; GRU remains the default.
+- TPP-SD speculative sampling and a plain autoregressive reference for IntensityFree's GRU and THP encoders, with generator-controlled draws, component-wise rejection correction, and sampling statistics.
 
 ### Changed
 - PromptNHP docs: use `selection='last'` on bursty data such as `easytpp/gdelt_stream`; results vary strongly

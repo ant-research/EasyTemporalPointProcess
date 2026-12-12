@@ -7,6 +7,7 @@ from easy_tpp.model.flextpp import FlexTPP
 from easy_tpp.model.fullynn import FullyNN
 from easy_tpp.model.ithp import ITHP
 from easy_tpp.model.intensity_free import IntensityFree
+from easy_tpp.model.speculative import autoregressive_sample, speculative_sample
 from easy_tpp.model.nhp import NHP
 from easy_tpp.model.prompt_nhp import PromptNHP
 from easy_tpp.model.ode_tpp import ODETPP
@@ -38,6 +39,8 @@ __all__ = [
     'TorchFlexTPP',
     'ITHP',
     'IntensityFree',
+    'speculative_sample',
+    'autoregressive_sample',
     'NHP',
     'ODETPP',
     'PromptNHP',

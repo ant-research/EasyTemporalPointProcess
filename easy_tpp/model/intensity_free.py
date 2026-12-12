@@ -9,6 +9,7 @@ from torch.distributions import MixtureSameFamily as TorchMixtureSameFamily
 from torch.distributions import Normal as TorchNormal
 
 from easy_tpp.model.basemodel import BaseModel
+from easy_tpp.model.baselayer import EncoderLayer, MultiHeadAttention, TimePositionalEncoding
 
 
 def clamp_preserve_gradients(x, min_val, max_val):
@@ -129,6 +130,9 @@ class IntensityFree(BaseModel):
         """
         super(IntensityFree, self).__init__(model_config)
 
+        self.encoder = model_config.model_specs.get('encoder', 'gru')
+        if self.encoder not in ('gru', 'thp'):
+            raise ValueError(f"IntensityFree model_specs.encoder must be 'gru' or 'thp', got {self.encoder!r}")
         self.num_mix_components = model_config.model_specs['num_mix_components']
         for name, default in (('mean_log_inter_time', 0.0), ('std_log_inter_time', 1.0)):
             value = model_config.get(name, None)
@@ -137,10 +141,28 @@ class IntensityFree(BaseModel):
 
         self.num_features = 1 + self.hidden_size
 
-        self.layer_rnn = nn.GRU(input_size=self.num_features,
-                                hidden_size=self.hidden_size,
-                                num_layers=1,  # used in original paper
-                                batch_first=True)
+        if self.encoder == 'gru':
+            self.layer_rnn = nn.GRU(input_size=self.num_features,
+                                    hidden_size=self.hidden_size,
+                                    num_layers=1,  # used in original paper
+                                    batch_first=True)
+        else:
+            self.layer_temporal_encoding = TimePositionalEncoding(self.hidden_size, device=self.device)
+            # Match THP's shared feed-forward network and attention stack.
+            self.feed_forward = nn.Sequential(
+                nn.Linear(self.hidden_size, 2 * self.hidden_size),
+                nn.ReLU(),
+                nn.Linear(2 * self.hidden_size, self.hidden_size))
+            self.stack_layers = nn.ModuleList([
+                EncoderLayer(
+                    self.hidden_size,
+                    MultiHeadAttention(model_config.num_heads, self.hidden_size, self.hidden_size,
+                                       model_config.dropout_rate, output_linear=False),
+                    use_residual=False, feed_forward=self.feed_forward,
+                    dropout=model_config.dropout_rate)
+                for _ in range(model_config.num_layers)])
+            if model_config.use_ln:
+                self.norm = nn.LayerNorm(self.hidden_size)
 
         self.mark_linear = nn.Linear(self.hidden_size, self.num_event_types)
         self.linear = nn.Linear(self.hidden_size, 3 * self.num_mix_components)
@@ -307,8 +329,22 @@ class IntensityFree(BaseModel):
             type_seqs (tensor): [batch_size, seq_len], event type seqs.
 
         Returns:
-            list: hidden states, [batch_size, seq_len, hidden_dim], states right before the event happens.
+            tensor: [batch_size, seq_len, hidden_dim], context including the event at each position.
         """
+        if self.encoder == 'thp':
+            # Reconstruct times relative to the history origin so every caller uses
+            # the same encoding, including sampling and generated histories.
+            temporal_encoding = self.layer_temporal_encoding(time_delta_seqs.cumsum(dim=-1))
+            context = self.layer_type_emb(type_seqs)
+            length = type_seqs.size(1)
+            causal_mask = torch.ones(length, length, dtype=torch.bool, device=type_seqs.device).triu(1)
+            attention_mask = causal_mask.unsqueeze(0) | (type_seqs == self.pad_token_id).unsqueeze(1)
+            for layer in self.stack_layers:
+                context = layer(context + temporal_encoding, mask=attention_mask)
+                if hasattr(self, 'norm'):
+                    context = self.norm(context)
+            return context
+
         # [batch_size, seq_len, hidden_size]
         # We dont normalize inter-event time here
         temporal_seqs = torch.log(time_delta_seqs + self.eps).unsqueeze(-1)
