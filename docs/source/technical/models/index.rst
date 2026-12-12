@@ -138,6 +138,7 @@ Notes.
    rmtpp
    nhp
    prompt_nhp
+   fimpp
    fullynn
    sahp
    thp

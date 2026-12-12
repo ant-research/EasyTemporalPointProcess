@@ -21,6 +21,16 @@ def input_time_scale(data_loader):
     return float(scale)
 
 
+def ensure_model_context(runner):
+    """Initialize context-dependent models from the training split only."""
+    model = getattr(runner, 'model', None)
+    set_context = getattr(model, 'set_context', None)
+    data_loader = getattr(runner, '_data_loader', None)
+    if callable(set_context) and getattr(model, 'context_times', None) is None and data_loader is not None:
+        set_context(data_loader.train_loader().dataset)
+        logger.info('Initialized model context from the training split')
+
+
 @Runner.register(name='std_tpp')
 class TPPRunner(Runner):
     """Standard TPP runner
@@ -277,6 +287,10 @@ class TPPRunner(Runner):
                 result[name] = scores
         return result
 
+    def _ensure_model_context(self):
+        """Initialize context-dependent models from the training split only."""
+        ensure_model_context(self)
+
     def run_one_epoch(self, data_loader, phase, epoch=None, with_baselines=False):
         """Run one complete epoch.
 
@@ -288,6 +302,7 @@ class TPPRunner(Runner):
         Returns:
             a dict of metrics
         """
+        ensure_model_context(self)
         total_loss = 0
         total_num_event = 0
         epoch_label = []

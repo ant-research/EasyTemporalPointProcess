@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Self-contained FIM-PP zero-shot inference with training-split context, strict checkpoint loading, and exact likelihood integration (#219)
 - Training-count ranking baselines and previous-group/frequent-type set baselines with `report_baselines` (#247)
 
 ### Changed
