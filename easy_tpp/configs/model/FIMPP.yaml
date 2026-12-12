@@ -1,0 +1,32 @@
+# Zero-shot: stage=eval; the runner sets the training split as context before evaluate().
+trainer_config:
+  max_epoch: 0
+  batch_size: 32
+  shuffle: false
+  optimizer: adam
+  learning_rate: 5.e-5
+  grad_clip_norm: 1.0
+  metrics: ['acc', 'rmse']
+  seed: 2019
+  gpu: -1
+model_config:
+  fimpp:
+    checkpoint: FIM4Science/fim-pp
+    revision: 9b43be14fc922bb389c873bf242fa9dd642662a5
+    finetune: false
+    context_size: 2000
+    context_min: 2
+    max_len: 100
+    context_policy: first
+    context_seed: 0
+    finetune_context_size: 256
+  thinning:
+    num_seq: 10
+    num_sample: 20
+    num_exp: 500
+    look_ahead_time: 10
+    patience_counter: 5
+    over_sample_rate: 5
+    num_samples_boundary: 21
+    dtime_max: 5 # Set in the dataset's time units, e.g. 1.2 * max training gap.
+    num_step_gen: 1

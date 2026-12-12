@@ -182,6 +182,31 @@ class PromptConfig:
 
 
 @dataclass
+class FimppConfig:
+    """Self-contained FIM-PP inference and training-split context options."""
+    checkpoint: Optional[str] = 'FIM4Science/fim-pp'
+    revision: str = '9b43be14fc922bb389c873bf242fa9dd642662a5'
+    finetune: bool = False
+    context_size: int = 2000
+    context_min: int = 2
+    max_len: int = 100  # first events retained in each context path
+    context_policy: str = 'first'
+    context_seed: int = 0
+    finetune_context_size: int = 256
+    arch: Optional[Dict[str, Any]] = None  # checkpoint=None: offline random architecture
+
+    def __post_init__(self):
+        if self.context_min < 2 or self.context_size < self.context_min:
+            raise ValueError('model_config.fimpp.context_size must be >= context_min >= 2')
+        if self.max_len < 2:
+            raise ValueError('model_config.fimpp.max_len must be >= 2')
+        if self.context_policy not in ('first', 'random'):
+            raise ValueError("model_config.fimpp.context_policy must be 'first' or 'random'")
+        if self.finetune_context_size < self.context_min:
+            raise ValueError('model_config.fimpp.finetune_context_size must be >= context_min')
+
+
+@dataclass
 class ModelConfig:
     rnn_type: str = 'LSTM'
     hidden_size: int = 32
@@ -216,6 +241,7 @@ class ModelConfig:
     tie_tolerance: float = 0.0  # inter-event times <= tie_tolerance count as ties when tie_head is on
     structured_marks: bool = False  # subject/predicate/object heads and embeddings (see model_config.structured)
     structured: Optional[StructuredConfig] = None
+    fimpp: Optional[FimppConfig] = None
     prompt: Optional[PromptConfig] = None  # PromptNHP only: retrieval prompt pool
     set_marks: bool = False  # events are groups of flat marks (data tie_policy: group); see model_config.set_distribution
     set_distribution: str = 'count'  # count (multiset, Poisson counts) | bernoulli (set, no repeated marks)
@@ -264,7 +290,7 @@ def validate(schema, values, section):
         raise ValueError(f'Invalid value for {section}: expected a mapping, got {type(values).__name__}')
     values = {} if values is None else dict(values)
     nested = {DataConfig: {'data_specs': DataSpecs, 'specs': DataSpecs},
-              ModelConfig: {'thinning': ThinningConfig, 'structured': StructuredConfig, 'prompt': PromptConfig}}.get(schema, {})
+              ModelConfig: {'thinning': ThinningConfig, 'structured': StructuredConfig, 'prompt': PromptConfig, 'fimpp': FimppConfig}}.get(schema, {})
     known = {item.name for item in fields(schema)}
     result = OmegaConf.structured(schema)
     for key, value in values.items():
@@ -282,6 +308,6 @@ def validate(schema, values, section):
         except OmegaConfBaseException as exc:
             raise ValueError(f'Invalid value for {section}.{key}: {exc}') from exc
     validated = OmegaConf.to_container(result, resolve=True)
-    if schema in (TrainerConfig, ThinningConfig, StructuredConfig, PromptConfig, ModelConfig, DataConfig, DataSpecs):
+    if schema in (TrainerConfig, ThinningConfig, StructuredConfig, PromptConfig, FimppConfig, ModelConfig, DataConfig, DataSpecs):
         schema(**validated)
     return validated

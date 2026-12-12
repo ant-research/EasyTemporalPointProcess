@@ -36,6 +36,10 @@ The public torch model classes are exported by ``easy_tpp.model``:
    :members:
    :show-inheritance:
 
+.. autoclass:: easy_tpp.model.FIMPP
+   :members:
+   :show-inheritance:
+
 .. autoclass:: easy_tpp.model.PromptNHP
    :members:
    :show-inheritance:
