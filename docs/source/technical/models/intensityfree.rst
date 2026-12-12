@@ -4,8 +4,27 @@ IntensityFree
 Summary
 -------
 
-A recurrent context encoder parameterizes a log-normal mixture for the
+A history encoder (GRU by default) parameterizes a log-normal mixture for the
 next inter-event time and a categorical distribution for its mark.
+
+History encoder
+---------------
+
+``model_config.model_specs.encoder`` selects ``gru`` (the default, retaining
+existing checkpoint compatibility) or ``thp``. The latter uses THP's event
+embeddings, sinusoidal temporal encoding and causal attention layers. Times
+are reconstructed by cumulatively summing the input inter-event times,
+relative to the history origin. Each context includes only events up to and
+including its position; padding keys are masked.
+
+With ``thp``, set ``model_config.num_layers``, ``num_heads``, ``hidden_size``
+(divisible by ``num_heads``), ``dropout_rate`` and ``use_ln`` as for THP.
+Use this option for a transformer history with a log-normal-mixture time
+decoder and categorical mark head, including TPP-SD-style targets. The time,
+mark and optional tie heads, likelihood and prediction interfaces are shared
+by both encoders. Transformer checkpoints require ``encoder: thp`` when loaded;
+other encoder values raise ``ValueError``. Use evaluation mode for sampling
+with a dedicated ``torch.Generator`` so attention dropout is disabled.
 
 Intensity and objective
 -----------------------
