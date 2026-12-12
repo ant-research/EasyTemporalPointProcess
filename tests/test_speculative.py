@@ -166,15 +166,22 @@ def test_partial_rejection_and_last_position(model_config_factory, contract_cpu,
                                               reject_time, reject_mark, rejection_position):
     target = _model(model_config_factory, 'gru')
     draft = copy.deepcopy(target)
-    dist = _distribution(0., 1.)
     probs = torch.tensor([0., -1000., -1000.], dtype=torch.float64)
-    monkeypatch.setattr(implementation, '_heads', lambda *args: (dist, probs))
-    monkeypatch.setattr(implementation, '_draw_wait', lambda *args: torch.tensor(.25, dtype=torch.float64))
+    for model in (target, draft):
+        monkeypatch.setattr(model, '_mixture_params', lambda context: tuple(
+            context.new_zeros((*context.shape[:-1], 1)) for _ in range(3)))
+        monkeypatch.setattr(model.mark_linear, 'forward', lambda context: probs.expand(
+            *context.shape[:-1], 3))
+    monkeypatch.setattr(implementation, '_draw_wait_params',
+                        lambda *args: torch.tensor(.25, dtype=torch.float64))
     decisions = [-math.inf, -math.inf] * rejection_position
     decisions += [math.inf if reject_time else -math.inf, math.inf if reject_mark else -math.inf]
-    decisions += [-math.inf, -math.inf] * 3
+    decisions += [-math.inf, -math.inf] * 6
     draws = iter(decisions)
-    monkeypatch.setattr(implementation, '_uniform_log', lambda *args: next(draws))
+    def uniforms(shape, **kwargs):
+        return torch.tensor([next(draws) for _ in range(math.prod(shape))],
+                            dtype=kwargs['dtype'], device=kwargs['device']).reshape(shape).exp()
+    monkeypatch.setattr(torch, 'rand', uniforms)
     calls = []
     def adjusted_wait(*args):
         calls.append('time')
@@ -211,6 +218,8 @@ def test_resample_exhaustion_restores_modes(model_config_factory, contract_cpu, 
     draft = copy.deepcopy(target).eval()
     # Force a time rejection; equal distributions have zero residual mass.
     monkeypatch.setattr(implementation, '_uniform_log', lambda *args: torch.tensor(math.inf))
+    monkeypatch.setattr(torch, 'rand', lambda shape, **kwargs: torch.full(
+        shape, math.inf, device=kwargs['device'], dtype=kwargs['dtype']))
     with pytest.raises(RuntimeError, match='max_resample_tries=2'):
         speculative_sample(target, draft, HISTORY, 2., draft_length=1, max_resample_tries=2)
     assert target.training and not draft.training
@@ -254,3 +263,68 @@ def test_error_cases_and_caps(model_config_factory, contract_cpu):
         assert sample(max_events=0).paths[0][0].numel() == 0
         assert sample(max_events=2).paths[0][0].numel() == 2
     assert speculative_sample(target, draft, HISTORY, .1).stats['target_forward_passes'] == 0
+
+
+@pytest.mark.parametrize('dtype', [torch.float32, torch.float64])
+@pytest.mark.parametrize('mean,std', [(0., 1.), (1.3, .7), (-.4, 2.1)])
+def test_mixture_log_prob_matches_distribution(dtype, mean, std):
+    generator = _generator(83)
+    locs = torch.randn((7, 4), dtype=dtype, generator=generator)
+    log_scales = torch.randn((7, 4), dtype=dtype, generator=generator) * .4
+    # Unnormalised logits also exercise the categorical normalisation.
+    log_weights = torch.randn((7, 4), dtype=dtype, generator=generator)
+    waits = torch.randn((5, 7), dtype=dtype, generator=generator).exp()
+    dist = LogNormalMixtureDistribution(locs, log_scales, log_weights, mean, std)
+    actual = implementation._mixture_log_prob(waits, locs, log_scales, log_weights, mean, std)
+    torch.testing.assert_close(actual, dist.log_prob(waits))
+
+
+def _reference_verify_block(waits, kinds, target_params, draft_params, ft, fd,
+                            mean, std, generator):
+    """Straightforward scalar verification with the same block uniform order."""
+    uniforms = torch.rand((len(waits), 2), device=waits.device,
+                          dtype=waits.dtype, generator=generator).log()
+    for position, (wait, kind) in enumerate(zip(waits, kinds)):
+        gt, gd = (LogNormalMixtureDistribution(
+            *(part[position] for part in params), mean, std)
+            for params in (target_params, draft_params))
+        time_ok = bool(uniforms[position, 0] < (gt.log_prob(wait) - gd.log_prob(wait)).clamp(max=0))
+        mark_ok = bool(uniforms[position, 1] < (ft[position, kind] - fd[position, kind]).clamp(max=0))
+        if not (time_ok and mark_ok):
+            return position, time_ok, mark_ok
+    return len(waits), True, True
+
+
+@pytest.mark.parametrize('encoder', ['gru', 'thp'])
+@pytest.mark.parametrize('identical', [False, True])
+@pytest.mark.parametrize('seed', [17, 91])
+def test_vectorised_verification_matches_loop(model_config_factory, contract_cpu, monkeypatch,
+                                              encoder, identical, seed):
+    target = _model(model_config_factory, encoder, 31)
+    draft = copy.deepcopy(target) if identical else _model(model_config_factory, encoder, 97)
+    if not identical:
+        with torch.no_grad():
+            draft.linear.bias[:2].add_(.7)
+            draft.mark_linear.bias.copy_(torch.tensor([2., -1., 0.], dtype=torch.float64))
+    generator = _generator(seed)
+    actual = speculative_sample(target, draft, HISTORY, 6., draft_length=4,
+                                generator=generator, max_events=24)
+    state = generator.get_state()
+    monkeypatch.setattr(implementation, '_verify_block', _reference_verify_block)
+    generator = _generator(seed)
+    reference = speculative_sample(target, draft, HISTORY, 6., draft_length=4,
+                                   generator=generator, max_events=24)
+    assert actual.stats == reference.stats
+    assert torch.equal(state, generator.get_state())
+    for (times, marks), (ref_times, ref_marks) in zip(actual.paths, reference.paths):
+        assert torch.equal(times, ref_times)
+        assert torch.equal(marks, ref_marks)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason='CUDA required')
+def test_cuda_generator_without_explicit_index(model_config_factory):
+    target = _model(model_config_factory, 'gru').to(torch.device('cuda', torch.cuda.current_device()))
+    draft = copy.deepcopy(target)
+    result = speculative_sample(target, draft, HISTORY, 2., draft_length=2,
+                                generator=torch.Generator(device='cuda').manual_seed(17), max_events=2)
+    assert result.paths[0][0].device == next(target.parameters()).device

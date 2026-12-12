@@ -83,7 +83,52 @@ def _heads(model, context):
         model.mark_linear(context).log_softmax(-1))
 
 
-def _draw_wait(dist, generator):
+def _mixture_log_prob(wait, locs, log_scales, log_weights, mean, std):
+    """Log-normal mixture density, including standardisation and Jacobian."""
+    log_wait = wait.log()
+    z = ((log_wait - mean) / std).unsqueeze(-1)
+    scales = log_scales.exp()
+    component = (-(z - locs).square() / (2 * scales.square())
+                 - scales.log() - math.log(math.sqrt(2 * math.pi)))
+    logits = log_weights - log_weights.logsumexp(-1, keepdim=True)
+    return torch.logsumexp(component + logits, -1) - torch.as_tensor(std, device=wait.device, dtype=wait.dtype).log() - log_wait
+
+
+def _draw_wait_params(locs, log_scales, log_weights, mean, std, generator):
+    """Draw without constructing distributions or synchronising with the host."""
+    weights = (log_weights - log_weights.logsumexp(-1, keepdim=True)).softmax(-1)
+    component = torch.multinomial(weights.reshape(-1, weights.shape[-1]), 1,
+                                  generator=generator).reshape(*weights.shape[:-1], 1)
+    loc = locs.gather(-1, component).squeeze(-1)
+    scale = log_scales.exp().gather(-1, component).squeeze(-1)
+    z = loc + scale * torch.randn(loc.shape, device=loc.device, dtype=loc.dtype, generator=generator)
+    return (z * std + mean).exp()
+
+
+def _verify_block(waits, kinds, target_params, draft_params, ft, fd, mean, std, generator):
+    """Verify all proposals; transfer only L, its two flags and draw validity."""
+    log_time_ratio = (_mixture_log_prob(waits, *target_params, mean, std)
+                      - _mixture_log_prob(waits, *draft_params, mean, std)).clamp(max=0)
+    log_mark_ratio = (ft.gather(-1, kinds[:, None]).squeeze(-1)
+                      - fd.gather(-1, kinds[:, None]).squeeze(-1)).clamp(max=0)
+    uniforms = torch.rand((waits.shape[0], 2), device=waits.device,
+                          dtype=waits.dtype, generator=generator).log()
+    accept_time = uniforms[:, 0] < log_time_ratio
+    accept_mark = uniforms[:, 1] < log_mark_ratio
+    length = waits.shape[0]
+    positions = torch.arange(length, device=waits.device)
+    first = torch.where(accept_time & accept_mark, length, positions).min()
+    index = first.clamp(max=length - 1).reshape(1)
+    valid = (torch.isfinite(waits) & (waits > 0)).all()
+    position, time_ok, mark_ok, valid = torch.stack(
+        (first, accept_time.gather(0, index).squeeze(0),
+         accept_mark.gather(0, index).squeeze(0), valid)).tolist()
+    if not valid:
+        raise RuntimeError('log-normal mixture draw is not finite and positive in the model dtype')
+    return position, time_ok, mark_ok
+
+
+def _draw_wait(dist, generator, validate=True):
     """Exact log-normal mixture draw with an explicit generator.
 
     Distribution.sample() cannot take a generator. Draw its categorical
@@ -97,7 +142,7 @@ def _draw_wait(dist, generator):
     scale = normal.scale.gather(-1, component).squeeze(-1)
     z = loc + scale * torch.randn(loc.shape, device=loc.device, dtype=loc.dtype, generator=generator)
     wait = (z * dist.std_log_inter_time + dist.mean_log_inter_time).exp()
-    if not torch.isfinite(wait).all() or (wait <= 0).any():
+    if validate and not (torch.isfinite(wait) & (wait > 0)).all():
         raise RuntimeError('log-normal mixture draw is not finite and positive in the model dtype')
     return wait
 
@@ -109,11 +154,15 @@ def _uniform_log(value, generator):
 def _sample_adjusted_wait(target_dist, draft_dist, generator, max_resample_tries):
     """Theorem 1: propose from g_T, accept with (1 - g_D/g_T)_+."""
     for _ in range(max_resample_tries):
-        wait = _draw_wait(target_dist, generator)
+        wait = _draw_wait(target_dist, generator, validate=False)
         log_ratio = draft_dist.log_prob(wait) - target_dist.log_prob(wait)
         # -expm1 avoids cancellation when the two densities nearly coincide.
         probability = -torch.expm1(log_ratio.clamp(max=0))
-        if _uniform_log(probability, generator) < probability.log():
+        valid, accepted = torch.stack(((torch.isfinite(wait) & (wait > 0)).all(),
+                                       _uniform_log(probability, generator) < probability.log())).tolist()
+        if not valid:
+            raise RuntimeError('log-normal mixture draw is not finite and positive in the model dtype')
+        if accepted:
             return wait
     raise RuntimeError(f'adjusted time accept-reject exceeded max_resample_tries={max_resample_tries}')
 
@@ -155,7 +204,14 @@ def _run(target, draft, history, t_end, draft_length, generator, max_events, max
     device = next(target.parameters()).device
     if generator is None:
         generator = torch.Generator(device=device).manual_seed(0)
-    if torch.device(generator.device) != device:
+    generator_device = torch.device(generator.device)
+    generator_index = generator_device.index
+    if generator_index is None and generator_device.type != 'cpu':
+        generator_index = getattr(torch, generator_device.type).current_device()
+    model_index = device.index
+    if model_index is None and device.type != 'cpu':
+        model_index = getattr(torch, device.type).current_device()
+    if generator_device.type != device.type or generator_index != model_index:
         raise ValueError('generator must be on the model device')
     stats = dict(drafted=0, accepted=0, target_forward_passes=0, acceptance_rate=0.0)
     paths = []
@@ -178,12 +234,17 @@ def _run(target, draft, history, t_end, draft_length, generator, max_events, max
                     if max_events is not None:
                         length = min(length, max_events - (times.shape[1] - origin))
                     ds, ks = deltas, marks
-                    proposals = []
+                    proposals, draft_params, draft_marks = [], [], []
                     for _ in range(length):
-                        gd, fd = _heads(draft, _context(draft, ds, ks)[0, -1])
-                        wait = _draw_wait(gd, generator).to(deltas.dtype)
+                        context = _context(draft, ds, ks)[0, -1]
+                        params = draft._mixture_params(context)
+                        fd = draft.mark_linear(context).log_softmax(-1)
+                        wait = _draw_wait_params(*params, draft.mean_log_inter_time,
+                                                 draft.std_log_inter_time, generator).to(deltas.dtype)
                         kind = torch.multinomial(fd.exp(), 1, generator=generator).squeeze(-1)
-                        proposals.append((wait, kind, gd, fd))
+                        proposals.append((wait, kind))
+                        draft_params.append(params)
+                        draft_marks.append(fd)
                         ds = torch.cat((ds, wait.reshape(1, 1)), -1)
                         ks = torch.cat((ks, kind.reshape(1, 1)), -1)
                     stats['drafted'] += length
@@ -192,28 +253,26 @@ def _run(target, draft, history, t_end, draft_length, generator, max_events, max
                     start = deltas.shape[1] - 1
                     contexts = _context(target, ds, ks)[0, start:start + length]
                     stats['target_forward_passes'] += 1
-                    kept_waits, kept_kinds = [], []
-                    for position, (wait, kind, gd, fd) in enumerate(proposals):
-                        gt, ft = _heads(target, contexts[position])
-                        log_time_ratio = (gt.log_prob(wait) - gd.log_prob(wait)).clamp(max=0)
-                        log_mark_ratio = (ft[kind] - fd[kind]).clamp(max=0)
-                        accept_time = _uniform_log(wait, generator) < log_time_ratio
-                        accept_mark = _uniform_log(wait, generator) < log_mark_ratio
-                        if accept_time and accept_mark:
-                            stats['accepted'] += 1
-                        else:
-                            # Follow the text and Appendix A.2: retain each accepted
-                            # component at L. Algorithm 1 instead resamples both;
-                            # its L is ambiguous at the last draft/full acceptance.
-                            if not accept_time:
-                                wait = _sample_adjusted_wait(gt, gd, generator, max_resample_tries)
-                            if not accept_mark:
-                                kind = _sample_adjusted_mark(ft, fd, generator)
-                        kept_waits.append(wait)
-                        kept_kinds.append(kind)
-                        if not (accept_time and accept_mark):
-                            break
-                    waits, kinds = torch.stack(kept_waits), torch.stack(kept_kinds)
+                    target_params = target._mixture_params(contexts)
+                    ft = target.mark_linear(contexts).log_softmax(-1)
+                    draft_params = tuple(torch.stack(parts) for parts in zip(*draft_params))
+                    fd = torch.stack(draft_marks)
+                    waits, kinds = (torch.stack(parts) for parts in zip(*proposals))
+                    position, time_ok, mark_ok = _verify_block(
+                        waits, kinds, target_params, draft_params, ft, fd,
+                        target.mean_log_inter_time, target.std_log_inter_time, generator)
+                    stats['accepted'] += position
+                    if position < length:
+                        # Keep each accepted component at L and discard the suffix.
+                        waits, kinds = waits[:position + 1].clone(), kinds[:position + 1].clone()
+                        if not time_ok:
+                            gt, gd = (LogNormalMixtureDistribution(
+                                *(part[position] for part in params),
+                                target.mean_log_inter_time, target.std_log_inter_time)
+                                for params in (target_params, draft_params))
+                            waits[position] = _sample_adjusted_wait(gt, gd, generator, max_resample_tries)
+                        if not mark_ok:
+                            kinds[position] = _sample_adjusted_mark(ft[position], fd[position], generator)
                     # Full acceptance adds no extra target event.
                 times = torch.cat((times, times[:, -1:] + waits.cumsum(0)[None]), -1)
                 deltas = torch.cat((deltas, waits[None]), -1)
