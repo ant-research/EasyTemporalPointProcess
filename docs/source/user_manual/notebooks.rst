@@ -111,6 +111,10 @@ Prediction and forecasting
      - Streaming (continual) evaluation: time-window tasks, PromptNHP vs fine-tuning, forgetting, and the Hub stream easytpp/amazon_text_stream.
      - `Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/11_streaming_prompt_tpp.ipynb>`__
      - `GitHub <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/11_streaming_prompt_tpp.ipynb>`__
+   * - **Faster sampling with speculative decoding (TPP-SD)**
+     - TPP-SD: a small draft model proposes events and a transformer target verifies them in one pass; speed-up, acceptance rate and equality of the sampled distributions.
+     - `Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/12_speculative_sampling.ipynb>`__
+     - `GitHub <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/12_speculative_sampling.ipynb>`__
 
 Models
 ------
@@ -181,6 +185,16 @@ One notebook per model: train on a small dataset, evaluate, predict, generate an
      - `Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/models/ithp.ipynb>`__
      - `GitHub <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/models/ithp.ipynb>`__
      - :doc:`ITHP <../technical/models/ithp>`
+   * - **Zero-shot inference with FIM-PP**
+     - Released weights, zero-shot evaluation with training sequences as context, a small NHP for reference.
+     - `Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/models/fimpp.ipynb>`__
+     - `GitHub <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/models/fimpp.ipynb>`__
+     - :doc:`FIM-PP <../technical/models/fimpp>`
+   * - **Train and use FlexTPP**
+     - Train, evaluate, predict and forecast; the learned spline-flow inter-event density.
+     - `Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/models/flextpp.ipynb>`__
+     - `GitHub <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/models/flextpp.ipynb>`__
+     - :doc:`FlexTPP <../technical/models/flextpp>`
 
 Model-specific walkthroughs
 ---------------------------

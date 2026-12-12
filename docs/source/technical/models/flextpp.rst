@@ -66,3 +66,5 @@ Spline code: `FrEIA <https://github.com/vislearn/FrEIA>`__ (MIT), pinned commit
 ``421249652c47``. Both license notices are in ``THIRD_PARTY_NOTICES``.
 
 :class:`easy_tpp.model.FlexTPP` · :doc:`/api/models`
+
+Notebook: `Train and use FlexTPP <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/models/flextpp.ipynb>`__ (`Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/models/flextpp.ipynb>`__).
