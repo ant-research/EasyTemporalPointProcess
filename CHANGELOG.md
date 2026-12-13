@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- FIM-PP scored-suffix likelihood integrates only the scoring window, including explicit window ends and survival time in suffixes without events (#257)
+
 ## 0.11.0
 
 New models and faster sampling: FIM-PP for zero-shot inference, FlexTPP with a spline-flow time head, TPP-SD

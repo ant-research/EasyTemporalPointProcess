@@ -222,7 +222,7 @@ class FIMPP(BaseModel):
             mask = types.ne(self.pad_token_id)
         scope = nullcontext() if self.options.finetune else torch.no_grad()
         with scope:
-            params, scale, _ = self._parameters_at_events(times, types)
+            params, scale, lengths = self._parameters_at_events(times, types)
             valid = mask[:, 1:].bool()
             gaps = torch.where(valid, times[:, 1:] - times[:, :-1], 0) / scale
             if (gaps < 0).any():
@@ -232,17 +232,43 @@ class FIMPP(BaseModel):
             marks = types[:, 1:].masked_fill(~valid, 0)
             event_log = intensity.gather(-1, marks[..., None]).squeeze(-1).clamp_min(
                 torch.finfo(intensity.dtype).tiny).log()
-            comp = self._integral(previous, gaps[..., None])
-            # Directly mask intervals so suffix scoring keeps the exact integral.
             inputs = kwargs if batch is None else batch
-            if hasattr(inputs, 'get'):
+            if hasattr(inputs, 'get') and (inputs.get('score_mask') is not None
+                                           or inputs.get('score_start') is not None):
                 score = inputs.get('score_mask')
                 if score is not None:
-                    valid = valid & score[:, 1:].bool()
+                    score = torch.as_tensor(score, device=times.device).bool()
+                    valid = valid & score[:, 1:]
+                rows = torch.arange(times.size(0), device=times.device)
+                last_times = times[rows, lengths - 1][:, None]
                 start = inputs.get('score_start')
-                if start is not None:
+                if start is None:
+                    # A mask alone starts at the event preceding its suffix;
+                    # an empty suffix starts at the last observed event.
+                    positions = torch.arange(times.size(1), device=times.device)[None]
+                    first = positions.expand_as(times).masked_fill(
+                        ~(score & mask.bool()), times.size(1)).min(-1).values
+                    anchor = (first - 1).clamp_min(0).minimum(lengths - 1)
+                    start = times[rows, anchor][:, None]
+                else:
                     start = torch.as_tensor(start, device=times.device, dtype=times.dtype).reshape(-1, 1)
-                    valid = valid & (times[:, 1:] >= start)
+                end = inputs.get('window_end')
+                end = last_times if end is None else torch.as_tensor(
+                    end, device=times.device, dtype=times.dtype).reshape(-1, 1)
+                end = torch.where(torch.isnan(end), last_times, end)
+                valid = valid & (times[:, 1:] >= start) & (times[:, 1:] <= end)
+                # Integrate every real interval's intersection with the window,
+                # independently of whether its terminating event is scored.
+                right = torch.cat((times[:, 1:], last_times), dim=1)
+                positions = torch.arange(times.size(1), device=times.device)[None]
+                right = torch.where(positions == lengths[:, None] - 1, end, right)
+                lower = (start - times).clamp_min(0) / scale
+                upper = (torch.minimum(right, end) - times).clamp_min(0) / scale
+                upper = torch.maximum(upper, lower)
+                comp = self._integral(params, upper[..., None]) - self._integral(params, lower[..., None])
+                loss = torch.where(mask.bool(), comp, 0).sum() - torch.where(valid, event_log, 0).sum()
+                return loss, int(valid.sum().item())
+            comp = self._integral(previous, gaps[..., None])
             loss = torch.where(valid, comp - event_log, 0).sum()
             # Window grouping must use the SAME context/scale as the event
             # intervals, including during stochastic-context fine-tuning.
