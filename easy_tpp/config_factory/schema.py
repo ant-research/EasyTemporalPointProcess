@@ -225,8 +225,18 @@ class FlexTPPConfig:
     mark_prediction: str = 'predicted_time'
     num_mark_samples: int = 32
     score_first_event: bool = False
+    field_weights: Optional[Dict[str, float]] = None
+    position_mode: str = 'absolute'
 
     def __post_init__(self):
+        if self.position_mode not in ('absolute', 'event'):
+            raise ValueError('model_config.flextpp.position_mode must be absolute or event')
+        if self.field_weights is not None:
+            import math
+            if not isinstance(self.field_weights, dict) or any(
+                    isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0
+                    for v in self.field_weights.values()):
+                raise ValueError('model_config.flextpp.field_weights must be a dict of finite nonnegative weights')
         if self.mark_prediction not in ('predicted_time', 'marginal', 'true_time'):
             raise ValueError('model_config.flextpp.mark_prediction must be predicted_time, marginal or true_time')
         if not 2 <= self.num_bins < 60:
@@ -266,6 +276,7 @@ class ModelConfig:
     seed: Optional[int] = None
     model_specs: Optional[Dict[str, Any]] = field(default_factory=dict)
     max_len: Optional[int] = None
+    event_fields: Optional[List[Dict[str, Any]]] = None
     mean_log_inter_time: Optional[float] = None
     std_log_inter_time: Optional[float] = None
     time_scale: Optional[float] = None
@@ -283,6 +294,8 @@ class ModelConfig:
     rmtpp_time_input: str = 'time'  # RMTPP only: RNN time input time (absolute, default) | dtime | log_dtime
 
     def __post_init__(self):
+        from easy_tpp.preprocess.event_fields import validate_event_fields
+        validate_event_fields(self.event_fields)
         if self.set_distribution not in ('count', 'bernoulli'):
             raise ValueError("model_config.set_distribution must be 'count' or 'bernoulli'")
         if self.set_pooling not in ('mean', 'sum'):

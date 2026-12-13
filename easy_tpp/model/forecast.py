@@ -98,17 +98,19 @@ def _forecast(model, history, t0, horizon, num_paths, quantiles, grid, generator
             or not torch.isclose(output_grid[-1], output_grid.new_tensor(t0 + horizon))):
         raise ValueError('grid must increase strictly from t0 to t0 + horizon')
 
+    history_fields = _parse_history_fields(model, history, marks)
+
     def query(ts, ds, ks, offsets):
         # Helpers may need a sample axis at every history position, even when
         # only the last position is returned (including IntensityFree).
         offsets = offsets.expand(-1, ts.size(1), -1).clone()
         return intensity_fn(ts, ds, ks, offsets, max_steps=ts.size(1),
-                            compute_last_step_only=True)[:, -1:]
+                            compute_last_step_only=True, **({'fields': history_fields} if history_fields else {}))[:, -1:]
 
     curve = None
     if direct:
         return _forecast_direct(model, times, deltas, marks, t0, horizon, num_paths, quantiles,
-                                output_grid, generator, query if model.forecast_intensity else None)
+                                output_grid, generator, query if model.forecast_intensity else None, fields=history_fields)
     if model.forecast_intensity:
         offsets = output_grid[None, None] / scale - times[:, -1:, None]
     sampler = copy.copy(model.event_sampler)
@@ -257,6 +259,9 @@ def _parse_history(model, history, t0, set_mode=False, direct=False):
     structured events (``structured_marks`` too) every event is a list of (predicate, subject, object)
     triples and the groups are [1, L, M, 3] (padding: pad id, subject and object vocabulary sizes).
     """
+    for spec in getattr(model, 'event_fields', ()):
+        if 'field_' + spec['name'] not in history:
+            raise ValueError(f"history is missing declared event field '{spec['name']}'")
     structured = set_mode and bool(getattr(model, 'structured_marks', False))
     parameter = next(model.parameters())
     # S2P2 has complex state parameters, but times and forecast summaries are real.
@@ -361,7 +366,35 @@ def _parse_history(model, history, t0, set_mode=False, direct=False):
 MAX_CONSECUTIVE_TIES = 10000
 
 
-def _forecast_direct(model, times, deltas, marks, t0, horizon, num_paths, quantiles, grid, generator, query):
+def _parse_history_fields(model, history, marks):
+    """Field history in original units, compacted with the time/type history mask."""
+    fields = {}
+    for spec in getattr(model, 'event_fields', ()):
+        name = spec['name']
+        key = 'field_' + name
+        if key not in history:
+            raise ValueError(f"history is missing declared event field '{name}'")
+        dtype = torch.long if spec['kind'] == 'categorical' else next(model.parameters()).real.dtype
+        value = torch.as_tensor(history[key], device=marks.device)
+        if spec['kind'] == 'categorical' and (not torch.isfinite(value).all() or (value != value.long()).any()):
+            raise ValueError(f"history event field '{name}' must contain integer class indices or -1")
+        value = value.to(dtype=dtype)
+        if 'type_seqs' in history:
+            types = torch.as_tensor(history['type_seqs'], device=marks.device)
+            mask = history.get('seq_non_pad_mask', history.get('batch_non_pad_mask'))
+            mask = types.ne(model.pad_token_id) if mask is None else torch.as_tensor(mask, device=marks.device).bool()
+            if value.shape != types.shape:
+                raise ValueError(f"history event field '{name}' must match type_seqs shape")
+            value = value[mask][None]
+        elif value.ndim == 1:
+            value = value[None]
+        if value.shape != marks.shape:
+            raise ValueError(f"history event field '{name}' must match the history length")
+        fields[name] = value
+    return fields
+
+
+def _forecast_direct(model, times, deltas, marks, t0, horizon, num_paths, quantiles, grid, generator, query, fields=None):
     """Sample paths from the model's own next-event distribution (point mass at zero allowed).
 
     The first wait is conditioned on no event in (last event, t0], so it is not a tie; later waits are
@@ -373,10 +406,13 @@ def _forecast_direct(model, times, deltas, marks, t0, horizon, num_paths, quanti
     end = (t0 + horizon) / scale
     num_types = model.num_event_types
     ts, ds, ks = (v.expand(num_paths, -1).clone() for v in (times, deltas, marks))
+    fs = {name: v.expand(num_paths, -1).clone() for name, v in (fields or {}).items()}
     counts = ts.new_zeros(num_paths, num_types)
     first = ts.new_full((num_paths, num_types), float('inf'))
     overall = ts.new_full((num_paths,), float('inf'))
     paths = [([], []) for _ in range(num_paths)]
+    if fs:
+        paths = [dict(times=[], types=[], fields={name: [] for name in fs}) for _ in range(num_paths)]
     curve = None
     active = torch.arange(num_paths, device=ts.device)
     min_wait = t0 / scale - ts[:, -1]
@@ -390,7 +426,7 @@ def _forecast_direct(model, times, deltas, marks, t0, horizon, num_paths, quanti
             offsets = grid[None, None] / scale - times[:, -1:, None]
             curve = query(times, deltas, marks, offsets)[0, 0] / scale
         while active.numel():
-            waits, kinds = model.sample_next_waits(ds, ks, min_wait=min_wait, generator=generator)
+            waits, kinds = model.sample_next_waits(ds, ks, min_wait=min_wait, generator=generator, **({'fields': fs} if fs else {}))
             next_times = ts[:, -1] + waits
             keep = next_times < end
             run = torch.where(waits > 0, torch.zeros_like(run), run + 1)
@@ -401,17 +437,28 @@ def _forecast_direct(model, times, deltas, marks, t0, horizon, num_paths, quanti
                 break
             active, ts, ds, ks, waits, kinds, next_times, run = (
                 value[keep] for value in (active, ts, ds, ks, waits, kinds, next_times, run))
+            if fs:
+                fs = {name: v[keep] for name, v in fs.items()}
+                sampled = model.sample_next_fields(ds, ks, fs, waits, kinds, generator=generator)
             absolute = next_times * scale
             lead = absolute - t0
             counts[active, kinds] += 1
             first[active, kinds] = torch.minimum(first[active, kinds], lead)
             overall[active] = torch.minimum(overall[active], lead)
             for row, path_id in enumerate(active.tolist()):
-                paths[path_id][0].append(float(absolute[row]))
-                paths[path_id][1].append(int(kinds[row]))
+                if fs:
+                    paths[path_id]['times'].append(float(absolute[row]))
+                    paths[path_id]['types'].append(int(kinds[row]))
+                    for name, v in sampled.items():
+                        paths[path_id]['fields'][name].append(v[row].item())
+                else:
+                    paths[path_id][0].append(float(absolute[row]))
+                    paths[path_id][1].append(int(kinds[row]))
             ts = torch.cat((ts, next_times[:, None]), -1)
             ds = torch.cat((ds, waits[:, None]), -1)
             ks = torch.cat((ks, kinds[:, None]), -1)
+            if fs:
+                fs = {name: torch.cat((v, sampled[name][:, None]), 1) for name, v in fs.items()}
             min_wait = None
     finally:
         model.train(was_training)
