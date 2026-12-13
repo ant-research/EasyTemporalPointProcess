@@ -1,20 +1,27 @@
 # Changelog
 
-## Unreleased
+## 0.11.1
+
+Fixes from a code review: FIM-PP time-split likelihood, A-before-B query probabilities, the time scale of restored
+checkpoints, collated set-valued histories, IntensityFree conditional sampling in the tail and the event count used
+for normalisation; plus a data format for extra per-event fields. Behaviour change: the reported per-event
+log-likelihood now counts every valid event (#262), so values can shift slightly where an event's log-intensity was
+exactly zero.
 
 ### Added
-- Optional model-agnostic `data_specs.event_fields` for categorical and continuous per-event attributes,
-  with validation, missing values, aligned batching, tie handling and time splits (#256)
+- `data_specs.event_fields`: optional categorical and continuous per-event fields that stay aligned with their events
+  through loading, padding, truncation, ties and time splits; no model uses them yet (#256, #268).
 
 ### Fixed
-- FIM-PP scored-suffix likelihood integrates only the scoring window, including explicit window ends and survival time in suffixes without events (#257)
-- Restore the live model's time scale from checkpoint preprocessing metadata so forecasts, queries, and speculative sampling use original time units (#259)
-- Fix forecasts and supported queries on collated set-valued histories, including forecasts on structured groups, with left or right padding (#260)
-- IntensityFree conditional wait sampling now inverts mixture log-survival with adaptive log-time brackets,
-  preserving tail quantiles without a spurious atom at the elapsed wait (#261)
-- Count valid non-padding target events from the mask, including zero event log-likelihoods, for loss normalisation and reported log-likelihood (#262)
-- Integrate A-before-B competing-risk mass consistently with survival so coarse grids and large
-  rate × horizon do not produce probabilities greater than one (#258).
+- FIM-PP: the scored-suffix likelihood integrates only the scoring window, including explicit window ends and the
+  survival time of suffixes without events (#257).
+- A-before-B queries: the first-hit mass is integrated exactly per grid cell, so probabilities stay in [0, 1] (#258).
+- Restoring a checkpoint also restores the model's time scale, so `forecast()`, queries and speculative sampling use
+  original time units (#259).
+- `forecast()` and queries accept collated set-valued and structured-group histories with either padding side (#260).
+- IntensityFree: conditional wait sampling inverts the mixture log-survival, without a spurious atom at the elapsed
+  wait far in the tail (#261).
+- Events are counted from the mask of valid targets, not from non-zero log-likelihoods (#262).
 
 ## 0.11.0
 
