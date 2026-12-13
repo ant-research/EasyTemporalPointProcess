@@ -251,7 +251,7 @@ class IntensityFree(BaseModel):
         """Draw the next wait and type after the last event of each row, exactly.
 
         ``min_wait`` [B] conditions on no event before it (strictly positive values exclude a tie);
-        draws use inverse-CDF sampling of the mixture (bisection in log time) with ``generator``.
+        draws invert the conditional log-survival (bisection in log time) with ``generator``.
 
         ``allowed`` [K] (bool) restricts the type draw to those types (renormalised); marks are
         conditionally independent of the wait, so this is exact. With ``with_probs`` the unrestricted
@@ -271,15 +271,25 @@ class IntensityFree(BaseModel):
         if self.tie_head:
             pi = torch.sigmoid(self.tie_logit(context))
             tie = torch.rand(batch, generator=generator, device=context.device, dtype=locs.dtype) < pi
-        low = torch.zeros_like(u)
+        log_survival = torch.zeros_like(u)
+        lower = torch.full_like(u, -40.0)
         if min_wait is not None:
             positive = min_wait > 0
             tie = tie & ~positive
-            low = torch.where(positive, dist.log_cdf(min_wait.clamp_min(1e-30).to(locs.dtype)).exp(), low)
-        level = low + u * (1 - low)
-        waits = self._mixture_quantile(dist, level)
+            log_wait = torch.where(positive, min_wait, torch.ones_like(min_wait)).to(locs.dtype).log()
+            log_survival = torch.where(
+                positive, dist.base_dist.log_survival_function(
+                    (log_wait - dist.mean_log_inter_time) / dist.std_log_inter_time), log_survival)
+            lower = torch.where(positive, log_wait, lower)
+        # A uniform survival fraction avoids subtracting a rounded CDF from one.
+        level = log_survival + u.clamp_min(torch.finfo(u.dtype).tiny).log()
+        waits = self._mixture_survival_quantile(dist, level, lower)
         if min_wait is not None:
-            waits = torch.maximum(waits, min_wait.to(waits.dtype))
+            # The continuous conditional law has no atom at the positive boundary.
+            boundary = min_wait.to(waits.dtype)
+            boundary = torch.where(positive, torch.nextafter(boundary, torch.full_like(boundary, float('inf'))),
+                                   boundary)
+            waits = torch.maximum(waits, boundary)
         waits = waits.masked_fill(tie, 0.0)
         probs = torch.softmax(self.mark_linear(context), dim=-1)
         draw = probs if allowed is None else probs * allowed.to(probs.device)
@@ -563,6 +573,30 @@ class IntensityFree(BaseModel):
             level = ((0.5 - tie_probability) / (1 - tie_probability).clamp_min(1e-12)).clamp(min=0.0)
         median = torch.minimum(IntensityFree._mixture_quantile(inter_time_dist, level, iterations), window)
         return torch.where(level > 0, median, torch.zeros_like(median))
+
+    @staticmethod
+    def _mixture_survival_quantile(inter_time_dist, log_level, low, iterations=60):
+        """Invert mixture log-survival with adaptive brackets in log time."""
+        def log_sf(log_time):
+            # Stay in log time even when a bracket lies outside exp's range.
+            return inter_time_dist.base_dist.log_survival_function(
+                (log_time - inter_time_dist.mean_log_inter_time) / inter_time_dist.std_log_inter_time)
+
+        high = torch.maximum(torch.full_like(low, 40.0), low + 1)
+        step = high - low
+        while (log_sf(low) < log_level).any():
+            low = torch.where(log_sf(low) < log_level, low - step, low)
+            step = step * 2
+        step = high - low
+        while (log_sf(high) > log_level).any():
+            high = torch.where(log_sf(high) > log_level, high + step, high)
+            step = step * 2
+        for _ in range(iterations):
+            middle = (low + high) / 2
+            below = log_sf(middle) > log_level
+            low = torch.where(below, middle, low)
+            high = torch.where(below, high, middle)
+        return ((low + high) / 2).exp()
 
     @staticmethod
     def _mixture_quantile(inter_time_dist, level, iterations=60):
