@@ -114,6 +114,7 @@ class TPPRunner(Runner):
                 time_scale = json.load(stream)['time_scale']
             self._data_loader.time_scale = time_scale
             model_config.set('time_scale', time_scale)
+            self.model.time_scale = time_scale
         missing_stats = getattr(self.model, '_missing_inter_time_stats', ())
         if any(model_config.get(name, None) is None for name in missing_stats):
             self._compute_training_statistics()
