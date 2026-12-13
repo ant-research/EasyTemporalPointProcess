@@ -13,6 +13,8 @@
 - IntensityFree conditional wait sampling now inverts mixture log-survival with adaptive log-time brackets,
   preserving tail quantiles without a spurious atom at the elapsed wait (#261)
 - Count valid non-padding target events from the mask, including zero event log-likelihoods, for loss normalisation and reported log-likelihood (#262)
+- Integrate A-before-B competing-risk mass consistently with survival so coarse grids and large
+  rate × horizon do not produce probabilities greater than one (#258).
 
 ## 0.11.0
 

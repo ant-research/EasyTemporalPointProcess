@@ -203,7 +203,7 @@ def _importance(model, history, t0, horizon, target, other, num_paths, num_nodes
                         ts, ds, ks, remaining, proposal, compute_last_step_only=True, generator=generator)
                 wait = draws[:, 0, 0]
             stop = torch.minimum(cursor + wait, cursor.new_full(cursor.shape, end))
-            # the segment [cursor, stop]: rates on a uniform grid, trapezoid rule
+            # the segment [cursor, stop]: piecewise-constant, cell-averaged hazards
             offsets = (cursor - last)[:, None] + nodes[None, :] * (stop - cursor)[:, None]
             with torch.no_grad(), bound(ks, ss, sm):
                 lam = query(ts, ds, ks, offsets[:, None, :])[:, 0]          # [P, G, K]
@@ -211,12 +211,18 @@ def _importance(model, history, t0, horizon, target, other, num_paths, num_nodes
             total = lam.sum(-1)
             rate_avoid = total * (1 - law.none(lam, avoid, hs))
             width = (stop - cursor)[:, None] / (num_nodes - 1)
+            cell_rate = (rate_avoid[:, 1:] + rate_avoid[:, :-1]) / 2
+            cell_hazard = cell_rate * width
             cumulative = torch.cat([rate_avoid.new_zeros(rate_avoid.shape[0], 1),
-                                    torch.cumsum((rate_avoid[:, 1:] + rate_avoid[:, :-1]) / 2 * width, -1)], -1)
+                                    torch.cumsum(cell_hazard, -1)], -1)
             if other is not None:
                 rate_first = total * (law.none(lam, other, hs) - law.none(lam, avoid, hs))
-                integrand = torch.exp(log_survival[:, None] - cumulative) * rate_first
-                mass = mass + ((integrand[:, 1:] + integrand[:, :-1]) / 2 * width).sum(-1)
+                cell_first = (rate_first[:, 1:] + rate_first[:, :-1]) / 2
+                # Integrate the survival loss exactly within each cell, then allocate its
+                # target share. A zero-hazard cell contributes no mass (and avoids 0/0).
+                share = cell_first / torch.where(cell_rate > 0, cell_rate, torch.ones_like(cell_rate))
+                mass = mass + (torch.exp(log_survival[:, None] - cumulative[:, :-1])
+                               * -torch.expm1(-cell_hazard) * share).sum(-1)
             log_survival = log_survival - cumulative[:, -1]
             keep = (cursor + wait) < end
             done = ~keep
