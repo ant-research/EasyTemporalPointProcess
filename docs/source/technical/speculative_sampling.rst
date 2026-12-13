@@ -81,3 +81,5 @@ Keep the target's time statistics when configuring or loading the draft.
 .. [1] Gong et al. *TPP-SD: Accelerating Transformer Point Process Sampling
    with Speculative Decoding*. NeurIPS 2025. `arXiv:2507.09252
    <https://arxiv.org/abs/2507.09252>`_.
+
+Notebook: `Faster sampling with speculative decoding (TPP-SD) <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/12_speculative_sampling.ipynb>`__ (`Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/12_speculative_sampling.ipynb>`__).

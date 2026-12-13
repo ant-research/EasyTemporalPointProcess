@@ -120,3 +120,5 @@ API
 ---
 
 :class:`easy_tpp.model.FIMPP` · :doc:`/api/models`
+
+Notebook: `Zero-shot inference with FIM-PP <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/models/fimpp.ipynb>`__ (`Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/models/fimpp.ipynb>`__).
