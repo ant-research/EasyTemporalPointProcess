@@ -45,10 +45,58 @@ def test_a_before_b_matches_the_closed_form(model_config_factory, contract_cpu):
     ra, rb, horizon = .6, .3, 2.0                         # A = {0}, B = {2}
     exact = ra / (ra + rb) * -math.expm1(-(ra + rb) * horizon)
     result = model.a_before_b_probability(HISTORY, 2., horizon, [0], [2], num_paths=50, seed=3)
-    # exact up to the trapezoid rule on each inter-event segment (64 nodes)
+    # Cell integration is exact for constant competing hazards.
     assert result.probability == pytest.approx(exact, abs=1e-4) and result.std_error < 1e-4
     naive = model.a_before_b_probability(HISTORY, 2., horizon, [0], [2], num_paths=4000, method='naive', seed=4)
     assert abs(naive.probability - exact) < 4 * naive.std_error + 1e-3
+
+
+@pytest.mark.parametrize('num_nodes', [2, 64])
+@pytest.mark.parametrize('ra, rb, horizon', [
+    (1., 1., 1000.), (1000., 3000., 1.), (.25, .75, 1.),
+    (1e-10, 3e-10, 1.), (0., 2., 1000.), (2., 0., 1000.), (0., 0., 1000.),
+])
+def test_competing_risks_constant_rates(ra, rb, horizon, num_nodes,
+                                      model_config_factory, contract_cpu):
+    """Even one coarse cell must conserve first-hit mass, including zero/tiny hazards (#258)."""
+    config = model_config_factory('NHP')
+    config.num_event_types = 2
+    config.num_event_types_pad = config.num_event_types + 1
+    config.pad_token_id = config.event_pad_index = config.num_event_types
+    model = ConstantIntensity(config, rates=(ra, rb))
+    kwargs = dict(num_paths=3, num_nodes=num_nodes, seed=0)
+    a = model.a_before_b_probability(HISTORY, 2., horizon, [0], [1], **kwargs)
+    b = model.a_before_b_probability(HISTORY, 2., horizon, [1], [0], **kwargs)
+    either = model.hitting_probability(HISTORY, 2., horizon, [0, 1], **kwargs)
+    total = ra + rb
+    hit = -math.expm1(-total * horizon)
+    for result, rate in ((a, ra), (b, rb)):
+        exact = rate / total * hit if total else 0.
+        assert 0. <= result.probability <= 1.
+        assert result.probability == pytest.approx(exact, rel=2e-6, abs=1e-15)
+        assert result.std_error == 0.
+    neither = 1. - either.probability
+    assert neither == pytest.approx(math.exp(-total * horizon), abs=2e-7)
+    assert a.probability + b.probability + neither == pytest.approx(1., abs=2e-7)
+
+
+def test_competing_risks_with_zero_hazard_cells(model_config_factory, contract_cpu):
+    class DelayedRates(ConstantIntensity):
+        def compute_intensities_at_sample_times(self, times, deltas, types, samples, **kwargs):
+            rates = super().compute_intensities_at_sample_times(times, deltas, types, samples, **kwargs)
+            return rates * (samples[:, -1:] - 2.).clamp_min(0)[..., None]
+
+    model = DelayedRates(model_config_factory('NHP'))
+    # History-relative offsets 1, 2, 3, 4, 5: the first cell has no hazard, then rates rise linearly.
+    kwargs = dict(num_paths=3, num_nodes=5, seed=0)
+    a = model.a_before_b_probability(HISTORY, 2., 4., [0], [1, 2], **kwargs)
+    b = model.a_before_b_probability(HISTORY, 2., 4., [1, 2], [0], **kwargs)
+    either = model.hitting_probability(HISTORY, 2., 4., [0, 1, 2], **kwargs)
+    hit = -math.expm1(-1.8 * 3. ** 2 / 2)
+    assert a.probability == pytest.approx(hit / 3, abs=2e-7)
+    assert b.probability == pytest.approx(2 * hit / 3, abs=2e-7)
+    assert 0. <= a.probability <= 1. and 0. <= b.probability <= 1.
+    assert a.probability + b.probability + 1. - either.probability == pytest.approx(1., abs=2e-7)
 
 
 # ---------------------------------------------------------------- neural models
