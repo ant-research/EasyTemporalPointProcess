@@ -16,6 +16,7 @@ import math
 import tempfile
 from pathlib import Path
 
+from easy_tpp.preprocess.event_fields import field_names, normalize_field
 from easy_tpp.preprocess.time_split import time_split
 from easy_tpp.utils import RunnerPhase, logger
 
@@ -24,7 +25,7 @@ SELECTIONS = ('best_valid', 'last')
 METRICS = ('loglike', 'rmse', 'acc')
 
 
-def make_tasks(records, num_tasks, fractions=(0.7, 0.1, 0.2)):
+def make_tasks(records, num_tasks, fractions=(0.7, 0.1, 0.2), event_fields=None):
     """Cut records into ``num_tasks`` consecutive time windows, each split chronologically.
 
     The time range of the data (first to last event over all sequences) is divided into ``num_tasks`` windows of
@@ -32,6 +33,8 @@ def make_tasks(records, num_tasks, fractions=(0.7, 0.1, 0.2)):
     window start and the observation window ending at the window end; sequences with fewer than two events in a
     window are dropped. Each task is split by time into train/valid/test with ``time_split`` at the cumulative
     ``fractions`` of the window (see ``time_split`` for the retained history and the score masks).
+
+    Pass data_specs.event_fields as event_fields to retain generic attributes.
 
     Returns:
         list: one ``{'train': [...], 'valid': [...], 'test': [...]}`` dict of records per task.
@@ -43,6 +46,9 @@ def make_tasks(records, num_tasks, fractions=(0.7, 0.1, 0.2)):
     records = [r for r in records if len(r['time_since_start']) > 0]
     if not records:
         raise ValueError('make_tasks needs at least one non-empty sequence')
+    for sequence_index, record in enumerate(records):
+        for spec in event_fields or ():
+            normalize_field(record.get(spec['name']), spec, len(record['type_event']), sequence_index)
     start = min(r['time_since_start'][0] for r in records)
     end = max(r['time_since_start'][-1] for r in records)
     width = (end - start) / num_tasks
@@ -65,8 +71,12 @@ def make_tasks(records, num_tasks, fractions=(0.7, 0.1, 0.2)):
                        time_since_last_event=[0.] + [b - a for a, b in zip(times, times[1:])],
                        type_event=[record['type_event'][i] for i in keep],
                        seq_len=len(keep), window_end=max(width, times[-1]))  # rounding
+            for key in ('subject', 'predicate', 'object', 'text', 'score_mask') + field_names(event_fields):
+                if record.get(key) is not None:
+                    row[key] = [record[key][i] for i in keep]
             rows.append(row)
-        splits = time_split(rows, train_end, valid_end) if rows else {'train': [], 'valid': [], 'test': []}
+        splits = (time_split(rows, train_end, valid_end, event_fields=event_fields)
+                  if rows else {'train': [], 'valid': [], 'test': []})
         # a sequence needs a conditioning event, and two events to be trained on
         splits['train'] = [r for r in splits['train'] if len(r['type_event']) >= 2]
         splits['valid'] = [r for r in splits['valid'] if len(r['type_event']) >= 1]

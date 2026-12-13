@@ -254,6 +254,56 @@ tie head. See
 See the notebook: `Model simultaneous events (ties) <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/06_simultaneous_events.ipynb>`__ (`Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/06_simultaneous_events.ipynb>`__).
 
 
+Extra event fields
+------------------
+
+Declare an ordered list of generic per-event attributes in ``data_specs``:
+
+.. code-block:: yaml
+
+   data_specs:
+     event_fields:
+       - {name: status, kind: categorical, num_classes: 3}
+       - {name: amount, kind: continuous}
+
+A JSON/Hub record (or a sequence-shaped pickle record) supplies one list per
+field, aligned with ``type_event``:
+
+.. code-block:: json
+
+   {
+     "dim_process": 3,
+     "time_since_start": [0.0, 1.0, 2.0],
+     "time_since_last_event": [0.0, 1.0, 1.0],
+     "type_event": [0, 2, 1],
+     "status": [1, null, 2],
+     "amount": [12.5, 8.0, null]
+   }
+
+Legacy pickle sequences instead put ``status`` and ``amount`` in each event
+dictionary. Categorical values must be integers in ``[0, num_classes)``;
+continuous values must be finite numbers. ``None`` (JSON ``null``) is missing
+for either kind; continuous values may also use NaN. Each declared list is
+required and must match the number of events. Names must be unique Python
+identifiers, cannot use reserved record/batch keys,
+and categorical vocabularies must have at least two classes.
+
+Batches contain exactly one extra tensor per declaration, in declaration order:
+``field_status`` is ``long`` [B, L], with -1 for missing values and padding;
+``field_amount`` is ``float32`` [B, L], with NaN for missing values and padding.
+Padding on either side, truncation on either side, and tie reordering preserve
+alignment. Synthetic BOS events use the same missing values. Extra undeclared
+record keys are ignored; the default ``event_fields: null`` leaves batches
+unchanged. These tensors are data only; this option adds no model behavior.
+
+Pass the same declarations as ``event_fields=...`` to ``time_split``,
+``continual.make_tasks`` and direct ``apply_tie_policy`` calls. Time splits
+retain field values for conditioning history as well as scored events. The
+loader passes declarations to tie handling automatically. ``keep``, ``jitter``
+and ``epsilon`` preserve attributes. ``group`` raises ``NotImplementedError`` when
+fields are declared, even for records without ties.
+
+
 .. _structured-events:
 
 Structured and set-valued events

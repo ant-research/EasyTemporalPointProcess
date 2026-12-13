@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+- Optional model-agnostic `data_specs.event_fields` for categorical and continuous per-event attributes,
+  with validation, missing values, aligned batching, tie handling and time splits (#256)
+
 ### Fixed
 - FIM-PP scored-suffix likelihood integrates only the scoring window, including explicit window ends and survival time in suffixes without events (#257)
 - Restore the live model's time scale from checkpoint preprocessing metadata so forecasts, queries, and speculative sampling use original time units (#259)

@@ -42,8 +42,12 @@ class DataSpecs:
     dim_predicate: Optional[int] = None
     mark_projection: str = 'type_event'  # type_event | predicate: field behind the flat type_seqs
     max_set_size: Optional[int] = None  # larger sets are truncated (one warning per split)
+    # Ordered generic attributes, independent of structured marks and models.
+    event_fields: Optional[List[Dict[str, Any]]] = None
 
     def __post_init__(self):
+        from easy_tpp.preprocess.event_fields import validate_event_fields
+        validate_event_fields(self.event_fields)
         from easy_tpp.preprocess.bos import validate_bos_specs
         from easy_tpp.preprocess.structured import validate_structured_specs
         validate_bos_specs(self.prepend_bos, self.num_event_types, self.pad_token_id, self.truncation_side)

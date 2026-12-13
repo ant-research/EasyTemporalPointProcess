@@ -4,6 +4,7 @@ import re
 from urllib.parse import urlsplit
 
 import numpy as np
+from easy_tpp.preprocess.event_fields import field_names, normalize_field
 from easy_tpp.preprocess.bos import bos_token_id, prepend_bos
 from easy_tpp.preprocess.dataset import TPPDataset
 from easy_tpp.preprocess.dataset import get_data_loader
@@ -29,6 +30,7 @@ class TPPDataLoader:
         self.rescale_time = getattr(data_config.data_specs, 'rescale_time', False)
         self.time_scale = getattr(data_config.data_specs, 'time_scale', None)
         self.prepend_bos = getattr(data_config.data_specs, 'prepend_bos', False)
+        self.event_fields = getattr(data_config.data_specs, 'event_fields', None)
         self.tie_policy = getattr(data_config, 'tie_policy', 'keep')
         self.tie_stats = {'policy': self.tie_policy, 'splits': {}}
 
@@ -143,6 +145,11 @@ class TPPDataLoader:
     def _load_input(self, source_dir, data_format, split):
         """Load unscaled input while retaining the supported data_format values."""
         data = self._load_raw_input(source_dir, data_format, split)
+        for spec in self.event_fields or ():
+            key = 'field_' + spec['name']
+            column = data.get(key, [None] * len(data['type_seqs']))
+            data[key] = [normalize_field(values, spec, len(types), i)
+                         for i, (values, types) in enumerate(zip(column, data['type_seqs']))]
         data = self._apply_ties(data, split)
         return finalize_structured(data, self.data_config.data_specs, self._mark_key(data), split)
 
@@ -156,16 +163,21 @@ class TPPDataLoader:
     def _apply_ties(self, data, split):
         """Apply data_config.tie_policy to one split before tokenization and rescaling."""
         cfg = self.data_config
+        if self.tie_policy == 'group' and self.event_fields:
+            raise NotImplementedError("tie_policy='group' does not support declared event_fields")
         split = 'valid' if split in ('dev', 'validation', 'valid') else split
         columns = {'time_since_start': 'time_seqs', 'type_event': 'type_seqs',
                    'time_since_last_event': 'time_delta_seqs'}
         extras = [name for name in STRUCT_FIELDS + ('text',)
                   if data.get('text_seqs' if name == 'text' else SEQ_KEYS[name]) is not None]
+        field_columns = {name: 'field_' + name for name in field_names(self.event_fields)}
         records = []
         for i in range(len(data['time_seqs'])):
             record = {name: list(data[col][i]) for name, col in columns.items()}
             for name in extras:
                 record[name] = list(data[SEQ_KEYS[name] if name != 'text' else 'text_seqs'][i])
+            for name, col in field_columns.items():
+                record[name] = list(data[col][i])
             if data.get('window_end') is not None:
                 record['window_end'] = data['window_end'][i]
             if data.get('score_mask') is not None:
@@ -177,7 +189,8 @@ class TPPDataLoader:
             stats['groups'] = group_tie_statistics(records, mark_key)
         out = apply_tie_policy(
             records, self.tie_policy, getattr(cfg, 'tie_resolution', None), getattr(cfg, 'tie_epsilon', None),
-            getattr(cfg, 'tie_order', 'original'), getattr(cfg, 'tie_seed', 0), mark_key=mark_key)
+            getattr(cfg, 'tie_order', 'original'), getattr(cfg, 'tie_seed', 0),
+            mark_key=mark_key, event_fields=self.event_fields)
         if split not in self.tie_stats['splits']:
             self.tie_stats['splits'][split] = stats
             if stats['zero_gaps']:
@@ -190,6 +203,8 @@ class TPPDataLoader:
             data[col] = [r[name] for r in out]
         if data.get('score_mask') is not None:
             data['score_mask'] = [r['score_mask'] for r in out]
+        for name, col in field_columns.items():
+            data[col] = [r[name] for r in out]
         for name in extras:
             data[SEQ_KEYS[name] if name != 'text' else 'text_seqs'] = [r[name] for r in out]
         return data
@@ -224,6 +239,8 @@ class TPPDataLoader:
         if split in ('dev', 'validation', 'valid') and split not in data:
             split_key = next((name for name in ('dev', 'validation', 'valid') if name in data), split)
         source_data = data[split_key]
+        if source_data and isinstance(source_data[0], dict):
+            return self._build_record_columns(source_data)
         has_type = any('type_event' in x or 'type' in x for seq in source_data for x in seq)
         for seq_index, seq in enumerate(source_data):
             for x in seq:
@@ -241,6 +258,29 @@ class TPPDataLoader:
                 result[key] = [[x[name] for x in seq] for seq in source_data]
         if any('window_start' in seq[0] for seq in source_data if seq):
             result['window_start'] = [seq[0].get('window_start') if seq else None for seq in source_data]
+        for name in field_names(self.event_fields):
+            result['field_' + name] = [[x.get(name) for x in seq] for seq in source_data]
+        return self._ensure_type_column(result, has_type)
+
+    def _build_record_columns(self, records):
+        """Sequence-shaped pickle records use the same columns as JSON/Hub records."""
+        result = {
+            'time_seqs': [r['time_since_start'] for r in records],
+            'time_delta_seqs': [r['time_since_last_event'] for r in records],
+        }
+        types = [resolve_type_alias(r.get('type_event'), r.get('type'), f'sequence {i}')
+                 for i, r in enumerate(records)]
+        has_type = any(value is not None for value in types)
+        if has_type:
+            result['type_seqs'] = types
+        for name, key in self._optional_columns().items():
+            if any(name in r for r in records):
+                result[key] = [r.get(name) for r in records]
+        for key in ('window_start', 'window_end', 'score_start', 'score_mask'):
+            if any(key in r for r in records):
+                result[key] = [r.get(key) for r in records]
+        for name in field_names(self.event_fields):
+            result['field_' + name] = [r.get(name) for r in records]
         return self._ensure_type_column(result, has_type)
 
     @staticmethod
@@ -308,6 +348,8 @@ class TPPDataLoader:
             result['window_end'] = data['window_end']
         if 'window_start' in getattr(data, 'column_names', data):
             result['window_start'] = data['window_start']
+        for name in field_names(self.event_fields):
+            result['field_' + name] = data[name] if name in columns else [None] * len(result['type_seqs'])
         for key in ('score_mask', 'score_start'):
             if key in getattr(data, 'column_names', data):
                 result[key] = data[key]
