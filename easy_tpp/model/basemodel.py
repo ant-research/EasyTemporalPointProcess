@@ -861,7 +861,7 @@ class BaseModel(nn.Module):
             type_seq (tensor): [batch_size, seq_len], sequence of mark ids, with padded events having a mark of self.pad_token_id
 
         Returns:
-            tuple: event loglike, non-event loglike, intensity at event with padding events masked
+            tuple: event loglike, non-event loglike, number of valid non-padding target events
         """
 
         # First, add an epsilon to every marked intensity for stability
@@ -892,7 +892,7 @@ class BaseModel(nn.Module):
         integral = self.integrate_samples(total_sampled_lambdas, time_delta_seq)
         non_event_ll = torch.where(seq_mask.bool(), integral, torch.zeros_like(integral))
 
-        num_events = torch.masked_select(event_ll, event_ll.ne(0.0)).size()[0]
+        num_events = (seq_mask.bool() & type_seq.ne(self.pad_token_id)).sum().item()
         return event_ll, non_event_ll, num_events
 
     def integrate_samples(self, total_intensities, intervals):

@@ -8,6 +8,7 @@
 - Fix forecasts and supported queries on collated set-valued histories, including forecasts on structured groups, with left or right padding (#260)
 - IntensityFree conditional wait sampling now inverts mixture log-survival with adaptive log-time brackets,
   preserving tail quantiles without a spurious atom at the elapsed wait (#261)
+- Count valid non-padding target events from the mask, including zero event log-likelihoods, for loss normalisation and reported log-likelihood (#262)
 
 ## 0.11.0
 
