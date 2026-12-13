@@ -24,7 +24,8 @@ class TPPDataset(Dataset):
             raise ValueError('window_end must contain one value per sequence')
         # optional structured / set-valued fields; absent for flat data
         self.structured = {key: self.data_dict[key] for key in STRUCTURED_BATCH_KEYS if key in self.data_dict}
-        for key, value in self.structured.items():
+        self.event_fields = {key: value for key, value in data.items() if key.startswith('field_')}
+        for key, value in {**self.structured, **self.event_fields}.items():
             if len(value) != len(self.time_seqs):
                 raise ValueError(f'{key} must contain one entry per sequence')
 
@@ -61,6 +62,8 @@ class TPPDataset(Dataset):
                 item[key] = self.data_dict[key][idx]
         for key, value in self.structured.items():
             item['text' if key == 'text_seqs' else key] = value[idx]
+        for key, value in self.event_fields.items():
+            item[key] = value[idx]
         return item
 
     def get_dt_stats(self, exclude_ties=False, tie_tolerance=0.0):

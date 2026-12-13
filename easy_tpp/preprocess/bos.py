@@ -8,6 +8,7 @@ scored. The BOS id is an input-only id: model heads cover ``num_event_types`` ma
 import math
 from typing import Dict
 
+from easy_tpp.preprocess.event_fields import missing_value
 from easy_tpp.preprocess.structured import SEQ_KEYS, STRUCT_FIELDS, is_set_value, vocab_sizes
 
 
@@ -79,4 +80,7 @@ def prepend_bos(data: Dict, specs) -> Dict:
     if data.get('text_seqs') is not None:
         in_set_mode = any(is_set_value(e) for seq in data['text_seqs'] for e in seq)
         out['text_seqs'] = [[[] if in_set_mode else ''] + list(seq) for seq in data['text_seqs']]
+    for spec in getattr(specs, 'event_fields', None) or ():
+        key = 'field_' + spec['name']
+        out[key] = [[missing_value(spec)] + list(seq) for seq in data[key]]
     return out

@@ -2,15 +2,17 @@
 import copy
 import math
 
+from easy_tpp.preprocess.event_fields import field_names, normalize_field
 from easy_tpp.preprocess.structured import ID_FIELDS, as_list, is_set_value
 from easy_tpp.simulation.base import events
 
 _PER_EVENT_EXTRAS = ('subject', 'predicate', 'object', 'text')
 
 
-def time_split(records, train_end, valid_end):
+def time_split(records, train_end, valid_end, event_fields=None):
     """Return train/valid/test record lists, split on absolute timestamps.
 
+    Pass data_specs.event_fields as event_fields to retain generic attributes.
     score_start and window_end delimit the compensator span. score_mask
     selects the scored suffix; preceding events remain conditioning history.
     The first event is the model's conditioning anchor, even if marked True.
@@ -21,7 +23,9 @@ def time_split(records, train_end, valid_end):
             or not 0 <= train_end < valid_end):
         raise ValueError('require finite 0 <= train_end < valid_end')
     splits = {'train': [], 'valid': [], 'test': []}
-    for record in records:
+    for sequence_index, record in enumerate(records):
+        for spec in event_fields or ():
+            normalize_field(record.get(spec['name']), spec, len(record['type_event']), sequence_index)
         has_end = record.get('window_end') is not None
         raw_types = record['type_event']
         structured = (any(is_set_value(e) for e in raw_types)
@@ -55,5 +59,7 @@ def time_split(records, train_end, valid_end):
                 for key in _PER_EVENT_EXTRAS:
                     if record.get(key) is not None:
                         result[key] = [v for v, keep in zip(record[key], kept) if keep]
+            for key in field_names(event_fields):
+                result[key] = [v for v, keep in zip(record[key], retained.tolist()) if keep]
             splits[name].append(result)
     return splits

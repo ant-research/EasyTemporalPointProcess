@@ -149,6 +149,7 @@ class EventTokenizer:
         self.pad_token_id = config.pad_token_id
         # vocabulary size = padding id of each structured field (None when not declared)
         self.vocab_sizes = vocab_sizes(config)
+        self.event_fields = getattr(config, 'event_fields', None)
 
         self.model_max_length = config.max_len
 
@@ -516,6 +517,13 @@ class EventTokenizer:
                 encoded_inputs['score_mask'], False, self.padding_side,
                 max_len=batch_output[self.model_input_names[2]].shape[1], dtype=bool)
         batch_output.update(self._pad_structured(encoded_inputs, batch_output[self.model_input_names[2]].shape[1]))
+        for spec in self.event_fields or ():
+            key = 'field_' + spec['name']
+            categorical = spec['kind'] == 'categorical'
+            batch_output[key] = self.make_pad_sequence(
+                [list(seq) for seq in encoded_inputs[key]], -1 if categorical else float('nan'),
+                self.padding_side, max_len=batch_output[self.model_input_names[2]].shape[1],
+                dtype=np.int64 if categorical else np.float32)
         if 'text' in encoded_inputs:
             batch_output['text'] = [list(seq) for seq in encoded_inputs['text']]
         return batch_output

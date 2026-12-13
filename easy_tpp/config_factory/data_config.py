@@ -51,6 +51,7 @@ class DataSpecConfig(Config):
             'dim_predicate': self.dim_predicate,
             'mark_projection': self.mark_projection,
             'max_set_size': self.max_set_size,
+            'event_fields': deepcopy(self.event_fields),
         }
 
     @staticmethod

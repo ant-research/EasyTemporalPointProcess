@@ -9,6 +9,7 @@ from typing import Dict, List, Optional
 
 import numpy as np
 
+from easy_tpp.preprocess.event_fields import field_names
 from easy_tpp.preprocess.structured import ID_FIELDS, as_list, group_tie_statistics, sort_event  # noqa: F401
 
 TIE_POLICIES = ('keep', 'error', 'jitter', 'epsilon', 'group')
@@ -98,7 +99,7 @@ def format_tie_statistics(stats) -> str:
             f"largest group {stats['largest_group']}, smallest positive gap {stats['min_positive_gap']}")
 
 
-def _resolve_sequence(record, index, policy, resolution, epsilon, order, seed):
+def _resolve_sequence(record, index, policy, resolution, epsilon, order, seed, event_fields=None):
     times = list(record['time_since_start'])
     n = _n_events(record)
     perm = list(range(len(times)))
@@ -129,7 +130,7 @@ def _resolve_sequence(record, index, policy, resolution, epsilon, order, seed):
             and times and max(times) > window_end:
         raise ValueError(f'Sequence {index}: tie policy moved an event to {max(times)}, past window_end {window_end}')
     result = dict(record)
-    for key in ALIGNED_FIELDS:
+    for key in ALIGNED_FIELDS + field_names(event_fields):
         if key in record and record[key] is not None and len(record[key]) == len(times):
             result[key] = [record[key][k] for k in perm]
     deltas = list(record['time_since_last_event'])
@@ -186,9 +187,10 @@ def _group_sequence(record, mark_key):
 
 def apply_tie_policy(records: List[Dict], policy='keep', resolution: Optional[float] = None,
                      epsilon: Optional[float] = None, order='original', seed=0,
-                     mark_key='type_event') -> List[Dict]:
+                     mark_key='type_event', event_fields=None) -> List[Dict]:
     """Return records with simultaneous events handled according to ``policy``.
 
+    event_fields declares extra aligned record columns; group does not support them.
     keep: unchanged. error: ValueError when any tie exists. jitter: the first event
     of a tie group stays at t, the others are spread uniformly (sorted draws) inside
     [t, t + min(resolution, gap to next distinct time)). epsilon: the k-th event of a
@@ -204,6 +206,8 @@ def apply_tie_policy(records: List[Dict], policy='keep', resolution: Optional[fl
     the ANY of its members; window_end is unchanged; time_since_last_event is recomputed.
     """
     validate_tie_options(policy, resolution, epsilon, order, seed)
+    if policy == 'group' and event_fields:
+        raise NotImplementedError("tie_policy='group' does not support declared event_fields")
     if policy == 'keep':
         return records
     if policy == 'error':
@@ -220,5 +224,6 @@ def apply_tie_policy(records: List[Dict], policy='keep', resolution: Optional[fl
         if next(_groups(record['time_since_start'], n), None) is None:
             out.append(record)
         else:
-            out.append(_resolve_sequence(record, index, policy, resolution, epsilon, order, seed))
+            out.append(_resolve_sequence(record, index, policy, resolution, epsilon, order, seed, event_fields))
     return out
+
