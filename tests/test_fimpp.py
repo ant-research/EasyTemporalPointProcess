@@ -3,6 +3,7 @@ from copy import deepcopy
 import json
 import math
 import pickle
+from types import SimpleNamespace
 
 import pytest
 import torch
@@ -381,15 +382,68 @@ def test_score_start_uses_event_times(model_config_factory, with_score_mask):
             if inputs['time_seqs'][row, i] < inputs['score_start'][row]:
                 continue
             gap = (inputs['time_seqs'][row, i] - inputs['time_seqs'][row, i - 1]) / scale
+            lower = (inputs['score_start'][row] - inputs['time_seqs'][row, i - 1]).clamp_min(0) / scale
             for mark in range(3):
                 mu, alpha, beta = (p[row, i - 1, mark] for p in params)
-                expected += mu * gap + (alpha - mu) * (1 - torch.exp(-beta * gap)) / beta
+                expected += mu * (gap - lower) + (alpha - mu) * (
+                    torch.exp(-beta * lower) - torch.exp(-beta * gap)) / beta
                 if mark == inputs['type_seqs'][row, i]:
                     expected -= ((mu + (alpha - mu) * torch.exp(-beta * gap)) / scale).log()
             count += 1
     loss, scored = model.loglike_loss(**inputs)
     assert scored == count == 3
     torch.testing.assert_close(loss, expected)
+
+
+@pytest.mark.parametrize('window_mode', ['last_event', 'observation'])
+@pytest.mark.parametrize('as_mapping', [False, True])
+@pytest.mark.parametrize('times, scores, start, end, span, count', [
+    ([0., 2., 4.], [False, False, True], 3., None, 1., 1),
+    ([0., 2., 4.], None, 3., None, 1., 1),
+    ([0., 2., 4.], [False, False, True], None, None, 2., 1),
+    ([0., 2., 4.], [False, False, True], 3., 5., 2., 1),
+    ([0., 2.], [False, False], 3., 4., 1., 0),
+    ([0., 2.], [False, False], None, 4., 2., 0),
+    ([0., 2., 4.], [False, False, False], 3., 3.5, .5, 0),
+    ([0., 2., 4.], [False, False, True], 3., 3.5, .5, 0),
+    ([0., 2., 4.], [False, False, True], 4., 4., 0., 1),
+    ([0.], [False], 3., 4., 1., 0),
+    ([0., 2.], [False, False], 2., 2., 0., 0),
+    ([0., 2., 4.], [False, False, True], 3., float('nan'), 1., 1),
+])
+def test_scored_window_constant_rate(monkeypatch, window_mode, as_mapping,
+                                     times, scores, start, end, span, count):
+    # Stub only the decoded parameters: no network, checkpoint, or context bank.
+    model = FIMPP.__new__(FIMPP)
+    torch.nn.Module.__init__(model)
+    model.options = SimpleNamespace(finetune=False)
+    model.structured_marks = False
+    model.set_marks = False
+    model.pad_token_id = 3
+    model.loglike_window = window_mode
+    model._warned_missing_window_end = False
+
+    def parameters_at_events(ts, ks):
+        scale = ts.new_tensor(2.)
+        rate = ts.new_full((*ts.shape, 3), 2.) * scale
+        return (rate, rate, torch.ones_like(rate)), scale, ks.ne(3).sum(-1)
+
+    monkeypatch.setattr(model, '_parameters_at_events', parameters_at_events)
+    # Poison right padding to ensure it contributes neither hazard nor events.
+    ts = torch.tensor([times + [0.]])
+    ks = torch.tensor([[0] * len(times) + [3]])
+    inputs = dict(time_seqs=ts, type_seqs=ks, seq_non_pad_mask=ks.ne(3),
+                  time_delta_seqs=torch.diff(ts, prepend=ts[:, :1]))
+    if scores is not None:
+        inputs['score_mask'] = torch.tensor([scores + [True]])
+    if start is not None:
+        inputs['score_start'] = torch.tensor([start])
+    if end is not None:
+        inputs['window_end'] = torch.tensor([end])
+    loss, scored = model.loglike_loss(inputs) if as_mapping else model.loglike_loss(**inputs)
+    assert scored == count
+    # Three marks of rate two: total compensator is 6 * window duration.
+    assert loss.item() == pytest.approx(6. * span - count * math.log(2.), abs=1e-6)
 
 
 def test_time_origin_invariance(model_config_factory):
