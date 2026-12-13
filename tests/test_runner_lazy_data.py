@@ -168,3 +168,66 @@ def test_training_statistics_unchanged(tiny_runner_config, caplog, rescale):
     assert config.model_config.get('time_scale', None) == (loader.time_scale or 1.)
     assert ('Inter-event times are large' in caplog.text) == (not rescale)
     runner.model_wrapper.close_summary()
+
+
+@pytest.mark.parametrize('model_id', ['NHP', 'IntensityFree'])
+@pytest.mark.parametrize('rescale, configured_scale', [(True, None), (True, 7.), (False, 7.)])
+def test_checkpoint_restores_inference_time_scale(tiny_runner_config, tmp_path,
+                                                model_id, rescale, configured_scale):
+    from easy_tpp.model import speculative_sample
+
+    original = TPPRunner(tiny_runner_config(model_id, rescale=rescale))
+    restored = None
+    try:
+        original.train()
+        config = tiny_runner_config(model_id, 'eval', original.get_model_dir(), rescale=rescale)
+        assert config.model_config.get('time_scale', None) is None
+        if configured_scale is not None:
+            # Metadata must override a stale, explicitly supplied scale too.
+            config.model_config.set('time_scale', configured_scale)
+        config.data_config.train_dir = str(tmp_path / 'missing.pkl')
+        restored = TPPRunner(config)
+        scale = 400. if rescale else 1.
+        assert restored.model.time_scale == original.model.time_scale == scale
+        assert restored._data_loader.time_scale == scale
+        assert config.model_config.get('time_scale', None) == scale
+
+        # Short horizons in model units, including for the unscaled NHP.
+        unit = 400. if model_id == 'IntensityFree' else scale
+        history = {'times': [0., .5 * unit, unit], 'types': [0, 1, 0]}
+        args = (history, 1.2 * unit, unit)
+        expected = original.model.forecast(*args, num_paths=8, seed=29)
+        actual = restored.model.forecast(*args, num_paths=8, seed=29)
+        assert actual.sample_paths == expected.sample_paths
+        for name in ('grid', 'intensity', 'event_probability', 'expected_count',
+                     'count_quantiles', 'time_to_next_event_quantiles',
+                     'time_to_next_event_quantiles_overall'):
+            if getattr(expected, name) is None:
+                assert getattr(actual, name) is None
+            else:
+                torch.testing.assert_close(getattr(actual, name), getattr(expected, name),
+                                           rtol=0, atol=0)
+        for query, marks in (('hitting_probability', ([0],)),
+                             ('a_before_b_probability', ([0], [1]))):
+            # Naive queries support both intensity and direct-sampling models.
+            options = dict(num_paths=8, method='naive', seed=31)
+            assert (getattr(restored.model, query)(*args, *marks, **options)
+                    == getattr(original.model, query)(*args, *marks, **options))
+
+        if model_id == 'IntensityFree':
+            def sample(model):
+                return speculative_sample(
+                    model, model, history, 2.2 * unit, draft_length=2,
+                    max_events=4, generator=torch.Generator().manual_seed(37))
+
+            expected_paths = sample(original.model).paths
+            actual_paths = sample(restored.model).paths
+            assert len(actual_paths) == len(expected_paths)
+            for (actual_times, actual_marks), (expected_times, expected_marks) in zip(
+                    actual_paths, expected_paths):
+                torch.testing.assert_close(actual_times, expected_times, rtol=0, atol=0)
+                torch.testing.assert_close(actual_marks, expected_marks, rtol=0, atol=0)
+    finally:
+        original.model_wrapper.close_summary()
+        if restored is not None:
+            restored.model_wrapper.close_summary()
