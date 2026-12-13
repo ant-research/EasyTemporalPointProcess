@@ -297,12 +297,12 @@ def _parse_history(model, history, t0, set_mode=False, direct=False):
         raw_times, raw_types = raw_times[mask], raw_types[mask]
         if structured and model._structured_group(history) is not None:
             fields = model._structured_group(history)
-            parts = [torch.as_tensor(fields[key], device=device)[0][mask] for key in ('predicate', 'subject', 'object')]
-            set_mask = torch.as_tensor(history['set_mask'], device=device)[0][mask].bool()
+            parts = [torch.as_tensor(fields[key], device=device)[0][mask[0]] for key in ('predicate', 'subject', 'object')]
+            set_mask = torch.as_tensor(history['set_mask'], device=device)[0][mask[0]].bool()
             groups = [list(zip(*(part[i][set_mask[i]].tolist() for part in parts))) for i in range(len(set_mask))]
         elif set_mode and history.get('type_set_seqs') is not None:
-            type_set = torch.as_tensor(history['type_set_seqs'], device=device)[0][mask]
-            set_mask = torch.as_tensor(history['set_mask'], device=device)[0][mask].bool()
+            type_set = torch.as_tensor(history['type_set_seqs'], device=device)[0][mask[0]]
+            set_mask = torch.as_tensor(history['set_mask'], device=device)[0][mask[0]].bool()
             groups = [row[keep].tolist() for row, keep in zip(type_set, set_mask)]
     times = torch.as_tensor(raw_times, dtype=dtype, device=device)
     marks = torch.as_tensor(raw_types, device=device)
