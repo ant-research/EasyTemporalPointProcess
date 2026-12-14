@@ -1,11 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.12.0
+
+FlexTPP models extra per-event fields. Models without fields, and FlexTPP without fields, behave exactly as in 0.11.1.
 
 ### Added
-- FlexTPP models categorical and continuous event fields (`data_specs.event_fields`): per-field embeddings
-  and heads, training-split standardisation of continuous fields, field-aware generation, forecasts and queries, and
-  a separate time/type likelihood (`loglike_time_type`); unchanged without fields (#256).
+- FlexTPP models categorical and continuous event fields declared with `data_specs.event_fields`: per-field
+  embeddings and heads, continuous fields standardised with training-split statistics (saved in the checkpoint),
+  field-aware generation, forecasts and queries, and a separate time/type likelihood (`loglike_time_type`) that is
+  comparable with models without fields (#256, #271).
+- Experiment notebook 13, *Model extra per-event fields*: synthetic fields with known distributions and GDELT entity
+  ids as fields (#256, #272).
 
 ## 0.11.1
 
