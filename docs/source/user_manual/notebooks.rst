@@ -116,6 +116,11 @@ Prediction and forecasting
      - `Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/12_speculative_sampling.ipynb>`__
      - `GitHub <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/12_speculative_sampling.ipynb>`__
 
+   * - **Model extra per-event fields**
+     - FlexTPP categorical and continuous fields: known synthetic distributions, missing values, causality, generated fields, and GDELT entity IDs.
+     - `Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/13_event_fields.ipynb>`__
+     - `GitHub <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/13_event_fields.ipynb>`__
+
 Models
 ------
 
