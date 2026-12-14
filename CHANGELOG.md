@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- FlexTPP models categorical and continuous event fields (`data_specs.event_fields`): per-field embeddings
+  and heads, training-split standardisation of continuous fields, field-aware generation, forecasts and queries, and
+  a separate time/type likelihood (`loglike_time_type`); unchanged without fields (#256).
+
 ## 0.11.1
 
 Fixes from a code review: FIM-PP time-split likelihood, A-before-B query probabilities, the time scale of restored

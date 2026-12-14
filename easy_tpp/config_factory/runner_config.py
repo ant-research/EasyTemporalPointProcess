@@ -123,6 +123,7 @@ class RunnerConfig(Config):
         self.model_config.num_event_types_pad = self.data_config.data_specs.num_event_types_pad
         self.model_config.num_event_types = self.data_config.data_specs.num_event_types
         self.model_config.pad_token_id = self.data_config.data_specs.pad_token_id
+        self.model_config.event_fields = copy.deepcopy(self.data_config.data_specs.event_fields)
         self.model_config.max_len = self.data_config.data_specs.max_len
         if getattr(self.model_config, 'structured_marks', False):
             self._set_structured_vocabularies()

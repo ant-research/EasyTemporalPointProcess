@@ -109,6 +109,8 @@ def _align_back(result, lead, length):
     index, valid = _shift_index(lead, length - 1, backward=True)
 
     def move(value):
+        if isinstance(value, Mapping):
+            return {key: move(item) for key, item in value.items()}
         if isinstance(value, torch.Tensor) and value.dim() >= 2 and value.shape[:2] == (lead.numel(), length - 1):
             keep = valid.to(value.device).reshape(*valid.shape, *[1] * (value.dim() - 2))
             return _gather_dim1(value, index.to(value.device)).masked_fill(~keep, 0)
@@ -312,6 +314,7 @@ def _set_one_step(fn):
 
 
 class BaseModel(nn.Module):
+    supports_event_fields = False
     forecast_intensity = True
     supports_tie_head = False
     supports_structured_marks = True
@@ -611,6 +614,8 @@ class BaseModel(nn.Module):
             model_config (EasyTPP.ModelConfig): model spec of configs
         """
         super(BaseModel, self).__init__()
+        if getattr(model_config, 'event_fields', None) and not self.supports_event_fields:
+            raise ValueError(f'event_fields is not supported by {type(self).__name__}')
         self.loss_integral_num_sample_per_step = model_config.loss_integral_num_sample_per_step
         self.hidden_size = model_config.hidden_size
         self.num_event_types = model_config.num_event_types  # not include [PAD], [BOS], [EOS]
@@ -956,7 +961,11 @@ class BaseModel(nn.Module):
             indices = torch.nonzero(group_mask, as_tuple=True)[1].reshape(rows.numel(), length)
             history = [value.index_select(0, rows).gather(1, indices)
                        for value in (times, deltas, types)]
-            loss = loss + self._window_compensator(*history, gaps[rows, None]).sum()
+            extra = {}
+            if getattr(self, 'event_fields', None):
+                extra['fields'] = {spec['name']: inputs['field_' + spec['name']].index_select(0, rows).gather(1, indices)
+                                   for spec in self.event_fields}
+            loss = loss + self._window_compensator(*history, gaps[rows, None], **extra).sum()
         return loss
 
     def _window_compensator(self, times, deltas, types, gaps):

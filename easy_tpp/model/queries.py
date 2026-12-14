@@ -18,7 +18,7 @@ from dataclasses import dataclass
 import torch
 import torch.nn.functional as F
 
-from easy_tpp.model.forecast import _parse_history
+from easy_tpp.model.forecast import _parse_history, _parse_history_fields
 
 
 @dataclass
@@ -153,10 +153,13 @@ def _importance(model, history, t0, horizon, target, other, num_paths, num_nodes
     def bound(ks, ss, sm):
         return model.layer_type_emb.bind_set(ks, ss, sm) if set_mode else contextlib.nullcontext()
 
+    fs = {name: v.expand(num_paths, -1).clone()
+          for name, v in _parse_history_fields(model, history, marks).items()}
+
     def query(ts, ds, ks, offsets):
         offsets = offsets.expand(-1, ts.size(1), -1).clone()
         return intensity_fn(ts, ds, ks, offsets, max_steps=ts.size(1),
-                            compute_last_step_only=True)[:, -1:, :, :num_types]
+                            compute_last_step_only=True, **({'fields': fs} if fs else {}))[:, -1:, :, :num_types]
 
     def state(ks, ds, ss, sm):
         if not set_mode:
@@ -232,6 +235,7 @@ def _importance(model, history, t0, horizon, target, other, num_paths, num_nodes
             index = keep.nonzero(as_tuple=True)[0]
             next_times = (cursor + wait)[index]
             ts, ds, ks = ts[index], ds[index], ks[index]
+            fs = {name: v[index] for name, v in fs.items()}
             if set_mode:
                 ss, sm = ss[index], sm[index]
             hk = None if h is None else h[index]
@@ -242,6 +246,9 @@ def _importance(model, history, t0, horizon, target, other, num_paths, num_nodes
             mark = member.argmax(-1, keepdim=True)
             if set_mode:
                 ss, sm = model._append_set(ss, sm, group)
+            if fs:
+                sampled = model.sample_next_fields(ds, ks, fs, next_times - ts[:, -1], mark[:, 0], generator=generator)
+                fs = {name: torch.cat((v, sampled[name][:, None]), 1) for name, v in fs.items()}
             ts = torch.cat((ts, next_times[:, None]), -1)
             ds = torch.cat((ds, (next_times - ts[:, -2])[:, None]), -1)
             ks = torch.cat((ks, mark), -1)
@@ -322,7 +329,8 @@ def _naive(model, history, t0, horizon, target, other, num_paths, generator):
     target_ids = set(target.nonzero().flatten().tolist())
     other_ids = set() if other is None else set(other.nonzero().flatten().tolist())
     values = []
-    for _, marks in paths:
+    for path in paths:
+        marks = path['types'] if isinstance(path, dict) else path[1]
         outcome = 0.0
         for event in marks:
             members = set(event) if isinstance(event, list) else {event}

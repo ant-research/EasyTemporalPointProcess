@@ -31,6 +31,23 @@ def ensure_model_context(runner):
         logger.info('Initialized model context from the training split')
 
 
+def _runner_model(runner):
+    model = getattr(runner, 'model', None)
+    if model is None:
+        model = getattr(getattr(runner, 'model_wrapper', None), 'model', None)
+    return model
+
+
+def _ensure_field_statistics(runner, loader):
+    model = _runner_model(runner)
+    if (model is None or not getattr(model, 'event_fields', None)
+            or bool(getattr(model, 'field_stats_ready', False))):
+        return
+    from easy_tpp.model.flextpp import compute_field_statistics
+    model.set_field_statistics(compute_field_statistics(
+        loader, model.event_fields, model.pad_token_id))
+
+
 @Runner.register(name='std_tpp')
 class TPPRunner(Runner):
     """Standard TPP runner
@@ -130,6 +147,7 @@ class TPPRunner(Runner):
             train_loader (EasyTPP.DataLoader): data loader for the train set.
             valid_loader (EasyTPP.DataLoader): data loader for the valid set.
         """
+        _ensure_field_statistics(self, train_loader)
         test_loader = kwargs.get('test_loader')
         patience = getattr(self.runner_config.trainer_config, 'early_stopping_patience', None)
         unit = getattr(self.runner_config.trainer_config, 'early_stopping_unit', 'validations')
@@ -304,6 +322,10 @@ class TPPRunner(Runner):
             a dict of metrics
         """
         ensure_model_context(self)
+        model = _runner_model(self)
+        if phase == RunnerPhase.TRAIN:
+            _ensure_field_statistics(self, data_loader)
+        total_base_loss = 0.
         total_loss = 0
         total_num_event = 0
         epoch_label = []
@@ -350,6 +372,9 @@ class TPPRunner(Runner):
                     if track_grad_norm:
                         grad_norm_max = max(grad_norm_max, self.model_wrapper.last_grad_norm)
 
+                    loss_parts = getattr(model, 'last_loss_parts', None)
+                    if getattr(model, 'event_fields', None) and loss_parts is not None:
+                        total_base_loss += loss_parts.get('base', 0.)
                     total_loss += batch_loss
                     total_num_event += batch_num_event
                     epoch_pred.append(batch_pred)
@@ -368,6 +393,10 @@ class TPPRunner(Runner):
                     metrics_dict['loglike_rescaled'] = loglike
                     loglike = loglike - math.log(time_scale)
                 metrics_dict.update({'loglike': loglike, 'num_events': total_num_event})
+                if (getattr(model, 'event_fields', None)
+                        and getattr(model, 'last_loss_parts', None) is not None):
+                    base = -total_base_loss / total_num_event if total_num_event else float('nan')
+                    metrics_dict['loglike_time_type'] = base - (math.log(time_scale) if time_scale is not None else 0.)
                 if track_grad_norm:
                     metrics_dict['grad_norm_max'] = grad_norm_max
                     logger.info(f'[ Epoch {epoch} (train) ]: grad_norm_max={grad_norm_max:.6g} (before clipping)')

@@ -21,7 +21,14 @@ model_config:
     num_bins: 10
     mark_prediction: predicted_time
     score_first_event: false
+    # field_weights: {amount: 0.5}
+    # position_mode: absolute  # event for within-event slots + sinusoidal event indices
   thinning:
     num_sample: 20
     dtime_max: 5
     num_step_gen: 1
+
+# In the dataset configuration, under data_specs:
+# event_fields:
+#   - {name: status, kind: categorical, num_classes: 3}
+#   - {name: amount, kind: continuous}
