@@ -8,6 +8,9 @@ Install the optional server in the environment containing your models:
    pip install 'easy-tpp[mcp]'
    easytpp-mcp
 
+The extra installs a compatible MCP SDK (``mcp>=1.2,<2``). EasyTPP's MCP server
+supports mcp 1.x; mcp 2.x is not supported yet.
+
 The console script serves MCP over stdio. Normal EasyTPP installations do not
 install or import the MCP SDK. Importing ``easy_tpp.mcp.server`` is also safe
 without the extra; building the server requires it.

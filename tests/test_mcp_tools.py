@@ -94,16 +94,16 @@ def test_training_reports_and_queries(trained, tmp_path):
     assert tools.diagnose_run(str(path))['labels']
     checkpoint = report['checkpoint_path']
     history = dict(times=[0., .2], types=[0, 1])
-    result = tools.forecast(str(path), None, checkpoint, history, .2, .1, 2, 283)
+    result = tools.forecast(str(path), None, checkpoint, history, .3, .1, 2, 283)
     assert result['time_units'] == 'original'
     assert len(result['sample_paths']) == 2
-    assert result['grid'][0] == pytest.approx(.2)
-    assert result['grid'][-1] == pytest.approx(.3)
+    assert result['grid'][0] == pytest.approx(.3)
+    assert result['grid'][-1] == pytest.approx(.4)
     assert 'count_quantiles' in result
-    hit = tools.hitting_probability(str(path), None, checkpoint, history, .2, .1, [0], 2, 283)
+    hit = tools.hitting_probability(str(path), None, checkpoint, history, .3, .1, [0], 2, 283)
     assert 0 <= hit['probability'] <= 1
     assert hit['std_error'] >= 0
-    before = tools.a_before_b(str(path), None, checkpoint, history, .2, .1, [0], [1], 2, 283)
+    before = tools.a_before_b(str(path), None, checkpoint, history, .3, .1, [0], [1], 2, 283)
     assert 0 <= before['probability'] <= 1
     json.dumps([result, hit, before], allow_nan=False)
 

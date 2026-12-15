@@ -62,6 +62,6 @@ setup(
         'Programming Language :: Python :: 3.13',
     ],
     python_requires='>=3.10',
-    extras_require={'hpo': ['optuna'], 'mcp': ['mcp>=1.2']},
+    extras_require={'hpo': ['optuna'], 'mcp': ['mcp>=1.2,<2']},
     entry_points={'console_scripts': ['easytpp-mcp=easy_tpp.mcp.server:main']},
     install_requires=parse_requirements('requirements.txt'))

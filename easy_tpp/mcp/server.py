@@ -24,7 +24,10 @@ def build_server(groups: str | None = None):
     try:
         from mcp.server.fastmcp import FastMCP
     except ImportError as exc:
-        raise ImportError("The MCP server requires the optional SDK; pip install 'easy-tpp[mcp]'") from exc
+        raise ImportError(
+            "EasyTPP's MCP server supports mcp 1.x; mcp 2.x is not supported yet. "
+            "Run pip install 'easy-tpp[mcp]' to install a compatible version."
+        ) from exc
     from easy_tpp.mcp.tools import TOOL_GROUPS
     selected = {group.strip() for group in (groups if groups is not None else
                 os.environ.get('EASYTPP_MCP_TOOLS', 'data,runs,predict')).split(',') if group.strip()}
