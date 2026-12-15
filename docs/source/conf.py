@@ -92,3 +92,40 @@ def add_home_assets(app, pagename, templatename, context, doctree):
 
 def setup(app):
     app.connect("html-page-context", add_home_assets)
+    app.connect("build-finished", write_llms_txt)
+
+
+def write_llms_txt(app, exception):
+    """Write an HTML documentation index from Sphinx's resolved toctrees."""
+    if exception is not None or app.builder.format != "html":
+        return
+    try:
+        base_url = "https://ant-research.github.io/EasyTemporalPointProcess/"
+        lines = [
+            "# EasyTPP", "",
+            "EasyTPP is a PyTorch toolkit for temporal point processes, with shared "
+            "presets, data loading, training, evaluation, forecasting, probabilistic "
+            "queries and simulation. Use the user manual for workflows and the "
+            "model pages for objectives and supported capabilities.", "",
+        ]
+        seen = set()
+
+        def add_tree(docname):
+            if docname in seen or docname not in app.env.found_docs:
+                return
+            seen.add(docname)
+            title = app.env.titles.get(docname)
+            label = title.astext() if title is not None else docname
+            label = label.replace("\n", " ").replace("[", r"\[").replace("]", r"\]")
+            uri = app.builder.get_target_uri(docname)
+            lines.append(f"- [{label}]({base_url}{uri})")
+            for child in app.env.toctree_includes.get(docname, ()):
+                add_tree(child)
+
+        for root in ("user_manual/index", "technical/models/index"):
+            add_tree(root)
+        (Path(app.outdir) / "llms.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    except Exception as error:
+        # This optional index must never prevent publishing the documentation.
+        from sphinx.util import logging
+        logging.getLogger(__name__).warning("Could not write llms.txt: %s", error)

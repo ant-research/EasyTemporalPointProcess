@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- Repository agent guide with contract checks and a generated llms.txt documentation index (#280)
+
 ### Fixed
 - Training skips test loading and evaluation unless `trainer_config.evaluate_test_during_training` is enabled; explicit test evaluation remains available through `evaluate(split='test')` (#275)
 
