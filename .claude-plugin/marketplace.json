@@ -1,0 +1,15 @@
+{
+  "name": "easytpp",
+  "owner": {"name": "EasyTPP"},
+  "plugins": [
+    {
+      "name": "easytpp-skills",
+      "source": "./",
+      "description": "Train, evaluate, forecast and query EasyTPP models.",
+      "skills": [
+        "./skills/easytpp-train-evaluate",
+        "./skills/easytpp-forecast-query"
+      ]
+    }
+  ]
+}

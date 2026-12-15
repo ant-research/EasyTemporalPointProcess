@@ -115,6 +115,10 @@ Do not assume every model consumes the fields merely because the loader carries 
 
 ## Typical workflows
 
+Agent skills in [skills/](skills/README.md) provide portable instructions and CLI
+helpers for validation-based training/evaluation and checkpoint-based forecasts
+and probability queries. Read the relevant `SKILL.md` before using its script.
+
 Start with a packaged model/dataset pair and explicit overrides.
 Use nested dictionaries or dotlist strings accepted by `Config.preset`.
 Read `docs/source/user_manual/configuration.rst` for config composition.

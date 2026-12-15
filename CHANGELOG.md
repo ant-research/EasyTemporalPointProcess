@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Portable agent skills, CLI helpers and a Claude Code marketplace for validation-based training/evaluation and checkpoint forecasts/queries (#281)
 - Repository agent guide with contract checks and a generated llms.txt documentation index (#280)
 - Opt-in plateau learning-rate scheduling with validation-based early-stopping grace and learning-rate logging/history (#276)
 
