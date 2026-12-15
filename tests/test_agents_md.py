@@ -4,8 +4,16 @@ import importlib
 from pathlib import Path
 import re
 
+import pytest
+
 
 ROOT = Path(__file__).resolve().parents[1]
+if not (ROOT / "easy_tpp" / "config_factory" / "schema.py").exists():
+    pytest.skip(
+        "AGENTS.md checks require the repository source tree, which is absent in installed-wheel checks",
+        allow_module_level=True,
+    )
+
 GUIDE = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
 
 
