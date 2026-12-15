@@ -156,6 +156,16 @@ class TPPRunner(Runner):
         last_improvement_epoch = -1
         restore_best = getattr(self.runner_config.trainer_config, 'restore_best', True)
         best_state, best_epoch = None, None
+        scheduler = None
+        scheduler_options = getattr(self.runner_config.trainer_config, 'lr_scheduler', None)
+        grace_remaining = 0
+        if scheduler_options is not None:
+            if not getattr(self, 'use_torch', True):
+                raise ValueError('trainer_config.lr_scheduler requires the torch backend')
+            from easy_tpp.runner.training_control import PlateauScheduler
+            scheduler = PlateauScheduler(self.model_wrapper.opt, scheduler_options)
+            self.lr_history = []
+            lr_grace = getattr(self.runner_config.trainer_config, 'early_stopping_lr_grace', 5)
         for i in range(self.runner_config.trainer_config.max_epoch):
             train_metrics = self.run_one_epoch(train_loader, RunnerPhase.TRAIN, epoch=i)
 
@@ -171,6 +181,19 @@ class TPPRunner(Runner):
                 self.model_wrapper.write_summary(i, valid_metrics, RunnerPhase.VALIDATE)
 
                 message = f"[ Epoch {i} (valid) ]:  valid " + MetricsHelper.metrics_dict_to_str(valid_metrics)
+                grace_active = False
+                if scheduler is not None:
+                    reduced, lrs = scheduler.step(valid_metrics['loglike'])
+                    lr = lrs[0] if len(lrs) == 1 else lrs
+                    self.lr_history.append((i, lr))
+                    message += f', lr={lr}'
+                    if reduced:
+                        grace_remaining = lr_grace
+                        logger.info(f'Learning rate reduced at epoch {i}: lr={lr}')
+                    # Protect this reduction check and the next lr_grace validations.
+                    grace_active = reduced or grace_remaining > 0
+                    if not reduced and grace_remaining > 0:
+                        grace_remaining -= 1
                 logger.info(message)
 
                 updated = self.metrics_tracker.update_best("loglike", valid_metrics['loglike'], i)
@@ -197,7 +220,7 @@ class TPPRunner(Runner):
                     stalled = i - last_improvement_epoch
                 else:
                     stalled = validations_without_improvement
-                if patience is not None and stalled >= patience and not updated:
+                if patience is not None and stalled >= patience and not updated and not grace_active:
                     logger.info(
                         f"Early stopping at epoch {i}: validation loglike has not improved "
                         f"for {validations_without_improvement} consecutive validations "
