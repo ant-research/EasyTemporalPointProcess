@@ -7,7 +7,7 @@ from omegaconf import OmegaConf
 import pytest
 import torch
 
-from easy_tpp.config_factory import TrainerConfig
+from easy_tpp.config_factory.model_config import TrainerConfig
 from easy_tpp.config_factory.schema import divergence_options
 from easy_tpp.model_wrapper import ModelWrapper
 from easy_tpp.runner.tpp_runner import TPPRunner
