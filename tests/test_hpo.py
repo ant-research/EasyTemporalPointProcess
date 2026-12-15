@@ -42,7 +42,9 @@ def test_optuna_is_an_optional_extra():
     ({'loglike': -3., 'num_events': 6}, False, None, -3.),
     ({'rmse': 2., 'loglike': -7.}, True, 'maximize', 2.),
 ])
-def test_trial_loaders_and_objective(tmp_path, monkeypatch, metrics, thinning, direction, expected):
+@pytest.mark.parametrize('evaluate_test_during_training', [False, True])
+def test_trial_loaders_and_objective(tmp_path, monkeypatch, metrics, thinning, direction, expected,
+                                    evaluate_test_during_training):
     optuna = pytest.importorskip('optuna')
     from easy_tpp.hpo.optuna_hpo import OptunaTuner
     from easy_tpp.config_factory.model_config import ThinningConfig
@@ -62,8 +64,11 @@ def test_trial_loaders_and_objective(tmp_path, monkeypatch, metrics, thinning, d
     tuner = OptunaTuner.__new__(OptunaTuner)
     tuner.storage = None
     tuner.hpo_config = SimpleNamespace(is_continuous=True, num_trials=1, num_jobs=1)
+    trial_trainer_config = {'batch_size': 1}
+    if evaluate_test_during_training:
+        trial_trainer_config['evaluate_test_during_training'] = True
     monkeypatch.setattr(tuner, 'retrieve_trial_func_by_model_name',
-                        lambda name: lambda trial, **kw: {'trainer_config': {'batch_size': 1}})
+                        lambda name: lambda trial, **kw: {'trainer_config': trial_trainer_config})
     monkeypatch.setattr(tuner, '_optimize_trial_end', lambda study, trial: None)
     build_runner = Runner.build_from_config
     observed_batch_sizes = []
@@ -74,7 +79,11 @@ def test_trial_loaders_and_objective(tmp_path, monkeypatch, metrics, thinning, d
         def train(train_loader, valid_loader, test_loader=None, **kw):
             batch_size = runner.runner_config.trainer_config.batch_size
             assert batch_size == 1
-            assert train_loader.batch_size == valid_loader.batch_size == test_loader.batch_size == batch_size
+            assert train_loader.batch_size == valid_loader.batch_size == batch_size
+            if evaluate_test_during_training:
+                assert test_loader.batch_size == batch_size
+            else:
+                assert test_loader is None
             observed_batch_sizes.append(train_loader.batch_size)
         monkeypatch.setattr(runner, '_train_model', train)
         monkeypatch.setattr(runner, 'evaluate', lambda **kw: metrics)
