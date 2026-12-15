@@ -76,6 +76,36 @@ class DataConfig:
                              self.tie_order, self.tie_seed)
 
 
+def plateau_options(options):
+    """Validate and fill defaults for the opt-in plateau scheduler."""
+    prefix = 'trainer_config.lr_scheduler'
+    if not isinstance(options, Mapping):
+        raise ValueError(f'{prefix} must be a mapping')
+    defaults = dict(name='plateau', factor=0.3, patience=5, threshold=1.e-3,
+                    threshold_mode='abs', min_lr=1.e-6)
+    unknown = set(options) - set(defaults)
+    if unknown:
+        raise ValueError(f'{prefix}: unknown keys {sorted(unknown)}')
+    values = {**defaults, **options}
+    if values['name'] != 'plateau':
+        raise ValueError(f"{prefix}.name must be 'plateau'")
+    for key, condition, description in (
+            ('factor', lambda v: 0 < v < 1, 'must be > 0 and < 1'),
+            ('patience', lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 0,
+             'must be a non-negative integer'),
+            ('threshold', lambda v: v >= 0, 'must be >= 0'),
+            ('min_lr', lambda v: v >= 0, 'must be >= 0')):
+        try:
+            valid = condition(values[key])
+        except TypeError:
+            valid = False
+        if not valid:
+            raise ValueError(f'{prefix}.{key} {description}')
+    if values['threshold_mode'] not in ('abs', 'rel'):
+        raise ValueError(f"{prefix}.threshold_mode must be 'abs' or 'rel'")
+    return values
+
+
 @dataclass
 class TrainerConfig:
     """Training options; early stopping patience counts validations, not epochs."""
@@ -89,6 +119,8 @@ class TrainerConfig:
     shuffle: bool = False
     optimizer: str = 'adam'
     learning_rate: float = 1.e-3
+    lr_scheduler: Optional[Dict[str, Any]] = None
+    early_stopping_lr_grace: int = 5  # validations after an actual LR reduction
     grad_clip_norm: Optional[float] = None
     valid_freq: int = 1
     use_tfb: bool = False
@@ -103,6 +135,12 @@ class TrainerConfig:
                              f"got {self.early_stopping_unit!r}")
         if self.grad_clip_norm is not None and not self.grad_clip_norm > 0:
             raise ValueError('trainer_config.grad_clip_norm must be None or > 0')
+        if self.lr_scheduler is not None:
+            plateau_options(self.lr_scheduler)
+            if (not isinstance(self.early_stopping_lr_grace, int)
+                    or isinstance(self.early_stopping_lr_grace, bool)
+                    or self.early_stopping_lr_grace < 0):
+                raise ValueError('trainer_config.early_stopping_lr_grace must be a non-negative integer')
 
 
 @dataclass

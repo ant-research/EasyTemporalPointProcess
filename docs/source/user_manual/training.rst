@@ -144,6 +144,45 @@ result at epoch 0 stops training at epoch 4, the first validation with at
 least three stalled epochs. Other values raise ``ValueError``.
 
 
+Learning-rate schedule
+----------------------
+
+The torch runner can optionally reduce the learning rate when validation
+log-likelihood plateaus. Add these settings under ``trainer_config``;
+omitting ``lr_scheduler`` (or setting it to ``null``) preserves the existing
+training behavior and logs. Missing scheduler keys use the defaults below.
+
+.. code-block:: yaml
+
+    trainer_config:
+      lr_scheduler:
+        name: plateau
+        factor: 0.3
+        patience: 5
+        threshold: 1.0e-3
+        threshold_mode: abs
+        min_lr: 1.0e-6
+      early_stopping_lr_grace: 5
+
+The scheduler maximises validation log-likelihood, including negative values,
+using PyTorch's ``ReduceLROnPlateau``. It steps only after validation, so its
+patience counts validation checks even with ``valid_freq > 1``. A reduction
+occurs after more than ``patience`` checks without sufficient improvement;
+``threshold_mode`` accepts ``abs`` or ``rel``.
+
+Each actual LR reduction prevents early stopping at that check and for the
+next ``early_stopping_lr_grace`` validations (default 5). Further reductions
+restart this grace window without resetting the best score or usual patience
+counter. At ``min_lr``, attempts to reduce the LR do not restart grace; once
+any active grace expires, usual patience applies. Grace counts validations
+even with ``early_stopping_unit: epochs`` and never extends ``max_epoch``.
+Restoring the best validation weights is unchanged.
+
+When enabled, each validation log line includes ``lr`` and reductions produce
+an INFO message. ``runner.lr_history`` records ``(epoch, lr)`` pairs after each
+validation (zero-based epoch; ``lr`` is a list for multiple optimizer groups).
+
+
 Run the experiment
 ==================
 
