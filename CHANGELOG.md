@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Training skips test loading and evaluation unless `trainer_config.evaluate_test_during_training` is enabled; explicit test evaluation remains available through `evaluate(split='test')` (#275)
+
 ## 0.12.0
 
 FlexTPP models extra per-event fields. Models without fields, and FlexTPP without fields, behave exactly as in 0.11.1.

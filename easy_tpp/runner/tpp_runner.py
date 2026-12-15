@@ -148,7 +148,8 @@ class TPPRunner(Runner):
             valid_loader (EasyTPP.DataLoader): data loader for the valid set.
         """
         _ensure_field_statistics(self, train_loader)
-        test_loader = kwargs.get('test_loader')
+        test_loader = (kwargs.get('test_loader') if getattr(
+            self.runner_config.trainer_config, 'evaluate_test_during_training', False) else None)
         patience = getattr(self.runner_config.trainer_config, 'early_stopping_patience', None)
         unit = getattr(self.runner_config.trainer_config, 'early_stopping_unit', 'validations')
         validations_without_improvement = 0

@@ -94,6 +94,7 @@ class TrainerConfig:
     use_tfb: bool = False
     metrics: Optional[List[str]] = field(default_factory=lambda: ['acc', 'rmse'])
     report_baselines: bool = False  # add training-split baselines to evaluation output
+    evaluate_test_during_training: bool = False  # opt in to test metrics at each validation
     restore_best: bool = True  # after train(), keep the weights of the best validation epoch (False: last epoch)
 
     def __post_init__(self):
