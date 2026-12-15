@@ -126,15 +126,14 @@ from easy_tpp.runner import Runner
 
 config = Config.preset("NHP", "taxi", overrides={
     "trainer_config": {"max_epoch": 1, "gpu": -1},
-    "data_config": {"test_dir": None},
 })
 runner = Runner.build_from_config(config)
 runner.train()
 validation = runner.evaluate(split="valid")
 ```
 
-Disable the test path during training: the runner otherwise scores it at
-validation intervals. Select models and hyperparameters using validation only.
+Training never touches the test split by default; `trainer_config.evaluate_test_during_training` opts in (avoid for model selection), and test metrics come from `evaluate(split='test')` at the end.
+Select models and hyperparameters using validation only.
 Keep `trainer_config.restore_best` enabled to restore the best validation weights.
 Evaluate the test split once at the end, using the matching preset and checkpoint:
 
