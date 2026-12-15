@@ -166,8 +166,57 @@ class TPPRunner(Runner):
             scheduler = PlateauScheduler(self.model_wrapper.opt, scheduler_options)
             self.lr_history = []
             lr_grace = getattr(self.runner_config.trainer_config, 'early_stopping_lr_grace', 5)
+        guard = getattr(self.runner_config.trainer_config, 'divergence_guard', None)
+        if guard is not None:
+            if not getattr(self, 'use_torch', True):
+                raise ValueError('trainer_config.divergence_guard requires the torch backend')
+            from easy_tpp.config_factory.schema import divergence_options
+            from easy_tpp.runner.training_control import TrainingDiverged, finite_training_snapshot
+            guard = divergence_options(guard)
+            self.divergence_events = []
+
+            def snapshot(epoch):
+                state = finite_training_snapshot(self.model, self.model_wrapper.opt, scheduler)
+                if state is not None:
+                    state.update(epoch=epoch, stalled=validations_without_improvement,
+                                 last_improvement=last_improvement_epoch, grace=grace_remaining)
+                return state
+
+            recovery_state = snapshot(-1)
+            if recovery_state is None:
+                raise ValueError('divergence_guard requires a finite initial training state')
         for i in range(self.runner_config.trainer_config.max_epoch):
-            train_metrics = self.run_one_epoch(train_loader, RunnerPhase.TRAIN, epoch=i)
+            if guard is None:
+                train_metrics = self.run_one_epoch(train_loader, RunnerPhase.TRAIN, epoch=i)
+            else:
+                try:
+                    train_metrics = self.run_one_epoch(train_loader, RunnerPhase.TRAIN, epoch=i)
+                except TrainingDiverged as error:
+                    if len(self.divergence_events) >= guard['max_retries']:
+                        error.args = (f'{error}; divergence_guard max_retries={guard["max_retries"]} exhausted',)
+                        raise
+                    # load_state_dict can retain tensor references: never expose the saved snapshot.
+                    state = copy.deepcopy(recovery_state)
+                    self.model.load_state_dict(state['model'])
+                    self.model_wrapper.opt.load_state_dict(state['optimizer'])
+                    self.model_wrapper.opt.zero_grad()
+                    if scheduler is not None:
+                        scheduler.scheduler.load_state_dict(state['scheduler'])
+                    lrs = []
+                    for index, group in enumerate(self.model_wrapper.opt.param_groups):
+                        floor = scheduler.scheduler.min_lrs[index] if scheduler is not None else 0.
+                        group['lr'] = max(floor, group['lr'] * guard['lr_factor'])
+                        lrs.append(group['lr'])
+                    # Discard patience/grace consumed since the snapshot. Absolute epochs still advance.
+                    validations_without_improvement = state['stalled']
+                    last_improvement_epoch = state['last_improvement'] + i - state['epoch']
+                    grace_remaining = state['grace']
+                    event = dict(epoch=error.epoch, batch=error.batch, reason=error.reason,
+                                 restored_from_epoch=state['epoch'],
+                                 new_lr=lrs[0] if len(lrs) == 1 else lrs)
+                    self.divergence_events.append(event)
+                    logger.info(f'Divergence guard recovery: {event}')
+                    continue
 
             message = f"[ Epoch {i} (train) ]: train " + MetricsHelper.metrics_dict_to_str(train_metrics)
             logger.info(message)
@@ -196,7 +245,12 @@ class TPPRunner(Runner):
                         grace_remaining -= 1
                 logger.info(message)
 
-                updated = self.metrics_tracker.update_best("loglike", valid_metrics['loglike'], i)
+                candidate = None
+                if (guard is not None and math.isfinite(valid_metrics['loglike'])
+                        and valid_metrics['loglike'] > self.metrics_tracker.current_best['loglike']):
+                    candidate = snapshot(i)
+                updated = ((guard is None or candidate is not None)
+                           and self.metrics_tracker.update_best("loglike", valid_metrics['loglike'], i))
                 validations_without_improvement = 0 if updated else validations_without_improvement + 1
 
                 message_valid = "current best loglike on valid set is {:.4f} (updated at epoch-{})".format(
@@ -208,6 +262,10 @@ class TPPRunner(Runner):
                     self._save_model(self.runner_config.base_config.specs['saved_model_dir'])
                     if restore_best:
                         best_state, best_epoch = copy.deepcopy(self.model.state_dict()), i
+                    if guard is not None:
+                        candidate.update(stalled=validations_without_improvement,
+                                         last_improvement=last_improvement_epoch, grace=grace_remaining)
+                        recovery_state = candidate
 
                 if test_loader is not None:
                     test_metrics = self.run_one_epoch(test_loader, RunnerPhase.VALIDATE)

@@ -106,6 +106,28 @@ def plateau_options(options):
     return values
 
 
+def divergence_options(options):
+    """Validate and fill defaults for the opt-in divergence guard."""
+    prefix = 'trainer_config.divergence_guard'
+    if not isinstance(options, Mapping):
+        raise ValueError(f'{prefix} must be a mapping')
+    defaults = dict(max_retries=3, lr_factor=0.3)
+    unknown = set(options) - set(defaults)
+    if unknown:
+        raise ValueError(f'{prefix}: unknown keys {sorted(unknown)}')
+    values = {**defaults, **options}
+    retries = values['max_retries']
+    if not isinstance(retries, int) or isinstance(retries, bool) or retries < 0:
+        raise ValueError(f'{prefix}.max_retries must be a non-negative integer')
+    try:
+        valid = 0 < values['lr_factor'] < 1
+    except TypeError:
+        valid = False
+    if not valid:
+        raise ValueError(f'{prefix}.lr_factor must be > 0 and < 1')
+    return values
+
+
 @dataclass
 class TrainerConfig:
     """Training options; early stopping patience counts validations, not epochs."""
@@ -120,6 +142,7 @@ class TrainerConfig:
     optimizer: str = 'adam'
     learning_rate: float = 1.e-3
     lr_scheduler: Optional[Dict[str, Any]] = None
+    divergence_guard: Optional[Dict[str, Any]] = None
     early_stopping_lr_grace: int = 5  # validations after an actual LR reduction
     grad_clip_norm: Optional[float] = None
     valid_freq: int = 1
@@ -130,6 +153,8 @@ class TrainerConfig:
     restore_best: bool = True  # after train(), keep the weights of the best validation epoch (False: last epoch)
 
     def __post_init__(self):
+        if self.divergence_guard is not None:
+            divergence_options(self.divergence_guard)
         if self.early_stopping_unit not in ('validations', 'epochs'):
             raise ValueError("trainer_config.early_stopping_unit must be 'validations' or 'epochs', "
                              f"got {self.early_stopping_unit!r}")

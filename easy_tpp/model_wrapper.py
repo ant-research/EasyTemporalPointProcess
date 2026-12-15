@@ -1,5 +1,7 @@
 """ Initialize a Pytorch model wrapper that feed into Model Runner   """
 
+import math
+
 import torch
 from torch.utils.tensorboard import SummaryWriter
 
@@ -166,8 +168,12 @@ class ModelWrapper:
 
             # update grad
             if is_training:
+                guard_enabled = getattr(self.trainer_config, 'divergence_guard', None) is not None
                 self.last_grad_norm = None
                 if not torch.isfinite(loss).all().item():
+                    if guard_enabled:
+                        from easy_tpp.runner.training_control import TrainingDiverged
+                        raise TrainingDiverged(epoch, batch_index, 'non-finite training loss')
                     context = f' at epoch {epoch}' if epoch is not None else ''
                     raise FloatingPointError(
                         f'Non-finite training loss for model {self.model_id}{context}, '
@@ -177,7 +183,15 @@ class ModelWrapper:
                 self.opt.zero_grad()
                 (loss / max(num_event, 1)).backward()
                 grad_clip_norm = getattr(self.trainer_config, 'grad_clip_norm', None)
-                if grad_clip_norm is not None:
+                if guard_enabled:
+                    from easy_tpp.runner.training_control import TrainingDiverged
+                    # Infinity measures the norm without clipping when clipping is disabled.
+                    self.last_grad_norm = torch.nn.utils.clip_grad_norm_(
+                        self.model.parameters(), grad_clip_norm if grad_clip_norm is not None else float('inf'),
+                        error_if_nonfinite=False).item()
+                    if not math.isfinite(self.last_grad_norm):
+                        raise TrainingDiverged(epoch, batch_index, 'non-finite gradient norm')
+                elif grad_clip_norm is not None:
                     self.last_grad_norm = torch.nn.utils.clip_grad_norm_(
                         self.model.parameters(), grad_clip_norm,
                         error_if_nonfinite=True).item()

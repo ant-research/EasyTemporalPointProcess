@@ -6,6 +6,7 @@
 - Portable agent skills, CLI helpers and a Claude Code marketplace for validation-based training/evaluation and checkpoint forecasts/queries (#281)
 - Repository agent guide with contract checks and a generated llms.txt documentation index (#280)
 - Opt-in plateau learning-rate scheduling with validation-based early-stopping grace and learning-rate logging/history (#276)
+- Opt-in divergence guard restores finite training state and reduces the learning rate after non-finite losses or gradients (#277)
 
 ### Fixed
 - Training skips test loading and evaluation unless `trainer_config.evaluate_test_during_training` is enabled; explicit test evaluation remains available through `evaluate(split='test')` (#275)
