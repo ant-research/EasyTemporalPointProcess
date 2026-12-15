@@ -108,7 +108,8 @@ class Runner(Registrable):
         Args:
             train_loader (EasyTPP.DataLoader, optional): data loader for train set. Defaults to None.
             valid_loader (EasyTPP.DataLoader, optional): data loader for valid set. Defaults to None.
-            test_loader (EasyTPP.DataLoader, optional): data loader for test set. Defaults to None.
+            test_loader (EasyTPP.DataLoader, optional): test loader; used only when
+                trainer_config.evaluate_test_during_training is True. Defaults to None.
 
         Returns:
             model: _description_
@@ -118,8 +119,10 @@ class Runner(Registrable):
             train_loader = self._data_loader.train_loader()
             valid_loader = self._data_loader.valid_loader()
 
-        # no test loader from outside and there indeed exits test data in config
-        if test_loader is None and self.runner_config.data_config.test_dir is not None:
+        evaluate_test = getattr(self.runner_config.trainer_config, 'evaluate_test_during_training', False)
+        if not evaluate_test:
+            test_loader = None
+        elif test_loader is None and self.runner_config.data_config.test_dir is not None:
             test_loader = self._data_loader.test_loader()
 
         logger.info(f'Data \'{self.runner_config.base_config.dataset_id}\' loaded...')
