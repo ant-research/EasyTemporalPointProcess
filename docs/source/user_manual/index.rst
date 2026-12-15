@@ -16,6 +16,7 @@ pipeline to your experiment.
    Training <training>
    Evaluation <evaluation>
    Prediction and generation <prediction>
+   Optional MCP server <mcp>
    Hyperparameter optimization <hpo>
    TensorBoard <tensorboard>
    Writing a custom model <model_custom>
