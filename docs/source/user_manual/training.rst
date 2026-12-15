@@ -273,6 +273,107 @@ propagate unchanged. The existing ``restore_best`` setting still controls
 the final model weights.
 
 
+Run report and diagnostics
+--------------------------
+
+After ``runner.train()``, ``runner.run_report`` contains an in-memory JSON
+report. ``runner.get_run_report()`` returns a detached copy. Reporting adds no
+logs or files by default and does not change training or checkpoint selection.
+Set ``trainer_config.run_report_path: ./reports/run.json`` to write JSON after
+training; parent directories are created. The default is ``null``.
+
+The report includes ``easy_tpp_version``, model/dataset IDs, the resolved YAML
+``config``, ``config_hash`` (SHA256 of UTF-8 JSON with sorted keys and compact
+separators), seed, ``records``, best epoch and validation log-likelihood,
+``epochs_run``, ``stop_reason``, ``wall_time`` in seconds, and
+``checkpoint_path`` (the same path as ``runner.get_model_dir()``). Epochs are
+zero-based. Each validation record contains ``epoch``, that epoch's ``train``
+and ``valid`` metric dictionaries, plus the post-scheduler ``lr`` when active.
+``lr_history``, ``divergence_events`` and ``lr_probe_report`` are included when
+those features run. Probe winner epochs count in ``epochs_run``; probe curves
+remain in ``lr_probe_report`` rather than normal validation records.
+
+``stop_reason`` is ``max_epoch``, ``early_stopping``, or ``controller``.
+There is no built-in time limit; diagnostics also accept ``time_limit`` in
+externally produced reports. Test metrics appear only under the separate
+``test_during_training`` key, and only with
+``evaluate_test_during_training: true``. Non-finite numbers are represented as
+strings (``"nan"``, ``"inf"``, ``"-inf"``) for strict JSON compatibility.
+
+.. code-block:: python
+
+    from easy_tpp.diagnostics import diagnose
+
+    runner.train()
+    diagnosis = diagnose(runner.get_run_report())
+    print(diagnosis['labels'], diagnosis['evidence'])
+
+``diagnose`` uses deterministic log-likelihood rules and returns ``labels``
+and supporting ``evidence``. Labels may overlap:
+
+* ``still_improving``: an epoch/time cap was hit, or gain over the
+  ``improvement_window=20`` validations before the best exceeds
+  ``improvement_threshold=0.01``.
+* ``unstable``: at least ``max(minimum_drops=2, n // 50)`` validation drops
+  exceed ``drop_multiplier=8.0`` times the median absolute validation step.
+* ``overfitting``: after the best recorded epoch, training improves while the
+  train/valid gap grows by more than ``gap_threshold=0.05``.
+* ``peaks_early``: the best epoch is at most ``early_epoch=5`` and later
+  validation records exist.
+* ``non_finite``: a recorded training/validation log-likelihood is non-finite.
+* ``converged``: none of these rules applies; this is a heuristic, not proof
+  of convergence.
+
+Thresholds are keyword arguments. Windows count recorded validations; best
+curve points are matched by actual epoch, so sparse ``valid_freq`` works.
+Short or empty curves skip rules without enough observations.
+
+
+Training controllers
+--------------------
+
+External controllers compose with the existing scheduler, divergence guard,
+and LR probe. They run at normal validation checks, after the built-in
+scheduler and best-checkpoint update and before early stopping. The probe
+continues to run independently. Controllers are opt-in and require torch.
+
+.. code-block:: python
+
+    from easy_tpp.runner.training_control import Action, TrainingController
+
+    class BudgetController(TrainingController):
+        def on_validation_end(self, state):
+            if state['epoch'] >= 20:
+                return Action.stop('validation budget reached')
+            return Action()  # continue
+
+    runner.train(controllers=[BudgetController()])
+    # Alternatively, register for subsequent train calls:
+    # runner.add_controller(BudgetController())
+
+The deeply read-only snapshot has ``epoch``, ``validation_metrics``,
+``best_epoch``, ``best_valid_loglike``, current ``lr`` and ``report`` so far.
+Its report view includes training and validation metrics and excludes all test
+observations, even when test evaluation is enabled. Snapshots remain detached from future
+updates. Controllers never receive loaders, model weights or test metrics.
+
+Return ``Action()`` to continue, ``Action.set_lr(value)`` to set a positive
+finite learning rate on every optimizer group, ``Action.stop(reason)`` to
+stop with ``stop_reason: controller``, or ``Action.restore_best()`` to restore
+in-memory best validation weights and optimizer state when available.
+Restoration does not rewind scheduler or early-stopping counters; without a
+best snapshot it is a recorded no-op. Extra optimizer snapshots are taken
+only when controllers are supplied. The usual final ``restore_best`` option
+still applies to weights.
+
+Registered controllers run first, followed by the controllers supplied to
+that ``train`` call, in list order. Each sees changes from earlier controllers;
+a stop skips subsequent controllers. Every non-continue action is recorded
+in ``controller_actions``, including its epoch, controller class, value and
+reason. Controller LR changes do not create scheduler grace. Controller
+exceptions propagate to the caller.
+
+
 Run the experiment
 ==================
 

@@ -1,11 +1,57 @@
 """Opt-in training recovery and validation-driven learning-rate controls."""
 import copy
 import math
+from dataclasses import dataclass
+from types import MappingProxyType
+from collections.abc import Mapping
 
 import torch
 from torch.optim.lr_scheduler import ReduceLROnPlateau
 
 from easy_tpp.config_factory.schema import plateau_options
+
+
+@dataclass(frozen=True)
+class Action:
+    """A validation action: continue, set_lr(value), stop(reason), or restore_best."""
+
+    kind: str = 'continue'
+    value: float = None
+    reason: str = None
+
+    def __post_init__(self):
+        if self.kind not in ('continue', 'set_lr', 'stop', 'restore_best'):
+            raise ValueError(f'Unknown controller action: {self.kind}')
+        if self.kind == 'set_lr' and (self.value is None or not math.isfinite(self.value) or self.value <= 0):
+            raise ValueError('set_lr requires a positive finite value')
+
+    @classmethod
+    def set_lr(cls, value):
+        return cls('set_lr', value=value)
+
+    @classmethod
+    def stop(cls, reason):
+        return cls('stop', reason=reason)
+
+    @classmethod
+    def restore_best(cls):
+        return cls('restore_best')
+
+
+class TrainingController:
+    """Override on_validation_end; snapshots contain no test data and cannot be mutated."""
+
+    def on_validation_end(self, state):
+        return Action()
+
+
+def readonly_snapshot(value):
+    """Freeze a detached, nested snapshot (including the report-so-far)."""
+    if isinstance(value, Mapping):
+        return MappingProxyType({key: readonly_snapshot(item) for key, item in value.items()})
+    if isinstance(value, (list, tuple)):
+        return tuple(readonly_snapshot(item) for item in value)
+    return copy.deepcopy(value)
 
 
 class TrainingDiverged(FloatingPointError):

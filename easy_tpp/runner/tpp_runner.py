@@ -2,6 +2,7 @@ from collections import OrderedDict
 import copy
 import json
 import math
+import time
 from pathlib import Path
 
 import numpy as np
@@ -147,6 +148,13 @@ class TPPRunner(Runner):
             train_loader (EasyTPP.DataLoader): data loader for the train set.
             valid_loader (EasyTPP.DataLoader): data loader for the valid set.
         """
+        from easy_tpp.runner.run_report import new_report, json_value, write_report
+        started = time.monotonic()
+        self.run_report = report = new_report(self)
+        controllers = list(getattr(self, '_controllers', ())) + list(kwargs.get('controllers') or ())
+        if controllers and not getattr(self, 'use_torch', True):
+            raise ValueError('training controllers require the torch backend')
+        controller_best = None
         _ensure_field_statistics(self, train_loader)
         start_epoch = 0
         probe_options = getattr(self.runner_config.trainer_config, 'lr_probe', None)
@@ -194,7 +202,9 @@ class TPPRunner(Runner):
             recovery_state = snapshot(start_epoch - 1)
             if recovery_state is None:
                 raise ValueError('divergence_guard requires a finite initial training state')
+        report['epochs_run'] = start_epoch
         for i in range(start_epoch, self.runner_config.trainer_config.max_epoch):
+            report['epochs_run'] = i + 1
             if guard is None:
                 train_metrics = self.run_one_epoch(train_loader, RunnerPhase.TRAIN, epoch=i)
             else:
@@ -271,18 +281,78 @@ class TPPRunner(Runner):
                     self._save_model(self.runner_config.base_config.specs['saved_model_dir'])
                     if restore_best:
                         best_state, best_epoch = copy.deepcopy(self.model.state_dict()), i
+                    if controllers:
+                        optimizer = getattr(self.model_wrapper, 'opt', None)
+                        controller_best = dict(model=copy.deepcopy(self.model.state_dict()),
+                                               optimizer=copy.deepcopy(optimizer.state_dict())
+                                               if optimizer is not None else None)
                     if guard is not None:
                         candidate.update(stalled=validations_without_improvement,
                                          last_improvement=last_improvement_epoch, grace=grace_remaining)
                         recovery_state = candidate
 
+                record = dict(epoch=i, train=json_value(train_metrics), valid=json_value(valid_metrics))
+                if scheduler is not None:
+                    record['lr'] = json_value(lr)
+                report['records'].append(record)
+                if updated:
+                    report.update(best_epoch=i, best_valid_loglike=json_value(valid_metrics['loglike']))
+
+                report['wall_time'] = time.monotonic() - started
+                if scheduler is not None:
+                    report['lr_history'] = json_value(self.lr_history)
+                controller_stop = False
+                if controllers:
+                    from dataclasses import asdict
+                    from easy_tpp.runner.training_control import Action, readonly_snapshot
+                    optimizer = getattr(self.model_wrapper, 'opt', None)
+                    for controller in controllers:
+                        # Keep train/validation curves, excluding test observations and probe internals.
+                        view = copy.deepcopy(report)
+                        view.pop('test_during_training', None)
+                        for name in ('lr_probe_report', 'divergence_events'):
+                            view.pop(name, None)
+                        lrs = [g['lr'] for g in optimizer.param_groups] if optimizer is not None else []
+                        state = readonly_snapshot(dict(epoch=i, validation_metrics=json_value(valid_metrics),
+                                                       best_epoch=report['best_epoch'],
+                                                       best_valid_loglike=report['best_valid_loglike'],
+                                                       lr=lrs[0] if len(lrs) == 1 else lrs,
+                                                       report=view))
+                        action = controller.on_validation_end(state)
+                        if not isinstance(action, Action):
+                            raise TypeError('on_validation_end must return an Action')
+                        if action.kind == 'continue':
+                            continue
+                        event = dict(epoch=i, controller=type(controller).__name__, **asdict(action))
+                        if action.kind == 'set_lr':
+                            if optimizer is None:
+                                raise ValueError('set_lr requires an optimizer')
+                            for group in optimizer.param_groups:
+                                group['lr'] = action.value
+                        elif action.kind == 'restore_best':
+                            event['restored'] = controller_best is not None
+                            if controller_best is not None:
+                                self.model.load_state_dict(copy.deepcopy(controller_best['model']))
+                                if optimizer is not None and controller_best['optimizer'] is not None:
+                                    optimizer.load_state_dict(copy.deepcopy(controller_best['optimizer']))
+                        elif action.kind == 'stop':
+                            controller_stop = True
+                            report['stop_reason'] = 'controller'
+                        report['controller_actions'].append(json_value(event))
+                        if controller_stop:
+                            break
+
                 if test_loader is not None:
                     test_metrics = self.run_one_epoch(test_loader, RunnerPhase.VALIDATE)
+                    report.setdefault('test_during_training', []).append(
+                        dict(epoch=i, metrics=json_value(test_metrics)))
 
                     message = f"[ Epoch {i} (test) ]: test " + MetricsHelper.metrics_dict_to_str(test_metrics)
                     logger.info(message)
 
                 logger.info(message_valid)
+                if controller_stop:
+                    break
                 if unit == 'epochs':
                     stalled = i - last_improvement_epoch
                 else:
@@ -294,6 +364,7 @@ class TPPRunner(Runner):
                         f"({i - last_improvement_epoch} epochs since the last improvement; "
                         f"patience {patience} {unit})."
                     )
+                    report['stop_reason'] = 'early_stopping'
                     break
 
         self.model_wrapper.close_summary()
@@ -302,6 +373,13 @@ class TPPRunner(Runner):
             self.model.load_state_dict(best_state)
             logger.info(f'Restored the weights of the best validation epoch ({best_epoch}).')
 
+        for name, enabled in (('lr_history', scheduler_options is not None),
+                              ('divergence_events', guard is not None),
+                              ('lr_probe_report', probe_options is not None)):
+            if enabled:
+                report[name] = json_value(getattr(self, name))
+        report['wall_time'] = time.monotonic() - started
+        write_report(self)
         return
 
     def _evaluate_model(self, data_loader, **kwargs):

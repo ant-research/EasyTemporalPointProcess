@@ -96,11 +96,24 @@ class Runner(Registrable):
     def get_model_dir(self):
         return self.runner_config.base_config.specs['saved_model_dir']
 
+    def get_run_report(self):
+        """Return a detached copy of the latest training report, or None before training."""
+        import copy
+        return copy.deepcopy(getattr(self, 'run_report', None))
+
+    def add_controller(self, controller):
+        """Register a controller for subsequent train calls, in registration order."""
+        if not hasattr(self, '_controllers'):
+            self._controllers = []
+        self._controllers.append(controller)
+        return self
+
     def train(
             self,
             train_loader=None,
             valid_loader=None,
             test_loader=None,
+            controllers=None,
             **kwargs
     ):
         """Train the model.
@@ -110,6 +123,8 @@ class Runner(Registrable):
             valid_loader (EasyTPP.DataLoader, optional): data loader for valid set. Defaults to None.
             test_loader (EasyTPP.DataLoader, optional): test loader; used only when
                 trainer_config.evaluate_test_during_training is True. Defaults to None.
+            controllers (optional): ordered validation controllers for this call, after
+                any controllers registered with add_controller().
 
         Returns:
             model: _description_
@@ -131,6 +146,8 @@ class Runner(Registrable):
         timer.start()
         model_id = self.runner_config.base_config.model_id
         logger.info(f'Start {model_id} training...')
+        if controllers is not None:
+            kwargs['controllers'] = controllers
         model = self._train_model(
             train_loader,
             valid_loader,
