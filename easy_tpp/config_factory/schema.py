@@ -4,6 +4,7 @@ from dataclasses import dataclass, field, fields
 from difflib import get_close_matches
 from typing import Any, Dict, List, Optional
 import warnings
+import math
 
 from omegaconf import OmegaConf
 from omegaconf.errors import OmegaConfBaseException
@@ -128,6 +129,42 @@ def divergence_options(options):
     return values
 
 
+def lr_probe_options(options):
+    """Validate the opt-in probe and compute its full candidate-epoch budget."""
+    prefix = 'trainer_config.lr_probe'
+    if not isinstance(options, Mapping):
+        raise ValueError(f'{prefix} must be a mapping')
+    defaults = dict(multipliers=[1.0, 3.0, 10.0], rungs=[3, 9], keep_fraction=0.5,
+                    max_probe_epochs=None)
+    if set(options) - set(defaults):
+        raise ValueError(f'{prefix}: unknown keys {sorted(set(options) - set(defaults))}')
+    values = {**defaults, **options}
+    multipliers, rungs = values['multipliers'], values['rungs']
+    if (not isinstance(multipliers, list) or not multipliers
+            or any(isinstance(v, bool) or not isinstance(v, (int, float))
+                   or not math.isfinite(v) or v <= 0 for v in multipliers)
+            or 1.0 not in multipliers):
+        raise ValueError(f'{prefix}.multipliers must be a list of positive finite numbers containing 1.0')
+    if (not isinstance(rungs, list) or not rungs
+            or any(isinstance(v, bool) or not isinstance(v, int) or v <= 0 for v in rungs)
+            or any(a >= b for a, b in zip(rungs, rungs[1:]))):
+        raise ValueError(f'{prefix}.rungs must be a strictly increasing list of positive integers')
+    fraction = values['keep_fraction']
+    if (isinstance(fraction, bool) or not isinstance(fraction, (int, float))
+            or not 0 < fraction < 1):
+        raise ValueError(f'{prefix}.keep_fraction must be > 0 and < 1')
+    if 'max_probe_epochs' not in options:
+        count, previous, budget = len(multipliers), 0, 0
+        for target in rungs:
+            budget += count * (target - previous)
+            count, previous = max(1, math.ceil(fraction * count)), target
+        values['max_probe_epochs'] = budget
+    budget = values['max_probe_epochs']
+    if isinstance(budget, bool) or not isinstance(budget, int) or budget <= 0:
+        raise ValueError(f'{prefix}.max_probe_epochs must be a positive integer')
+    return values
+
+
 @dataclass
 class TrainerConfig:
     """Training options; early stopping patience counts validations, not epochs."""
@@ -143,6 +180,7 @@ class TrainerConfig:
     learning_rate: float = 1.e-3
     lr_scheduler: Optional[Dict[str, Any]] = None
     divergence_guard: Optional[Dict[str, Any]] = None
+    lr_probe: Optional[Dict[str, Any]] = None
     early_stopping_lr_grace: int = 5  # validations after an actual LR reduction
     grad_clip_norm: Optional[float] = None
     valid_freq: int = 1
@@ -153,6 +191,8 @@ class TrainerConfig:
     restore_best: bool = True  # after train(), keep the weights of the best validation epoch (False: last epoch)
 
     def __post_init__(self):
+        if self.lr_probe is not None:
+            lr_probe_options(self.lr_probe)
         if self.divergence_guard is not None:
             divergence_options(self.divergence_guard)
         if self.early_stopping_unit not in ('validations', 'epochs'):

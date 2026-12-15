@@ -168,7 +168,8 @@ class ModelWrapper:
 
             # update grad
             if is_training:
-                guard_enabled = getattr(self.trainer_config, 'divergence_guard', None) is not None
+                guard_enabled = (getattr(self.trainer_config, 'divergence_guard', None) is not None
+                                 or getattr(self, '_lr_probe_active', False))
                 self.last_grad_norm = None
                 if not torch.isfinite(loss).all().item():
                     if guard_enabled:
