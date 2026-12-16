@@ -21,7 +21,7 @@
 </p>
 
 `EasyTPP` is a PyTorch toolkit for [temporal point processes](https://mathworld.wolfram.com/TemporalPointProcess.html)
-(TPPs): train, evaluate, predict and generate event sequences with 11 neural TPP models, ready-made presets,
+(TPPs): train, evaluate, predict and generate event sequences with 14 neural TPP models, ready-made presets,
 public benchmark datasets and reproducible evaluation.
 
 ```shell
@@ -69,13 +69,16 @@ Documentation: **https://ant-research.github.io/EasyTemporalPointProcess/**
 ## Features <a href='#top'>[Back to Top]</a>
 <span id='features'/>
 
-- **11 neural TPP models in PyTorch**, from RMTPP and the Neural Hawkes Process to transformer, ODE and state-space models, behind one model API.
+- **14 neural TPP models in PyTorch**, from RMTPP and the Neural Hawkes Process to transformer, ODE and state-space models, behind one model API.
 - **Configurable with presets**: typed configs validate keys and values; `Config.preset(model, dataset)` gives a ready-to-run configuration for every model and benchmark dataset, with dict or command-line style overrides.
+- **Training controls**: opt-in reduce-on-plateau learning-rate schedule, divergence guard, learning-rate probe and training controllers; run reports with curve diagnostics and opt-in JSON export. See [training](https://ant-research.github.io/EasyTemporalPointProcess/user_manual/training.html).
 - **Data**: seven real-world datasets on the Hugging Face Hub (including GDELT and Amazon reviews with text from LAMP), plus local JSON, JSON Lines and pickle files; time rescaling; time-based splits.
+- **Extra per-event fields**: categorical and continuous attributes via `data_specs.event_fields`, modeled by FlexTPP. See [data loading](https://ant-research.github.io/EasyTemporalPointProcess/user_manual/data_loading.html).
 - **Prediction and generation**: next-event prediction by thinning or by exact quadrature, multi-step generation and forecasting from any time point.
 - **Simulation**: synthetic Poisson, Hawkes and self-correcting processes with exact log-likelihoods, for testing and benchmarking.
 - **Real-world event data**: events at the same timestamp (tie policies, grouping into set-valued marks following [Chang et al., AISTATS 2024](https://arxiv.org/abs/2312.15045) ([notebook 08](notebooks/experiments/08_set_marks.ipynb)), and an IntensityFree tie head following [Yuan et al., 2026](https://arxiv.org/abs/2609.21382); [notebook 06](notebooks/experiments/06_simultaneous_events.ipynb)); structured subject–predicate–object events with text, as in [LAMP](https://arxiv.org/abs/2305.16646); an optional beginning-of-stream event as in the [Neural Hawkes Process](https://arxiv.org/abs/1612.09328) ([notebook 07](notebooks/experiments/07_beginning_of_stream.ipynb)).
 - **Hyper-parameter optimisation** with [Optuna](https://github.com/optuna/optuna) (`pip install 'easy-tpp[hpo]'`).
+- **Agent support**: [AGENTS.md](AGENTS.md), [agent skills](skills/), optional MCP server (`pip install 'easy-tpp[mcp]'`, `easytpp-mcp`) and `llms.txt`. See [using EasyTPP with agents](https://ant-research.github.io/EasyTemporalPointProcess/user_manual/agents.html).
 - **Tested**: contract and property tests on every model, CI on Python 3.10–3.13.
 
 Where each feature comes from, and which ones are EasyTPP's own additions, is listed on the [features and references](https://ant-research.github.io/EasyTemporalPointProcess/technical/references.html) page.
@@ -196,7 +199,7 @@ python examples/train_nhp.py --config_dir examples/configs/experiment_config.yam
 ## Documentation <a href='#top'>[Back to Top]</a>
 <span id='doc'/>
 
-The documentation is at **https://ant-research.github.io/EasyTemporalPointProcess/**: a user manual, technical details for each model, and the API reference. To build it locally:
+The documentation is at **https://ant-research.github.io/EasyTemporalPointProcess/**: a user manual (including [training controls and diagnostics](https://ant-research.github.io/EasyTemporalPointProcess/user_manual/training.html) and [using EasyTPP with agents](https://ant-research.github.io/EasyTemporalPointProcess/user_manual/agents.html)), technical details for each model, and the API reference. To build it locally:
 
 ```shell
 pip install -r requirements.txt -r requirements-doc.txt

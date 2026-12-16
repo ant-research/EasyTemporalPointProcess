@@ -7,7 +7,7 @@ Home
 
    <div class="easytpp-hero">
      <h2>EasyTPP</h2>
-     <p class="hero-description">A PyTorch toolkit for temporal point processes (TPPs): train, evaluate and generate event sequences with 11 neural models, shared presets and reproducible evaluation.</p>
+     <p class="hero-description">A PyTorch toolkit for temporal point processes (TPPs): train, evaluate and generate event sequences with 14 neural TPP models, shared presets and reproducible evaluation.</p>
      <div class="hero-actions">
        <a class="hero-primary" href="user_manual/quick_start.html">Start an experiment <span aria-hidden="true">↗</span></a>
        <div class="install-command"><code id="install-command">pip install easy-tpp</code><button id="copy-install" type="button" aria-label="Copy pip install command">Copy</button></div>
@@ -23,13 +23,16 @@ Home
 Features
 --------
 
-* **11 neural TPP models** behind one API: :doc:`model details <technical/models/index>`.
+* **14 neural TPP models** behind one API: :doc:`model details <technical/models/index>`.
 * **Presets and typed configs**: ``Config.preset(model, dataset)`` gives a ready-to-run setup, see :doc:`configuration <user_manual/configuration>`.
+* **Training controls**: opt-in reduce-on-plateau learning-rate schedule, divergence guard, learning-rate probe and training controllers; run reports with curve diagnostics and opt-in JSON export, see :doc:`training <user_manual/training>`.
 * **Data**: Hugging Face Hub datasets, local files, time rescaling and time-based splits, see :doc:`data loading <user_manual/data_loading>`.
+* **Extra per-event fields**: categorical and continuous attributes via ``data_specs.event_fields``, modeled by FlexTPP, see :doc:`data loading <user_manual/data_loading>`.
 * **Prediction and generation**: thinning or exact quadrature, multi-step generation and forecasting, see :doc:`prediction <user_manual/prediction>`.
 * **Simulation** of Poisson, Hawkes and self-correcting processes with exact likelihoods, see :doc:`simulation <user_manual/simulation>`.
 * **Simultaneous events, set-valued marks and beginning-of-stream events**, see :doc:`features and references <technical/references>`.
 * **Hyper-parameter optimisation** with Optuna, see :doc:`hpo <user_manual/hpo>`.
+* **Agent support**: ``AGENTS.md``, agent skills, an optional MCP server and ``llms.txt``, see :doc:`using EasyTPP with agents <user_manual/agents>`.
 
 Quick start
 -----------
