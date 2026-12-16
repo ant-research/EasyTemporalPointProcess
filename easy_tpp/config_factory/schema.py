@@ -416,7 +416,7 @@ def validate(schema, values, section):
             value = validate(nested[key], value, f'{section}.{key}')
         try:
             result = OmegaConf.merge(result, {key: value})
-        except OmegaConfBaseException as exc:
+        except (OmegaConfBaseException, TypeError) as exc:
             raise ValueError(f'Invalid value for {section}.{key}: {exc}') from exc
     validated = OmegaConf.to_container(result, resolve=True)
     if schema in (TrainerConfig, ThinningConfig, StructuredConfig, PromptConfig, FimppConfig, FlexTPPConfig, ModelConfig, DataConfig, DataSpecs):

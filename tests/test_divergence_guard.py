@@ -45,6 +45,12 @@ def test_config_requires_mapping(value):
         TrainerConfig(divergence_guard=value)
 
 
+@pytest.mark.parametrize('key', ['lr_scheduler', 'divergence_guard'])
+def test_config_rejects_list_for_dict_field(key):
+    with pytest.raises(ValueError, match=rf'Invalid value for trainer_config\.{key}:'):
+        TrainerConfig(**{key: []})
+
+
 class TinyModel(torch.nn.Module):
     def __init__(self):
         super().__init__()

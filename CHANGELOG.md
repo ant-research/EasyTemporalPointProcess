@@ -9,6 +9,7 @@
 - Opt-in divergence guard restores finite training state and reduces the learning rate after non-finite losses or gradients (#277)
 
 ### Fixed
+- Invalid list values for dictionary configuration fields raise `ValueError` naming the field.
 - Training skips test loading and evaluation unless `trainer_config.evaluate_test_during_training` is enabled; explicit test evaluation remains available through `evaluate(split='test')` (#275)
 
 ## 0.12.0
