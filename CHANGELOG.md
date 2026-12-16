@@ -1,20 +1,30 @@
 # Changelog
 
-## Unreleased
+## 0.13.0
+
+Automatic-training controls and agent support. Everything new is opt-in: without the new options, training behaves as
+in 0.12.0, except that it no longer loads or evaluates the test split (see Fixed).
 
 ### Added
-- Portable agent skills, CLI helpers and a Claude Code marketplace for validation-based training/evaluation and checkpoint forecasts/queries (#281)
-- Repository agent guide with contract checks and a generated llms.txt documentation index (#280)
-- Opt-in plateau learning-rate scheduling with validation-based early-stopping grace and learning-rate logging/history (#276)
-- Opt-in divergence guard restores finite training state and reduces the learning rate after non-finite losses or gradients (#277)
-- Opt-in successive-halving learning-rate probe selects a multiplier using validation likelihood within a candidate-epoch budget (#278)
-- In-memory structured run reports, opt-in JSON export, curve diagnostics and validation-only training controllers (#282)
-- Optional MCP stdio server with dataset inspection, run diagnostics, checkpoint queries and opt-in background training (#283)
+- Opt-in learning-rate schedule (`trainer_config.lr_scheduler`, reduce on plateau of the validation log-likelihood)
+  with schedule-aware early stopping and learning-rate history (#276).
+- Opt-in divergence guard (`trainer_config.divergence_guard`): on a non-finite loss or gradient, restore the best
+  training state and lower the learning rate (#277).
+- Opt-in learning-rate probe (`trainer_config.lr_probe`): successive halving over multiples of the learning rate on the
+  validation log-likelihood, within an epoch budget (#278).
+- Structured run report (`runner.get_run_report()`, optional JSON file via `trainer_config.run_report_path`),
+  `easy_tpp.diagnostics.diagnose` for training curves, and training controllers via `train(controllers=[...])` (#282).
+- `AGENTS.md` for coding agents and an `llms.txt` index for the documentation (#280).
+- Agent skills for training/evaluation and forecasting/queries, with a plugin manifest (#281).
+- Optional MCP server: `pip install 'easy-tpp[mcp]'` (MCP SDK 1.x) adds `easytpp-mcp`, exposing data, run, prediction
+  and opt-in training tools; read-only by default, test data never exposed, outputs confined to the run directory,
+  pickle sources rejected and resource limits enforced (#283, #292).
 
 ### Fixed
-- Fix training recovery LR/state restoration and test RNG isolation; restrict MCP test exposure, pickle loading, output locations, resource use and concurrent training (#276–#278, #282, #283).
-- Invalid list values for dictionary configuration fields raise `ValueError` naming the field.
-- Training skips test loading and evaluation unless `trainer_config.evaluate_test_during_training` is enabled; explicit test evaluation remains available through `evaluate(split='test')` (#275)
+- Training does not load or evaluate the test split unless `trainer_config.evaluate_test_during_training` is enabled;
+  test metrics come from `evaluate(split='test')`. When enabled, the test pass no longer changes the training
+  randomness (#275, #292).
+- Invalid list values for mapping configuration fields raise a `ValueError` naming the field.
 
 ## 0.12.0
 
