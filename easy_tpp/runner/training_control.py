@@ -1,7 +1,41 @@
-"""Opt-in controls stepped on validation log-likelihood, never on training loss."""
+"""Opt-in training recovery and validation-driven learning-rate controls."""
+import copy
+import math
+
+import torch
 from torch.optim.lr_scheduler import ReduceLROnPlateau
 
 from easy_tpp.config_factory.schema import plateau_options
+
+
+class TrainingDiverged(FloatingPointError):
+    """A detected non-finite training loss or gradient, before optimizer.step()."""
+
+    def __init__(self, epoch, batch, reason):
+        self.epoch, self.batch, self.reason = epoch, batch, reason
+        super().__init__(f'Training diverged at epoch {epoch}, batch {batch}: {reason}')
+
+
+def finite_training_snapshot(model, optimizer, scheduler):
+    """Copy finite model/optimizer state, retaining tensor devices for restoration."""
+    state = dict(model=model.state_dict(), optimizer=optimizer.state_dict())
+
+    def finite(value):
+        if isinstance(value, torch.Tensor):
+            return torch.isfinite(value).all().item()
+        if isinstance(value, dict):
+            return all(finite(item) for item in value.values())
+        if isinstance(value, (list, tuple)):
+            return all(finite(item) for item in value)
+        if isinstance(value, float):
+            return math.isfinite(value)
+        return True
+
+    if not finite(state):
+        return None
+    if scheduler is not None:
+        state['scheduler'] = scheduler.scheduler.state_dict()
+    return copy.deepcopy(state)
 
 
 class PlateauScheduler:

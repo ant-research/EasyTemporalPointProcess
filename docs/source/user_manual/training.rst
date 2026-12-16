@@ -183,6 +183,38 @@ an INFO message. ``runner.lr_history`` records ``(epoch, lr)`` pairs after each
 validation (zero-based epoch; ``lr`` is a list for multiple optimizer groups).
 
 
+Divergence guard
+----------------
+
+The torch runner can recover from a non-finite training loss or gradient norm
+before the optimizer step. The guard is opt-in: omit ``divergence_guard`` or
+set it to ``null`` to preserve existing training behavior.
+
+.. code-block:: yaml
+
+    trainer_config:
+      divergence_guard:
+        max_retries: 3
+        lr_factor: 0.3
+
+An empty mapping enables these defaults. Recovery restores deep copies of the
+model, optimizer, and active LR scheduler from the latest finite training
+state with a new best finite validation score, or the initial state (epoch
+``-1``) before any such validation. Every restored optimizer group's LR is
+multiplied by ``lr_factor``, respecting the scheduler's ``min_lr``. Repeated
+recoveries from the same snapshot use that snapshot's LR again.
+
+Training resumes at the next epoch; failed epochs count toward ``max_epoch``.
+Early-stopping counters and scheduler grace return to the snapshot's state;
+discarded epochs do not consume early-stopping patience, including in epochs
+mode. ``runner.divergence_events`` records and logs the zero-based epoch,
+batch, reason, restored epoch, and new LR (a list for multiple groups).
+After ``max_retries`` recoveries, the next divergence raises
+``TrainingDiverged``; ``max_retries: 0`` detects without recovery. Other errors
+propagate unchanged. The existing ``restore_best`` setting still controls
+the final model weights.
+
+
 Run the experiment
 ==================
 
