@@ -115,6 +115,25 @@ Do not assume every model consumes the fields merely because the loader carries 
 
 ## Typical workflows
 
+### Training controls (opt-in)
+
+Enable `trainer_config.lr_scheduler`, `trainer_config.divergence_guard` and
+`trainer_config.lr_probe` explicitly; all are off by default.
+Set `trainer_config.run_report_path` to save reports; file output is off by default.
+Inspect `runner.get_run_report()` and diagnose it with easy_tpp.diagnostics.diagnose.
+Import it with `from easy_tpp.diagnostics import diagnose`.
+Pass controllers through `train(controllers=[...])`; none run by default.
+Use validation data only for control and model-selection decisions.
+Read `docs/source/user_manual/training.rst` for controls and diagnostics.
+
+### MCP server (optional)
+
+Install with `pip install 'easy-tpp[mcp]'` for mcp 1.x support.
+Start the server with the `easytpp-mcp` console script.
+Select comma-separated groups through `EASYTPP_MCP_TOOLS`.
+Keep `data`, `runs` and `predict` as the defaults; enable `train` explicitly.
+Read `docs/source/user_manual/mcp.rst` for setup and tool limits.
+
 Agent skills in [skills/](skills/README.md) provide portable instructions and CLI
 helpers for validation-based training/evaluation and checkpoint-based forecasts
 and probability queries. Read the SKILL.md file of the relevant skill before using its script.
