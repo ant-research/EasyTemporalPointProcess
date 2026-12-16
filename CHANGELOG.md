@@ -9,6 +9,7 @@
 - Opt-in divergence guard restores finite training state and reduces the learning rate after non-finite losses or gradients (#277)
 - Opt-in successive-halving learning-rate probe selects a multiplier using validation likelihood within a candidate-epoch budget (#278)
 - In-memory structured run reports, opt-in JSON export, curve diagnostics and validation-only training controllers (#282)
+- Optional MCP stdio server with dataset inspection, run diagnostics, checkpoint queries and opt-in background training (#283)
 
 ### Fixed
 - Invalid list values for dictionary configuration fields raise `ValueError` naming the field.
