@@ -102,3 +102,78 @@ def test_option_config_round_trip(enabled):
     assert config.evaluate_test_during_training is enabled
     assert config.get_yaml_config()['evaluate_test_during_training'] is enabled
     assert config.copy().evaluate_test_during_training is enabled
+
+
+def test_opt_in_test_evaluation_preserves_training_trajectory(tiny_runner):
+    import random
+    import numpy as np
+    import torch
+
+    class RandomLoss(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.weight = torch.nn.Parameter(torch.ones(()))
+
+        def loss(self):
+            return self.weight.square() * (torch.rand(()) + np.random.random() + random.random())
+
+    outcomes = []
+    for enabled in (False, True):
+        runner, train, valid, test = tiny_runner(evaluate_test_during_training=enabled)
+        runner.model = RandomLoss()
+        runner.model_wrapper.opt = torch.optim.SGD(runner.model.parameters(), lr=.1)
+        trajectory = []
+
+        def epoch(loader, phase, **kwargs):
+            loss = runner.model.loss()
+            if loader is train:
+                runner.model_wrapper.opt.zero_grad()
+                loss.backward()
+                runner.model_wrapper.opt.step()
+                trajectory.append(runner.model.weight.detach().clone())
+            return {'loglike': -loss.item()}
+
+        runner.run_one_epoch = epoch
+        torch.manual_seed(275)
+        np.random.seed(275)
+        random.seed(275)
+        runner.train(train, valid, test_loader=test)
+        outcomes.append((torch.stack(trajectory), torch.rand(()), np.random.random(), random.random()))
+    assert torch.equal(outcomes[0][0], outcomes[1][0])
+    assert outcomes[0][1:] == outcomes[1][1:]
+
+
+def test_test_rng_restored_after_evaluation_error():
+    import random
+    import numpy as np
+    import torch
+    from easy_tpp.runner.tpp_runner import _preserve_test_rng
+
+    cpu, numpy_state, python_state = torch.get_rng_state(), np.random.get_state(), random.getstate()
+    with pytest.raises(RuntimeError, match='test failed'):
+        with _preserve_test_rng():
+            torch.rand(())
+            np.random.random()
+            random.random()
+            raise RuntimeError('test failed')
+    assert torch.equal(torch.get_rng_state(), cpu)
+    actual = np.random.get_state()
+    assert actual[0] == numpy_state[0] and np.array_equal(actual[1], numpy_state[1])
+    assert actual[2:] == numpy_state[2:]
+    assert random.getstate() == python_state
+
+
+def test_test_rng_preserves_initialized_cuda_state_without_gpu(monkeypatch):
+    import torch
+    from easy_tpp.runner.tpp_runner import _preserve_test_rng
+
+    cuda_state = [torch.tensor([1, 2], dtype=torch.uint8)]
+    get_state = Mock(return_value=cuda_state)
+    set_state = Mock()
+    monkeypatch.setattr(torch.cuda, 'is_initialized', lambda: True)
+    monkeypatch.setattr(torch.cuda, 'get_rng_state_all', get_state)
+    monkeypatch.setattr(torch.cuda, 'set_rng_state_all', set_state)
+    with _preserve_test_rng():
+        pass
+    get_state.assert_called_once_with()
+    set_state.assert_called_once_with(cuda_state)

@@ -2,6 +2,8 @@
 import copy
 import dataclasses
 import json
+from itertools import islice
+import threading
 import math
 import os
 from pathlib import Path
@@ -16,6 +18,67 @@ from numbers import Real
 
 _MAX_ITEMS = 1000
 _PROCESSES = {}
+_TRAIN_LOCK = threading.Lock()
+_MAX_RECORDS = 100000
+_MAX_BYTES = 500 * 1024 * 1024
+_MAX_FILES = 10000
+
+
+class _DataPolicyError(ValueError):
+    """A source or resource policy failure, not a record validation problem."""
+
+
+def _bound(value, name):
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise _DataPolicyError(f'{name} must be a nonnegative integer')
+    return value
+
+
+def _check_bytes(path, max_bytes):
+    if Path(path).stat().st_size > _bound(max_bytes, 'max_bytes'):
+        raise _DataPolicyError(f'file exceeds max_bytes={max_bytes}: {path}')
+
+
+def _json_records(stream):
+    """Stream a JSON array or JSONL without materializing an unbounded dataset."""
+    first = stream.read(1)
+    while first and first.isspace():
+        first = stream.read(1)
+    if not first:
+        return
+    if first != '[':
+        yield json.loads(first + stream.readline())
+        for line in stream:
+            if line.strip():
+                yield json.loads(line)
+        return
+    decoder, buffer, eof, initial = json.JSONDecoder(), '', False, True
+    while True:
+        buffer = buffer.lstrip()
+        if not buffer and not eof:
+            buffer += stream.read(65536)
+            eof = not buffer
+            continue
+        if buffer.startswith(']'):
+            if (buffer[1:] + stream.read()).strip():
+                raise ValueError('unexpected content after JSON array')
+            return
+        if not initial:
+            if not buffer.startswith(','):
+                raise ValueError('expected comma in JSON array')
+            buffer = buffer[1:].lstrip()
+        while True:
+            try:
+                record, end = decoder.raw_decode(buffer)
+                break
+            except json.JSONDecodeError:
+                chunk = stream.read(65536)
+                if not chunk:
+                    raise
+                buffer += chunk
+                buffer = buffer.lstrip()
+        yield record
+        buffer, initial = buffer[end:], False
 
 
 def _limit(value):
@@ -38,39 +101,33 @@ def _json(value):
     return value
 
 
-def _records(path, split):
+def _records(path, split, max_records=_MAX_RECORDS, max_bytes=_MAX_BYTES):
     # Reuse the loader's local-first resolution and validation split aliases.
     from types import SimpleNamespace
     from easy_tpp.preprocess.data_loader import TPPDataLoader
+    max_records = _bound(max_records, 'max_records')
+    _bound(max_bytes, 'max_bytes')
     loader = TPPDataLoader.__new__(TPPDataLoader)
     loader.data_config = SimpleNamespace(source='auto')
     source, kind = loader._resolve_source(path, split)
     if kind == 'pkl':
-        from easy_tpp.utils import load_pickle
-        data = load_pickle(source)
-        key = split
-        if split in ('valid', 'dev', 'validation'):
-            key = next((k for k in (split, 'dev', 'valid', 'validation') if k in data), split)
-        records = []
-        for sequence in data[key]:
-            if isinstance(sequence, dict):
-                records.append(dict(sequence, dim_process=data['dim_process']))
-            else:
-                keys = set().union(*(event.keys() for event in sequence))
-                record = {k: [event.get(k) for event in sequence] for k in keys}
-                for k in ('window_start', 'window_end', 'score_start'):
-                    if k in keys:
-                        record[k] = sequence[0][k]
-                records.append(dict(record, dim_process=data['dim_process']))
-        return records
+        raise _DataPolicyError('The MCP server only reads JSON/JSONL and Hub datasets; '
+                               'pickle can execute code.')
+
+    def collect(records):
+        result = list(islice(records, max_records))
+        sentinel = object()
+        if next(records, sentinel) is not sentinel:
+            raise _DataPolicyError(f'dataset exceeds max_records={max_records} sequences')
+        return result
+
     if kind == 'hub':
         from datasets import load_dataset
         split = 'validation' if split in ('dev', 'valid', 'validation') else split
-        return list(load_dataset(source, split=split))
-    content = Path(source).read_text(encoding='utf-8').strip()
-    if not content:
-        return []
-    return json.loads(content) if content.startswith('[') else [json.loads(line) for line in content.splitlines() if line.strip()]
+        return collect(iter(load_dataset(source, split=split, streaming=True)))
+    _check_bytes(source, max_bytes)
+    with Path(source).open(encoding='utf-8') as stream:
+        return collect(_json_records(stream))
 
 
 def _validate(records):
@@ -125,18 +182,25 @@ def _validate(records):
     return problems
 
 
-def validate_records(path: str, split: str = 'train') -> list:
+def validate_records(path: str, split: str = 'train', max_records: int = _MAX_RECORDS,
+                     max_bytes: int = _MAX_BYTES) -> list:
     """Return up to 1000 record problems for a local file/directory or Hub split."""
     try:
-        return _validate(_records(path, split))
+        return _validate(_records(path, split, max_records, max_bytes))
+    except _DataPolicyError:
+        raise
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return [dict(problem=str(exc))]
 
 
-def inspect_dataset(path: str, split: str = 'train') -> dict:
+def inspect_dataset(path: str, split: str = 'train', max_records: int = _MAX_RECORDS,
+                    max_bytes: int = _MAX_BYTES) -> dict:
     """Summarize a local dataset or Hub id without rescaling or changing ties."""
+    if split not in ('train', 'valid', 'dev', 'validation'):
+        raise ValueError('inspect_dataset only accepts train or valid/dev/validation; '
+                         'test-split recommendations are not allowed')
     from easy_tpp.preprocess.ties import tie_statistics
-    records = _records(path, split)
+    records = _records(path, split, max_records, max_bytes)
     problems = _validate(records)
     if problems:
         return dict(problems=problems)
@@ -155,7 +219,8 @@ def inspect_dataset(path: str, split: str = 'train') -> dict:
     return _json(stats)
 
 
-def _read_report(path):
+def _read_report(path, max_bytes=_MAX_BYTES):
+    _check_bytes(path, max_bytes)
     report = json.loads(Path(path).read_text(encoding='utf-8'))
     if not isinstance(report, dict) or not {'config', 'records', 'model_id', 'dataset_id'} <= report.keys():
         raise ValueError('not an EasyTPP run report')
@@ -170,10 +235,12 @@ def _truncate(value, limit):
     return value
 
 
-def get_run_report(path: str, include_records: bool = False, max_records: int = 50) -> dict:
-    """Read a report; cap every list (including controller/test histories) at max_records."""
+def get_run_report(path: str, include_records: bool = False, max_records: int = 50,
+                   max_bytes: int = _MAX_BYTES) -> dict:
+    """Read a bounded report; omit test history and cap every list at max_records."""
     limit = _limit(max_records)
-    report = _read_report(path)
+    report = _read_report(path, max_bytes)
+    report.pop('test_during_training', None)
     total = len(report['records'])
     if not include_records:
         report.pop('records')
@@ -182,13 +249,15 @@ def get_run_report(path: str, include_records: bool = False, max_records: int = 
     return result
 
 
-def list_runs(root: str, limit: int = 20, model: str | None = None, dataset: str | None = None) -> list:
+def list_runs(root: str, limit: int = 20, model: str | None = None, dataset: str | None = None,
+              max_files: int = _MAX_FILES) -> list:
     """Find report JSON files recursively, filtering exact model/dataset ids; at most 1000."""
     limit = _limit(limit)
     if not limit:
         return []
     runs = []
-    for path in sorted(Path(root).rglob('*.json')):
+    paths = islice(Path(root).rglob('*.json'), _bound(max_files, 'max_files'))
+    for path in sorted(paths):
         try:
             report = _read_report(path)
         except (OSError, ValueError):
@@ -287,6 +356,40 @@ def _query(name, model, dataset, checkpoint, history, t0, horizon, num_paths, se
 
 
 def start_training(config_path_or_dict: str | dict, run_report_path: str) -> dict:
+    """Launch one isolated worker; disable test evaluation regardless of config."""
+    with _TRAIN_LOCK:
+        for pid, process in list(_PROCESSES.items()):
+            if process.poll() is None:
+                raise ValueError('A training process is still running; only one active worker is allowed')
+            _PROCESSES.pop(pid, None)
+        return _start_training(config_path_or_dict, run_report_path)
+
+
+def _isolate_outputs(config, directory):
+    """Discard configured output paths; retain data and pretrained checkpoint inputs."""
+    directory = directory.resolve()
+    config['base_config']['base_dir'] = str(directory)
+    output_keys = {'log_folder', 'saved_model_dir', 'saved_log_dir', 'output_config_dir',
+                   'tfb_train_dir', 'tfb_valid_dir', 'run_report_path', 'base_dir'}
+
+    def rewrite(values, trail=()):
+        for key, value in values.items():
+            if key in output_keys or (key.startswith(('output_', 'saved_', 'checkpoint_'))
+                                      and key.endswith(('_dir', '_path', '_folder'))):
+                target = directory if key == 'base_dir' else directory.joinpath(*trail, key)
+                target = target.resolve()
+                if not target.is_relative_to(directory):
+                    raise ValueError(f'output path must be inside allocated run directory: {key}')
+                values[key] = str(target)
+            elif isinstance(value, dict):
+                rewrite(value, trail + (key,))
+    rewrite(config)
+    # exp_id becomes part of a generated output filename in RunnerConfig.
+    if 'exp_id' in config['base_config']:
+        config['base_config']['exp_id'] = 'mcp'
+
+
+def _start_training(config_path_or_dict, run_report_path):
     """Launch background training. Always disable test-split evaluation, regardless of config."""
     config = _config(config_path_or_dict)
     report = Path(run_report_path).resolve()
@@ -294,6 +397,7 @@ def start_training(config_path_or_dict: str | dict, run_report_path: str) -> dic
         raise FileExistsError(f'report already exists: {report}')
     report.parent.mkdir(parents=True, exist_ok=True)
     directory = Path(tempfile.mkdtemp(prefix='easytpp-mcp-train-', dir=report.parent))
+    _isolate_outputs(config, directory)
     config['base_config']['stage'] = 'train'
     config['trainer_config'].update(evaluate_test_during_training=False, run_report_path=str(report))
     config_path, status, log = directory / 'config.json', directory / 'status.json', directory / 'train.log'

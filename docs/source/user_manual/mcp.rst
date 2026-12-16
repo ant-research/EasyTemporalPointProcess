@@ -50,19 +50,25 @@ removed afterward. Unknown groups raise an error; an empty list exposes no tools
   counts, event types, time range, inter-event gap statistics and zero gaps
   (excluding the first gap). It suggests rescaling when the mean gap exceeds
   100 and suggests ``tie_policy='error'`` when ties require a deliberate choice.
-  It never changes the data. ``validate_records(path, split='train')`` returns
+  Inspection accepts only ``train`` or ``valid``/``dev``/``validation``; test-split
+  recommendations are rejected. It never changes the data.
+  ``validate_records(path, split='train')`` returns
   up to 1000 problems (one per invalid sequence). Both accept local JSON arrays,
-  JSON lines, legacy pickle files, split directories, or Hugging Face Hub ids.
-  Hub access may download/cache data. Only open trusted pickle files. Declared
-  ``event_fields`` embedded in records are checked; undeclared extra attributes
+  JSON lines, split directories, or Hugging Face Hub ids. Pickle is rejected
+  because it can execute code. Both tools accept ``max_records=100000`` sequences
+  and ``max_bytes=524288000`` (500 MB for local files); exceeding either raises
+  ``ValueError``. Hub records are streamed. Hub access may download/cache data.
+  Declared ``event_fields`` embedded in records are checked; undeclared extra attributes
   have no inferred schema. Empty datasets produce zero counts and null statistics.
 * ``runs``: ``list_runs(root, limit=20, model=None, dataset=None)`` recursively
   scans JSON files for reports produced by ``trainer_config.run_report_path``.
+  ``max_files=10000`` bounds the scan before sorting the collected paths.
   Filters match model/dataset ids exactly. Results follow path order and contain
   summaries only. ``get_run_report(path, include_records=False, max_records=50)``
-  caps every list, including controller and test histories, and reports the full
-  record count and whether records were truncated. Limits are nonnegative and
-  capped at 1000. ``diagnose_run(path)`` applies ``easy_tpp.diagnostics.diagnose``
+  omits ``test_during_training``, caps every remaining list, and reports the full
+  record count and whether records were truncated. ``max_bytes=524288000``
+  rejects larger report files before reading. List-result limits are nonnegative
+  and capped at 1000. ``diagnose_run(path)`` applies ``easy_tpp.diagnostics.diagnose``
   to the full training/validation curve and returns labels and evidence.
 * ``predict``: ``forecast``, ``hitting_probability`` and ``a_before_b`` share
   ``model, dataset, checkpoint, history, t0, horizon, num_paths=100, seed=0``.
@@ -91,8 +97,12 @@ Explicitly add ``train`` to ``EASYTPP_MCP_TOOLS`` to expose
 format, starts a background Python subprocess, and returns a JSON handle with
 PID, absolute report path, log path and status path. Retain that handle for
 status calls. Reports must have a new path. Job config, status and logs persist
-in a sibling job directory. Status returns the process/worker state and a
-bounded report summary; partial report writes are retried on the next call.
+in a sibling job directory. Configured output/checkpoint locations are discarded;
+``base_dir`` and output paths in ``specs`` resolve inside that directory. The
+explicit ``run_report_path`` argument selects the report destination. Only one
+launched training worker may be active at a time. Status returns the process/worker state and a
+bounded report summary without ``test_during_training``; partial report writes
+are retried on the next call.
 There is no cancellation tool; launched jobs can outlive the MCP server.
 
 MCP training **always** sets ``evaluate_test_during_training=False``, even if

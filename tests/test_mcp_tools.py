@@ -114,7 +114,8 @@ def test_report_limits_all_histories(tmp_path):
                                    records=[dict(epoch=i) for i in range(10)],
                                    controller_actions=list(range(10)), test_during_training=list(range(10)))))
     report = tools.get_run_report(str(path), True, 2)
-    assert len(report['records']) == len(report['controller_actions']) == len(report['test_during_training']) == 2
+    assert len(report['records']) == len(report['controller_actions']) == 2
+    assert 'test_during_training' not in report
     assert report['records_truncated']
     assert len(tools.list_runs(str(tmp_path), 1)) == 1
     with pytest.raises(ValueError):
@@ -194,3 +195,167 @@ def test_server_groups(monkeypatch, groups):
     }
     with pytest.raises(ValueError, match='Unknown'):
         build_server('unknown')
+
+
+@pytest.mark.parametrize('split', ['test', 'other'])
+def test_inspection_rejects_test_split_before_loading(monkeypatch, split):
+    load = Mock(side_effect=AssertionError('must not read test data'))
+    monkeypatch.setattr(tools, '_records', load)
+    with pytest.raises(ValueError, match='train or valid/dev/validation'):
+        tools.inspect_dataset('unused', split=split)
+    load.assert_not_called()
+
+
+@pytest.mark.parametrize('split', ['train', 'valid', 'dev', 'validation'])
+def test_inspection_accepts_training_validation_splits(tmp_path, split):
+    path = tmp_path / 'empty.json'
+    path.write_text('[]')
+    assert tools.inspect_dataset(str(path), split=split)['num_sequences'] == 0
+
+
+def test_status_omits_test_history(tmp_path, monkeypatch):
+    path = tmp_path / 'report.json'
+    path.write_text(json.dumps(dict(config={}, records=[], model_id='tiny', dataset_id='tiny',
+                                   test_during_training=[dict(metrics={'loglike': 999})])))
+    status = tmp_path / 'status.json'
+    status.write_text(json.dumps(dict(state='completed')))
+    monkeypatch.setattr(tools, '_PROCESSES', {})
+    result = tools.training_status(dict(pid=283, status_path=str(status), report_path=str(path)))
+    assert 'test_during_training' not in result['report']
+    assert 'test_during_training' not in tools.get_run_report(str(path), True)
+
+
+def test_training_outputs_confined_to_allocated_directory(tmp_path, monkeypatch):
+    process = Mock(pid=283)
+    process.poll.return_value = 0
+    popen = Mock(return_value=process)
+    monkeypatch.setattr(tools.subprocess, 'Popen', popen)
+    monkeypatch.setattr(tools, '_PROCESSES', {})
+    outside = tmp_path / 'outside'
+    config = dict(base_config=dict(base_dir=str(outside), exp_id='../../escape', specs=dict(
+        saved_model_dir=str(outside / 'model'), saved_log_dir=str(outside / 'log'),
+        output_config_dir=str(outside / 'config'), tfb_train_dir=str(outside / 'tfb'))),
+        data_config=dict(train_dir='input.json'), model_config=dict(pretrained_model_dir='input.pt'),
+        trainer_config=dict(run_report_path=str(outside / 'report.json')))
+    original = copy.deepcopy(config)
+    handle = tools.start_training(config, str(tmp_path / 'report.json'))
+    config_path = Path(popen.call_args.args[0][-2])
+    saved = json.loads(config_path.read_text())
+    directory = config_path.parent.resolve()
+    assert Path(saved['base_config']['base_dir']).resolve() == directory
+    assert all(Path(value).resolve().is_relative_to(directory)
+               for value in saved['base_config']['specs'].values())
+    assert saved['base_config']['exp_id'] == 'mcp'
+    assert saved['trainer_config']['run_report_path'] == handle['report_path']
+    assert saved['data_config'] == original['data_config']
+    assert saved['model_config'] == original['model_config']
+    assert not outside.exists()
+    assert config == original
+
+
+@pytest.mark.parametrize('tool', [tools.inspect_dataset, tools.validate_records])
+@pytest.mark.parametrize('directory', [False, True])
+def test_mcp_data_rejects_pickle_without_loading(tmp_path, monkeypatch, tool, directory):
+    import easy_tpp.utils
+    load = Mock(side_effect=AssertionError('pickle must never be loaded'))
+    monkeypatch.setattr(easy_tpp.utils, 'load_pickle', load)
+    path = tmp_path / 'train.pkl'
+    path.write_bytes(b'not a pickle')
+    with pytest.raises(ValueError, match='only reads JSON/JSONL and Hub datasets.*pickle can execute code'):
+        tool(str(tmp_path if directory else path))
+    load.assert_not_called()
+
+
+@pytest.mark.parametrize('tool', [tools.inspect_dataset, tools.validate_records])
+@pytest.mark.parametrize('suffix', ['json', 'jsonl'])
+def test_data_record_and_byte_limits(tmp_path, tool, suffix):
+    record = dict(dim_process=1, time_since_start=[0., 1.],
+                  time_since_last_event=[0., 1.], type_event=[0, 0])
+    path = tmp_path / ('train.' + suffix)
+    path.write_text(json.dumps([record, record]) if suffix == 'json'
+                    else '\n'.join([json.dumps(record)] * 2))
+    with pytest.raises(ValueError, match='max_records=1'):
+        tool(str(path), max_records=1)
+    with pytest.raises(ValueError, match='max_bytes=1'):
+        tool(str(path), max_bytes=1)
+    # Exact bounds remain usable.
+    result = tool(str(path), max_records=2, max_bytes=path.stat().st_size)
+    if tool is tools.validate_records:
+        assert result == []
+    else:
+        assert result['num_sequences'] == 2
+
+
+def test_hub_record_limit_streams_and_stops(monkeypatch):
+    import datasets
+    seen = []
+
+    def records():
+        for i in range(100):
+            seen.append(i)
+            yield {}
+
+    load = Mock(side_effect=lambda *a, **kw: records())
+    monkeypatch.setattr(datasets, 'load_dataset', load)
+    for tool in (tools.inspect_dataset, tools.validate_records):
+        seen.clear()
+        with pytest.raises(ValueError, match='max_records=1'):
+            tool('owner/dataset', split='dev', max_records=1)
+        assert seen == [0, 1]  # One lookahead establishes that the bound was exceeded.
+        load.assert_called_with('owner/dataset', split='validation', streaming=True)
+
+
+def test_report_byte_limit(tmp_path):
+    path = tmp_path / 'report.json'
+    path.write_text(json.dumps(dict(config={}, records=[], model_id='tiny', dataset_id='tiny')))
+    with pytest.raises(ValueError, match='max_bytes=1'):
+        tools.get_run_report(str(path), max_bytes=1)
+    assert tools.get_run_report(str(path), max_bytes=path.stat().st_size)['record_count'] == 0
+
+
+def test_list_runs_bounds_scan_before_sorting(tmp_path, monkeypatch):
+    seen = []
+    paths = [tmp_path / name for name in ('z.json', 'a.json', '0.json')]
+    for path in paths:
+        path.write_text(json.dumps(dict(config={}, records=[], model_id='tiny', dataset_id='tiny')))
+
+    def scan(self, pattern):
+        assert pattern == '*.json'
+        for path in paths:
+            seen.append(path)
+            yield path
+
+    monkeypatch.setattr(Path, 'rglob', scan)
+    result = tools.list_runs(str(tmp_path), max_files=2)
+    assert seen == paths[:2]
+    assert [row['path'] for row in result] == [str(paths[1]), str(paths[0])]
+    seen.clear()
+    assert tools.list_runs(str(tmp_path), max_files=0) == []
+    assert seen == []
+
+
+def test_training_allows_only_one_active_worker(tmp_path, monkeypatch):
+    process = Mock(pid=283)
+    process.poll.return_value = None
+    popen = Mock(return_value=process)
+    monkeypatch.setattr(tools.subprocess, 'Popen', popen)
+    monkeypatch.setattr(tools, '_PROCESSES', {})
+    config = dict(base_config={}, data_config={}, model_config={}, trainer_config={})
+    tools.start_training(config, str(tmp_path / 'first.json'))
+    with pytest.raises(ValueError, match='only one active worker'):
+        tools.start_training(config, str(tmp_path / 'second.json'))
+    assert popen.call_count == 1
+    process.poll.return_value = 0
+    tools.start_training(config, str(tmp_path / 'second.json'))
+    assert popen.call_count == 2
+
+
+def test_dataset_array_streaming_across_read_boundaries(tmp_path):
+    record = dict(dim_process=1, time_since_start=[0.], time_since_last_event=[0.],
+                  type_event=[0], description='x' * 70000)
+    path = tmp_path / 'train.json'
+    path.write_text(json.dumps([record, record], indent=2))
+    assert tools.validate_records(str(path), max_records=2) == []
+    assert tools.inspect_dataset(str(path), max_records=2)['num_sequences'] == 2
+    with pytest.raises(ValueError, match='max_records=1'):
+        tools.inspect_dataset(str(path), max_records=1)

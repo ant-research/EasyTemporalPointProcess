@@ -12,6 +12,7 @@
 - Optional MCP stdio server with dataset inspection, run diagnostics, checkpoint queries and opt-in background training (#283)
 
 ### Fixed
+- Fix training recovery LR/state restoration and test RNG isolation; restrict MCP test exposure, pickle loading, output locations, resource use and concurrent training (#276–#278, #282, #283).
 - Invalid list values for dictionary configuration fields raise `ValueError` naming the field.
 - Training skips test loading and evaluation unless `trainer_config.evaluate_test_during_training` is enabled; explicit test evaluation remains available through `evaluate(split='test')` (#275)
 

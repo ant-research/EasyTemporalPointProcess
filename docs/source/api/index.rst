@@ -11,6 +11,7 @@ Model classes are exported from ``easy_tpp.model``.
    Preprocessing <preprocess>
    Models <models>
    Runner <runner>
+   MCP tools <mcp>
    Hyperparameter optimization <hpo>
    Model wrapper <wrapper>
    Utilities <utils>
