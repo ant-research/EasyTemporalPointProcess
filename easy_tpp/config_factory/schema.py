@@ -181,6 +181,7 @@ class TrainerConfig:
     lr_scheduler: Optional[Dict[str, Any]] = None
     divergence_guard: Optional[Dict[str, Any]] = None
     lr_probe: Optional[Dict[str, Any]] = None
+    run_report_path: Optional[str] = None
     early_stopping_lr_grace: int = 5  # validations after an actual LR reduction
     grad_clip_norm: Optional[float] = None
     valid_freq: int = 1
