@@ -1,11 +1,19 @@
 ==============================================
 Training a Model and Configuring the Pipeline
-==============================================
+=============================================
 
 An EasyTPP experiment file contains one ``data`` mapping and one or more
 named experiments. ``pipeline_config_id: runner_config`` selects
 ``RunnerConfig``; the experiment's ``runner_id: std_tpp`` selects the standard
 torch TPP runner.
+
+Optional training controls include a :ref:`reduce-on-plateau learning-rate
+schedule <training-lr-schedule>`, :ref:`divergence guard
+<training-divergence-guard>`, :ref:`learning-rate probe <training-lr-probe>`
+and :ref:`training controllers <training-controllers>`; each requires explicit
+opt-in. :ref:`Run reports and curve diagnostics <training-run-reports>` provide
+structured training/validation evidence, with JSON file output enabled through
+``trainer_config.run_report_path``. Reports are available in memory by default.
 
 
 Minimal training configuration
@@ -144,6 +152,8 @@ result at epoch 0 stops training at epoch 4, the first validation with at
 least three stalled epochs. Other values raise ``ValueError``.
 
 
+.. _training-lr-schedule:
+
 Learning-rate schedule
 ----------------------
 
@@ -182,6 +192,8 @@ When enabled, each validation log line includes ``lr`` and reductions produce
 an INFO message. ``runner.lr_history`` records ``(epoch, lr)`` pairs after each
 validation (zero-based epoch; ``lr`` is a list for multiple optimizer groups).
 
+
+.. _training-lr-probe:
 
 Learning-rate probe
 -------------------
@@ -241,6 +253,8 @@ winning multiplier, ``winner_epochs``, and ``total_probe_epochs`` across all
 candidates.
 
 
+.. _training-divergence-guard:
+
 Divergence guard
 ----------------
 
@@ -274,6 +288,8 @@ After ``max_retries`` recoveries, the next divergence raises
 propagate unchanged. The existing ``restore_best`` setting still controls
 the final model weights.
 
+
+.. _training-run-reports:
 
 Run report and diagnostics
 --------------------------
@@ -332,6 +348,8 @@ Thresholds are keyword arguments. Windows count recorded validations; best
 curve points are matched by actual epoch, so sparse ``valid_freq`` works.
 Short or empty curves skip rules without enough observations.
 
+
+.. _training-controllers:
 
 Training controllers
 --------------------

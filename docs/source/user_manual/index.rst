@@ -16,6 +16,7 @@ pipeline to your experiment.
    Training <training>
    Evaluation <evaluation>
    Prediction and generation <prediction>
+   Using EasyTPP with coding agents and MCP <agents>
    Optional MCP server <mcp>
    Hyperparameter optimization <hpo>
    TensorBoard <tensorboard>
