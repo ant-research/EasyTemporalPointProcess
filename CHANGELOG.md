@@ -7,6 +7,7 @@
 - Repository agent guide with contract checks and a generated llms.txt documentation index (#280)
 - Opt-in plateau learning-rate scheduling with validation-based early-stopping grace and learning-rate logging/history (#276)
 - Opt-in divergence guard restores finite training state and reduces the learning rate after non-finite losses or gradients (#277)
+- Opt-in successive-halving learning-rate probe selects a multiplier using validation likelihood within a candidate-epoch budget (#278)
 
 ### Fixed
 - Invalid list values for dictionary configuration fields raise `ValueError` naming the field.

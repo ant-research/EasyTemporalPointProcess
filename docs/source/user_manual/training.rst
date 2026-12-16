@@ -183,6 +183,64 @@ an INFO message. ``runner.lr_history`` records ``(epoch, lr)`` pairs after each
 validation (zero-based epoch; ``lr`` is a list for multiple optimizer groups).
 
 
+Learning-rate probe
+-------------------
+
+The torch runner can try a few multiples of the configured learning rate
+before normal training. This is off by default: omit ``lr_probe`` or set it
+to ``null`` to keep existing training behavior. An empty mapping enables the
+defaults below.
+
+.. code-block:: yaml
+
+    trainer_config:
+      learning_rate: 0.001
+      max_epoch: 50
+      lr_probe:
+        multipliers: [1.0, 3.0, 10.0]
+        rungs: [3, 9]
+        keep_fraction: 0.5
+        max_probe_epochs: 21
+
+Each candidate starts from identical model and optimizer state, with the
+trainer seed and the same shuffled data order. Rungs are cumulative epoch
+targets: candidates train to epoch count 3, then survivors continue their
+own model and optimizer state to epoch count 9. Each epoch is scored on
+validation log-likelihood, regardless of ``valid_freq``. The best validation
+score reached so far wins; non-finite scores or a ``TrainingDiverged`` error
+eliminate a candidate. The top ``ceil(keep_fraction * candidate_count)``
+survive each rung (at least one), with smaller learning rates winning ties.
+The probe uses validation metrics only and never evaluates the test split.
+
+Compute is measured in **candidate-epochs**, including failed training epochs.
+These defaults cost ``3 * 3 + 2 * (9 - 3) = 21`` candidate-epochs. If omitted,
+``max_probe_epochs`` defaults to the full schedule's cost. A smaller budget
+shrinks a rung equally for all remaining candidates, or stops if it cannot
+fund another epoch for every survivor; unused budget is possible. A budget
+too small for the first rung leaves candidates unscored and selects the
+smallest learning rate. Rungs are also capped by ``max_epoch``. If every
+candidate fails, the initial model and optimizer are restored and training
+raises an error.
+
+Normal training continues from the winner's final model and optimizer state
+and learning rate. **The winner's probe epochs count toward** ``max_epoch``;
+other candidates' epochs are extra compute. A configured ``lr_scheduler``
+is built afterward and starts fresh, as do early-stopping counters and
+normal best-checkpoint tracking. The winner's state is saved before normal
+training, including when the probe exhausts ``max_epoch``. A configured
+``divergence_guard`` applies its usual recovery during normal training;
+during the probe, divergence eliminates the candidate instead.
+
+``multipliers`` must be positive finite numbers and include ``1.0``;
+``rungs`` must be strictly increasing positive integers, ``keep_fraction``
+must be between zero and one, and ``max_probe_epochs`` must be a positive
+integer. Unknown keys are rejected. The logged ``runner.lr_probe_report``
+contains each candidate's multiplier, learning rate, best score per rung,
+zero-based ``eliminated_at`` rung (or ``null``), and winner flag, plus the
+winning multiplier, ``winner_epochs``, and ``total_probe_epochs`` across all
+candidates.
+
+
 Divergence guard
 ----------------
 

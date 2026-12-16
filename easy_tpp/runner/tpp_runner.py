@@ -148,12 +148,21 @@ class TPPRunner(Runner):
             valid_loader (EasyTPP.DataLoader): data loader for the valid set.
         """
         _ensure_field_statistics(self, train_loader)
+        start_epoch = 0
+        probe_options = getattr(self.runner_config.trainer_config, 'lr_probe', None)
+        if probe_options is not None:
+            if not getattr(self, 'use_torch', True):
+                raise ValueError('trainer_config.lr_probe requires the torch backend')
+            ensure_model_context(self)
+            from easy_tpp.runner.training_control import run_lr_probe
+            start_epoch = run_lr_probe(self, train_loader, valid_loader, probe_options)
+            self._save_model(self.runner_config.base_config.specs['saved_model_dir'])
         test_loader = (kwargs.get('test_loader') if getattr(
             self.runner_config.trainer_config, 'evaluate_test_during_training', False) else None)
         patience = getattr(self.runner_config.trainer_config, 'early_stopping_patience', None)
         unit = getattr(self.runner_config.trainer_config, 'early_stopping_unit', 'validations')
         validations_without_improvement = 0
-        last_improvement_epoch = -1
+        last_improvement_epoch = start_epoch - 1
         restore_best = getattr(self.runner_config.trainer_config, 'restore_best', True)
         best_state, best_epoch = None, None
         scheduler = None
@@ -182,10 +191,10 @@ class TPPRunner(Runner):
                                  last_improvement=last_improvement_epoch, grace=grace_remaining)
                 return state
 
-            recovery_state = snapshot(-1)
+            recovery_state = snapshot(start_epoch - 1)
             if recovery_state is None:
                 raise ValueError('divergence_guard requires a finite initial training state')
-        for i in range(self.runner_config.trainer_config.max_epoch):
+        for i in range(start_epoch, self.runner_config.trainer_config.max_epoch):
             if guard is None:
                 train_metrics = self.run_one_epoch(train_loader, RunnerPhase.TRAIN, epoch=i)
             else:
