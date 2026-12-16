@@ -6,7 +6,6 @@ import torch
 
 from easy_tpp.runner.training_control import Action, TrainingController
 from easy_tpp.utils import RunnerPhase
-from test_run_report import tiny_runner  # shared local pytest fixture
 
 
 class Callback(TrainingController):

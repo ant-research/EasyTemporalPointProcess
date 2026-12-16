@@ -2,54 +2,11 @@
 import copy
 import hashlib
 import json
-from types import SimpleNamespace
-from unittest.mock import Mock
 
 import pytest
-import torch
 
 from easy_tpp.config_factory.model_config import TrainerConfig
 from easy_tpp.diagnostics import diagnose
-from easy_tpp.runner.tpp_runner import TPPRunner
-from easy_tpp.utils import MetricsTracker, RunnerPhase
-
-
-@pytest.fixture
-def tiny_runner():
-    def build(**options):
-        runner = TPPRunner.__new__(TPPRunner)
-        trainer = TrainerConfig(max_epoch=4, restore_best=False, **options)
-        base = SimpleNamespace(model_id='tiny', dataset_id='synthetic', specs={'saved_model_dir': 'unused'})
-        runner.runner_config = SimpleNamespace(
-            trainer_config=trainer, base_config=base,
-            data_config=SimpleNamespace(test_dir=None))
-        runner.runner_config.get_yaml_config = lambda: dict(
-            trainer_config=trainer.get_yaml_config(), base_config=vars(base))
-        runner.model = torch.nn.Linear(1, 1, bias=False)
-        runner.model_wrapper = SimpleNamespace(opt=torch.optim.SGD(runner.model.parameters(), lr=0.1),
-                                               write_summary=Mock(), close_summary=Mock())
-        runner.metrics_tracker = MetricsTracker()
-        runner._save_model = Mock()
-        runner.timer = Mock()
-        train, valid, test = object(), object(), object()
-        runner._data_loader = SimpleNamespace(train_loader=lambda: train, valid_loader=lambda: valid)
-        scores = iter([-2., -1., -3., -4.])
-        runner.trace = []
-
-        def epoch(loader, phase, epoch=None):
-            runner.trace.append((phase, epoch))
-            if loader is train:
-                with torch.no_grad():
-                    runner.model.weight.fill_(epoch + 1.)
-                return {'loglike': -5. + epoch}
-            if loader is test:
-                return {'loglike': 999.}
-            assert loader is valid
-            return {'loglike': next(scores)}
-
-        runner.run_one_epoch = epoch
-        return runner, train, valid, test
-    return build
 
 
 def test_report_and_json_round_trip(tiny_runner):
