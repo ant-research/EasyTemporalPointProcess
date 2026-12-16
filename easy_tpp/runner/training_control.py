@@ -63,7 +63,10 @@ class TrainingDiverged(FloatingPointError):
 
 
 def finite_training_snapshot(model, optimizer, scheduler):
-    """Copy finite model/optimizer state, retaining tensor devices for restoration."""
+    """Copy finite model/optimizer state, retaining tensor devices for restoration.
+
+    Guard recovery deliberately leaves RNG state untouched to use fresh randomness.
+    """
     state = dict(model=model.state_dict(), optimizer=optimizer.state_dict())
 
     def finite(value):

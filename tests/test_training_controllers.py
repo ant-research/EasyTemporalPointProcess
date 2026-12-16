@@ -122,3 +122,61 @@ def test_controller_order_and_stop_skips_later_controllers(tiny_runner):
     assert len(first.states) == len(second.states) == 1
     assert not skipped.states
     assert [a['kind'] for a in runner.run_report['controller_actions']] == ['set_lr', 'stop']
+
+
+@pytest.mark.parametrize('unit', ['validations', 'epochs'])
+def test_restore_best_restores_scheduler_and_patience(tiny_runner, unit):
+    import copy
+    from easy_tpp.runner.training_control import PlateauScheduler
+
+    runner, train, valid, _ = tiny_runner(
+        early_stopping_patience=2, early_stopping_unit=unit,
+        early_stopping_lr_grace=0, lr_scheduler={'patience': 0, 'factor': .5, 'min_lr': .05})
+    runner.runner_config.trainer_config.max_epoch = 5
+    schedulers, saved = [], {}
+
+    def factory(optimizer, options):
+        scheduler = PlateauScheduler(optimizer, options)
+        schedulers.append(scheduler)
+        return scheduler
+
+    original = runner.run_one_epoch
+
+    def epoch(loader, phase, **kwargs):
+        if loader is train:
+            if kwargs['epoch'] == 2:
+                saved.update(copy.deepcopy(schedulers[0].scheduler.state_dict()))
+            if kwargs['epoch'] == 4:
+                assert schedulers[0].scheduler.state_dict() == saved
+                assert runner.model.weight.item() == 2.
+            return original(loader, phase, **kwargs)
+        if runner.trace[-1][1] == 4:
+            return {'loglike': -5.}
+        return original(loader, phase, **kwargs)
+
+    runner.run_one_epoch = epoch
+    controller = Callback(lambda s: Action.restore_best() if s['epoch'] == 3 else Action())
+    with patch('easy_tpp.runner.training_control.PlateauScheduler', side_effect=factory):
+        runner.train(train, valid, controllers=[controller])
+    assert runner.run_report['epochs_run'] == 5
+    assert runner.run_report['stop_reason'] != 'early_stopping'
+
+
+def test_restore_best_restores_scheduler_grace(tiny_runner):
+    runner, train, valid, _ = tiny_runner(
+        early_stopping_patience=1, early_stopping_lr_grace=2,
+        lr_scheduler={'patience': 0, 'factor': .5, 'threshold': 1., 'threshold_mode': 'abs', 'min_lr': .05})
+    runner.runner_config.trainer_config.max_epoch = 6
+    original = runner.run_one_epoch
+
+    def epoch(loader, phase, **kwargs):
+        if loader is valid:
+            return {'loglike': -10. if runner.trace[-1][1] != 1 else -9.9}
+        return original(loader, phase, **kwargs)
+
+    runner.run_one_epoch = epoch
+    controller = Callback(lambda s: Action.restore_best() if s['epoch'] == 3 else Action())
+    runner.train(train, valid, controllers=[controller])
+    # Best at 1 saves grace=2; restore at 3 protects validation 3 and the next two.
+    assert runner.run_report['epochs_run'] == 6
+    assert runner.run_report['stop_reason'] != 'early_stopping'

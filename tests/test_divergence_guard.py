@@ -345,3 +345,41 @@ def test_snapshot_deep_copies_and_rejects_nonfinite_state():
         wrapper.model.weight.fill_(1.)
     wrapper.opt.state[wrapper.model.weight]['exp_avg'].fill_(float('nan'))
     assert finite_training_snapshot(wrapper.model, wrapper.opt, None) is None
+
+
+def test_consecutive_recoveries_compound_lr_reductions():
+    runner = _runner(failures={(1, 0): 'loss', (2, 0): 'loss'},
+                     divergence_guard={'lr_factor': .5})
+    runner.train()
+    assert [e['new_lr'] for e in runner.divergence_events] == pytest.approx([.05, .025])
+
+
+def test_recovery_reduces_scheduler_lowered_lr():
+    runner = _runner(failures={(2, 0): 'loss'}, divergence_guard={'lr_factor': .5},
+                     lr_scheduler={'patience': 0, 'factor': .5})
+    runner.train()
+    assert runner.lr_history[1][1] == pytest.approx(.05)
+    assert runner.divergence_events[0]['new_lr'] == pytest.approx(.025)
+
+
+def test_recovery_keeps_fresh_rng():
+    import random
+    import numpy as np
+
+    draws = []
+
+    def draw(runner, epoch):
+        draws.append((torch.rand(()).item(), np.random.random(), random.random()))
+
+    runner = _runner(failures={(1, 0): 'loss', (2, 0): 'loss'},
+                     before_epoch=draw, divergence_guard={})
+    torch.manual_seed(277)
+    np.random.seed(277)
+    random.seed(277)
+    initial = (torch.get_rng_state(), np.random.get_state(), random.getstate())
+    expected = [(torch.rand(()).item(), np.random.random(), random.random()) for _ in range(4)]
+    torch.set_rng_state(initial[0])
+    np.random.set_state(initial[1])
+    random.setstate(initial[2])
+    runner.train()
+    assert draws == expected

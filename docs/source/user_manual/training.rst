@@ -258,9 +258,11 @@ set it to ``null`` to preserve existing training behavior.
 An empty mapping enables these defaults. Recovery restores deep copies of the
 model, optimizer, and active LR scheduler from the latest finite training
 state with a new best finite validation score, or the initial state (epoch
-``-1``) before any such validation. Every restored optimizer group's LR is
-multiplied by ``lr_factor``, respecting the scheduler's ``min_lr``. Repeated
-recoveries from the same snapshot use that snapshot's LR again.
+``-1``) before any such validation. Each optimizer group's smaller current or
+restored LR is multiplied by ``lr_factor``, respecting the scheduler's
+``min_lr``, so repeated recoveries
+continue reducing the LR until the floor.
+Recovery does not restore RNG state, so training resumes with fresh randomness.
 
 Training resumes at the next epoch; failed epochs count toward ``max_epoch``.
 Early-stopping counters and scheduler grace return to the snapshot's state;
@@ -297,7 +299,9 @@ remain in ``lr_probe_report`` rather than normal validation records.
 There is no built-in time limit; diagnostics also accept ``time_limit`` in
 externally produced reports. Test metrics appear only under the separate
 ``test_during_training`` key, and only with
-``evaluate_test_during_training: true``. Non-finite numbers are represented as
+``evaluate_test_during_training: true``. Optional test passes preserve torch
+(CPU and initialized CUDA), NumPy and Python RNG states, keeping subsequent
+training and validation randomness unchanged. Non-finite numbers are represented as
 strings (``"nan"``, ``"inf"``, ``"-inf"``) for strict JSON compatibility.
 
 .. code-block:: python
@@ -360,8 +364,9 @@ updates. Controllers never receive loaders, model weights or test metrics.
 Return ``Action()`` to continue, ``Action.set_lr(value)`` to set a positive
 finite learning rate on every optimizer group, ``Action.stop(reason)`` to
 stop with ``stop_reason: controller``, or ``Action.restore_best()`` to restore
-in-memory best validation weights and optimizer state when available.
-Restoration does not rewind scheduler or early-stopping counters; without a
+in-memory best validation weights, optimizer, active scheduler and early-stopping
+counters when available. Elapsed epochs since the snapshot do not consume
+patience, and scheduler grace returns to its saved value. Without a
 best snapshot it is a recorded no-op. Extra optimizer snapshots are taken
 only when controllers are supplied. The usual final ``restore_best`` option
 still applies to weights.

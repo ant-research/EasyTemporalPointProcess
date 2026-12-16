@@ -2,6 +2,8 @@ from collections import OrderedDict
 import copy
 import json
 import math
+import random
+from contextlib import contextmanager
 import time
 from pathlib import Path
 
@@ -12,6 +14,23 @@ from easy_tpp.utils import RunnerPhase, logger, MetricsHelper, MetricsTracker, c
 from easy_tpp.utils.const import Backend, PredOutputIndex
 from easy_tpp.utils.metrics import compute_baseline_stats
 
+
+
+@contextmanager
+def _preserve_test_rng():
+    """Isolate optional test evaluation from subsequent training/validation randomness."""
+    import torch
+    cpu = torch.get_rng_state()
+    cuda = torch.cuda.get_rng_state_all() if torch.cuda.is_initialized() else None
+    numpy_state, python_state = np.random.get_state(), random.getstate()
+    try:
+        yield
+    finally:
+        torch.set_rng_state(cpu)
+        if cuda is not None:
+            torch.cuda.set_rng_state_all(cuda)
+        np.random.set_state(numpy_state)
+        random.setstate(python_state)
 
 
 def input_time_scale(data_loader):
@@ -144,6 +163,8 @@ class TPPRunner(Runner):
     def _train_model(self, train_loader, valid_loader, **kwargs):
         """Train the model.
 
+        Divergence-guard recovery retains RNG state to resume with fresh randomness.
+
         Args:
             train_loader (EasyTPP.DataLoader): data loader for the train set.
             valid_loader (EasyTPP.DataLoader): data loader for the valid set.
@@ -215,6 +236,7 @@ class TPPRunner(Runner):
                         error.args = (f'{error}; divergence_guard max_retries={guard["max_retries"]} exhausted',)
                         raise
                     # load_state_dict can retain tensor references: never expose the saved snapshot.
+                    current_lrs = [group['lr'] for group in self.model_wrapper.opt.param_groups]
                     state = copy.deepcopy(recovery_state)
                     self.model.load_state_dict(state['model'])
                     self.model_wrapper.opt.load_state_dict(state['optimizer'])
@@ -224,7 +246,7 @@ class TPPRunner(Runner):
                     lrs = []
                     for index, group in enumerate(self.model_wrapper.opt.param_groups):
                         floor = scheduler.scheduler.min_lrs[index] if scheduler is not None else 0.
-                        group['lr'] = max(floor, group['lr'] * guard['lr_factor'])
+                        group['lr'] = max(floor, min(current_lrs[index], group['lr']) * guard['lr_factor'])
                         lrs.append(group['lr'])
                     # Discard patience/grace consumed since the snapshot. Absolute epochs still advance.
                     validations_without_improvement = state['stalled']
@@ -285,7 +307,11 @@ class TPPRunner(Runner):
                         optimizer = getattr(self.model_wrapper, 'opt', None)
                         controller_best = dict(model=copy.deepcopy(self.model.state_dict()),
                                                optimizer=copy.deepcopy(optimizer.state_dict())
-                                               if optimizer is not None else None)
+                                               if optimizer is not None else None,
+                                               scheduler=copy.deepcopy(scheduler.scheduler.state_dict())
+                                               if scheduler is not None else None,
+                                               epoch=i, stalled=validations_without_improvement,
+                                               last_improvement=last_improvement_epoch, grace=grace_remaining)
                     if guard is not None:
                         candidate.update(stalled=validations_without_improvement,
                                          last_improvement=last_improvement_epoch, grace=grace_remaining)
@@ -335,6 +361,13 @@ class TPPRunner(Runner):
                                 self.model.load_state_dict(copy.deepcopy(controller_best['model']))
                                 if optimizer is not None and controller_best['optimizer'] is not None:
                                     optimizer.load_state_dict(copy.deepcopy(controller_best['optimizer']))
+                                if scheduler is not None:
+                                    scheduler.scheduler.load_state_dict(copy.deepcopy(controller_best['scheduler']))
+                                validations_without_improvement = controller_best['stalled']
+                                last_improvement_epoch = (controller_best['last_improvement']
+                                                          + i - controller_best['epoch'])
+                                grace_remaining = controller_best['grace']
+                                grace_active = grace_remaining > 0
                         elif action.kind == 'stop':
                             controller_stop = True
                             report['stop_reason'] = 'controller'
@@ -343,7 +376,8 @@ class TPPRunner(Runner):
                             break
 
                 if test_loader is not None:
-                    test_metrics = self.run_one_epoch(test_loader, RunnerPhase.VALIDATE)
+                    with _preserve_test_rng():
+                        test_metrics = self.run_one_epoch(test_loader, RunnerPhase.VALIDATE)
                     report.setdefault('test_during_training', []).append(
                         dict(epoch=i, metrics=json_value(test_metrics)))
 
