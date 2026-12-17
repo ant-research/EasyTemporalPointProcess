@@ -121,6 +121,11 @@ Prediction and forecasting
      - `Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/13_event_fields.ipynb>`__
      - `GitHub <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/13_event_fields.ipynb>`__
 
+   * - **Use EasyTPP from an agent (MCP server)**
+     - Discover stdio tools, inspect Hawkes data, train a tiny NHP, read and diagnose reports, and forecast with uncertainty through MCP.
+     - `Colab <https://colab.research.google.com/github/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/14_mcp_server.ipynb>`__
+     - `GitHub <https://github.com/ant-research/EasyTemporalPointProcess/blob/main/notebooks/experiments/14_mcp_server.ipynb>`__
+
 Models
 ------
 
