@@ -85,10 +85,15 @@ exact integral. The generic prefix intensity API returns the right limit at
 zero offset; ``FIMHawkesNet.evaluate`` provides arbitrary absolute-time left
 limits, matching OpenFIM's ``PiecewiseHawkesIntensity.evaluate``.
 
-This differs deliberately from the reference closed-form loss, whose interval
-parameters appear shifted by one token on source inspection. The published
-configuration uses Monte Carlo integration. Numerical checkpoint parity and
-the suspected reference shift remain unverified here.
+This differs deliberately from the reference closed-form loss, which pairs the
+interval before event ``i`` with the parameters of token ``i`` (a token that
+has already seen event ``i``). The reference Monte Carlo loss, used by the
+published configuration, pairs it with token ``i - 1``, as EasyTPP does. With
+the released weights on unpadded taxi test paths, the reference closed form
+gives -0.951 nats per event, its Monte Carlo estimate -0.858 (10,000 points),
+and the causal closed form -0.858 (times normalised as in the reference).
+On unpadded inputs, EasyTPP's parameters and intensities match the reference
+to about 1e-5 (see issue #251).
 
 Optional fine-tuning
 --------------------
