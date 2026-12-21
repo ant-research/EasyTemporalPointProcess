@@ -134,7 +134,8 @@ Early stopping
 --------------
 
 ``trainer_config.early_stopping_patience`` counts consecutive validation
-checks without improvement in validation log-likelihood. Set it to ``null``
+checks without improvement in the model selection metric (validation
+log-likelihood by default). Set it to ``null``
 to disable early stopping. ``valid_freq`` determines the spacing between
 checks; the runner first validates at epoch index 0. For example,
 ``valid_freq: 2`` and ``early_stopping_patience: 2`` stop after four epochs
@@ -150,6 +151,32 @@ last improvement; stopping is still only checked at validation points. With
 ``valid_freq: 2``, ``early_stopping_unit: epochs`` and patience 3, a best
 result at epoch 0 stops training at epoch 4, the first validation with at
 least three stalled epochs. Other values raise ``ValueError``.
+
+
+Model selection metric
+----------------------
+
+``trainer_config.selection_metric`` defaults to ``loglike``, preserving the
+existing selection behavior. Set it to any registered metric also listed in
+``trainer_config.metrics`` to select checkpoints, reset early-stopping patience,
+and restore the best weights and controller/divergence-guard state using that
+metric. Log-likelihood is maximised; other metrics follow their registered
+direction (for example, ``rmse`` is minimised and ``object_mrr`` is maximised).
+Missing or non-finite selection values never count as improvements. The
+divergence guard still requires finite validation log-likelihood for a snapshot.
+
+.. code-block:: yaml
+
+    trainer_config:
+      metrics: [acc, rmse, object_mrr]
+      selection_metric: object_mrr
+
+The plateau LR scheduler and ``lr_probe`` continue to use validation
+``loglike``, regardless of this setting. With a metric other than ``loglike``,
+the run report adds ``selection_metric`` and ``best_valid_selection`` (``null``
+until an improvement). ``best_epoch`` follows the selected metric, while
+``best_valid_loglike`` records the log-likelihood at that selected epoch.
+The default report fields are unchanged when selecting ``loglike``.
 
 
 .. _training-lr-schedule:

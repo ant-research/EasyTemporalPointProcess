@@ -187,11 +187,17 @@ class TrainerConfig:
     valid_freq: int = 1
     use_tfb: bool = False
     metrics: Optional[List[str]] = field(default_factory=lambda: ['acc', 'rmse'])
+    selection_metric: str = 'loglike'
     report_baselines: bool = False  # add training-split baselines to evaluation output
     evaluate_test_during_training: bool = False  # opt in to test metrics at each validation
     restore_best: bool = True  # after train(), keep the weights of the best validation epoch (False: last epoch)
 
     def __post_init__(self):
+        if not isinstance(self.selection_metric, str):
+            raise ValueError('trainer_config.selection_metric must be a string')
+        if self.selection_metric != 'loglike' and self.selection_metric not in (self.metrics or []):
+            raise ValueError(f'trainer_config.selection_metric {self.selection_metric!r} must also appear in '
+                             'trainer_config.metrics')
         if self.lr_probe is not None:
             lr_probe_options(self.lr_probe)
         if self.divergence_guard is not None:
@@ -455,6 +461,8 @@ def validate(schema, values, section):
             continue
         if key in nested and value is not None:
             value = validate(nested[key], value, f'{section}.{key}')
+        if schema is TrainerConfig and key == 'selection_metric' and not isinstance(value, str):
+            raise ValueError('trainer_config.selection_metric must be a string')
         try:
             result = OmegaConf.merge(result, {key: value})
         except (OmegaConfBaseException, TypeError) as exc:

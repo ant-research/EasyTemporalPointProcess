@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Opt-in model selection via `trainer_config.selection_metric`, using the registered metric direction for
+  checkpoints, early stopping, and best-state restoration; defaults to validation log-likelihood (#217).
+
 ## 0.13.0
 
 Automatic-training controls and agent support. Everything new is opt-in: without the new options, training behaves as
