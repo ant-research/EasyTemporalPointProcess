@@ -331,6 +331,24 @@ def test_padding_last_step_and_no_mutation(model_config_factory):
         intensity(model, left, offsets)
 
 
+def test_padded_batch_intensities_match_unpadded_sequences(model_config_factory):
+    model = make_model(model_config_factory)
+    inputs = batch()
+    offsets = torch.linspace(0.05, 0.9, 24).reshape(2, 4, 3)
+    padded = intensity(model, inputs, offsets)
+    for row, length in ((0, 4), (1, 3)):
+        one = {key: value[row:row + 1, :length] for key, value in inputs.items()}
+        single = intensity(model, one, offsets[row:row + 1, :length])
+        torch.testing.assert_close(single[0], padded[row, :length])
+    changed = {key: value.clone() for key, value in inputs.items()}
+    changed['time_seqs'][1, 3:] = 9.
+    # Keep the padding type and zero deltas used by batch().
+    changed['type_seqs'][1, 3:] = 3
+    after = intensity(model, changed, offsets)
+    torch.testing.assert_close(after[0], padded[0], rtol=0, atol=0)
+    torch.testing.assert_close(after[1, :3], padded[1, :3])
+
+
 def test_hand_example_loglike_equals_event_logs_minus_integral(model_config_factory):
     model = make_model(model_config_factory)
     inputs = batch()
