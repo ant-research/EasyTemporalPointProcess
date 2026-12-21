@@ -1,6 +1,7 @@
 """Offline coverage for model-independent event attributes (no model execution)."""
 import copy
 import json
+import math
 import pickle
 
 import pytest
@@ -24,6 +25,16 @@ def record(types=(0, 2, 1, 0), times=(0., 1., 1., 4.)):
                 status=[k for k in types], amount=[10. + k for k in types])
 
 
+def _strict_json(value):
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, dict):
+        return {key: _strict_json(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_strict_json(item) for item in value]
+    return value
+
+
 def loader(tmp_path, rows, source='json', fields=FIELDS, **options):
     path = tmp_path / ('records.' + ('pkl' if source.startswith('pkl') else source))
     if source == 'pkl':
@@ -35,7 +46,8 @@ def loader(tmp_path, rows, source='json', fields=FIELDS, **options):
     elif source == 'pkl_records':
         path.write_bytes(pickle.dumps(dict(dim_process=3, train=rows)))
     else:
-        path.write_text('\n'.join(json.dumps(row) for row in rows))
+        # JSON has no NaN; missing values are null (datasets>=5.2 rejects NaN tokens).
+        path.write_text('\n'.join(json.dumps(_strict_json(row), allow_nan=False) for row in rows))
     tie_options = {key: options.pop(key) for key in list(options) if key.startswith('tie_')}
     specs = dict(num_event_types=3, pad_token_id=3, event_fields=fields, **options)
     cfg = DataConfig(train_dir=str(path), source='pkl' if source.startswith('pkl') else source,
