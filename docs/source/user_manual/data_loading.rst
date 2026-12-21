@@ -283,8 +283,10 @@ field, aligned with ``type_event``:
 Legacy pickle sequences instead put ``status`` and ``amount`` in each event
 dictionary. Categorical values must be integers in ``[0, num_classes)``;
 continuous values must be finite numbers. ``None`` (JSON ``null``) is missing
-for either kind; continuous values may also use NaN. Each declared list is
-required and must match the number of events. Names must be unique Python
+for either kind; continuous values may also use NaN in pickle files only.
+JSON/JSONL files must use ``null`` for missing values: NaN is not valid JSON
+and recent ``datasets`` releases reject it. Each declared list is required
+and must match the number of events. Names must be unique Python
 identifiers, cannot use reserved record/batch keys,
 and categorical vocabularies must have at least two classes.
 
