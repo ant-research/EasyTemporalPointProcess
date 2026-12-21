@@ -16,6 +16,11 @@ class MetricsHelper:
         return name in MetricsHelper._registry_center
 
     @staticmethod
+    def get_registered_metric_names():
+        """Return registered names without changing the registry."""
+        return sorted(MetricsHelper._registry_center)
+
+    @staticmethod
     def get_metric_function(name):
         if name in MetricsHelper._registry_center:
             return MetricsHelper._registry_center[name][0]
@@ -116,27 +121,23 @@ class MetricsTracker:
         }
         self.episode_best = 'NeverUpdated'
 
-    def update_best(self, key, value, epoch):
+    def update_best(self, key, value, epoch, maximize=True):
         """Update the recorder for the best metrics.
 
         Args:
             key (str): metrics key.
             value (float): metrics value.
             epoch (int): num of epoch.
-
-        Raises:
-            NotImplementedError: for keys other than 'loglike'.
+            maximize (bool): whether larger values are better.
 
         Returns:
             bool: whether the recorder has been updated.
         """
-        updated = False
-        if key == 'loglike':
-            if value > self.current_best[key]:
-                updated = True
-                self.current_best[key] = value
-                self.episode_best = epoch
-        else:
-            raise NotImplementedError
-
-        return updated
+        best = self.current_best.setdefault(key, float('-inf') if maximize else float('inf'))
+        if value is None or not np.isfinite(value):
+            return False
+        if (value > best if maximize else value < best):
+            self.current_best[key] = value
+            self.episode_best = epoch
+            return True
+        return False

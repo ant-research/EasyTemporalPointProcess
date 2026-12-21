@@ -48,7 +48,7 @@ Early stopping
 
 The shared preset caps training at 100 epochs and sets
 ``trainer_config.early_stopping_patience: 10``. The patience counts validation
-checks without improvement in validation log-likelihood, not training
+checks without improvement in the selection metric (validation log-likelihood by default), not training
 epochs. ``valid_freq`` controls validation frequency. The standard runner saves
 the best validation checkpoint and, at the end of ``train()``, restores its weights in memory, so a following
 ``evaluate()`` scores the selected model (``trainer_config.restore_best: false`` keeps the last epoch instead). Set patience to ``null`` to disable early
@@ -85,6 +85,9 @@ may set other values.
    * - ``trainer_config.early_stopping_unit``
      - ``validations``
      - ``validations`` or ``epochs``. :doc:`training`
+   * - ``trainer_config.selection_metric``
+     - ``loglike``
+     - Metric for best checkpoints and early stopping; other names must also appear in ``metrics``. :doc:`training`
    * - ``trainer_config.report_baselines``
      - ``false``
      - Adds training-split baselines to the evaluation result. :doc:`evaluation`

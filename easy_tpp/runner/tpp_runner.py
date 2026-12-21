@@ -170,8 +170,20 @@ class TPPRunner(Runner):
             valid_loader (EasyTPP.DataLoader): data loader for the valid set.
         """
         from easy_tpp.runner.run_report import new_report, json_value, write_report
+        selection_metric = getattr(self.runner_config.trainer_config, 'selection_metric', 'loglike')
+        maximize = True
+        if selection_metric != 'loglike':
+            # Ensure built-in registrations are loaded before consulting the registry.
+            from easy_tpp.default_registers import register_metrics  # noqa: F401
+            if not MetricsHelper.is_registered_metric(selection_metric):
+                raise ValueError(f'trainer_config.selection_metric {selection_metric!r} is not registered; '
+                                 f'registered metrics: {MetricsHelper.get_registered_metric_names()}')
+            maximize = MetricsHelper.get_metric_direction(selection_metric) == MetricsHelper.MAXIMIZE
+        initial_best = float('-inf') if maximize else float('inf')
         started = time.monotonic()
         self.run_report = report = new_report(self)
+        if selection_metric != 'loglike':
+            report.update(selection_metric=selection_metric, best_valid_selection=None)
         controllers = list(getattr(self, '_controllers', ())) + list(kwargs.get('controllers') or ())
         if controllers and not getattr(self, 'use_torch', True):
             raise ValueError('training controllers require the torch backend')
@@ -287,15 +299,24 @@ class TPPRunner(Runner):
                 logger.info(message)
 
                 candidate = None
+                selection_value = valid_metrics.get(selection_metric)
+                current_best = self.metrics_tracker.current_best.get(selection_metric, initial_best)
+                selection_improved = (selection_value is not None and math.isfinite(selection_value)
+                                      and (selection_value > current_best if maximize
+                                           else selection_value < current_best))
                 if (guard is not None and math.isfinite(valid_metrics['loglike'])
-                        and valid_metrics['loglike'] > self.metrics_tracker.current_best['loglike']):
+                        and selection_improved):
                     candidate = snapshot(i)
+                # Keep the default tracker call compatible with existing integrations.
                 updated = ((guard is None or candidate is not None)
-                           and self.metrics_tracker.update_best("loglike", valid_metrics['loglike'], i))
+                           and self.metrics_tracker.update_best(
+                               selection_metric, selection_value, i,
+                               **({} if selection_metric == 'loglike' else {'maximize': maximize})))
                 validations_without_improvement = 0 if updated else validations_without_improvement + 1
 
-                message_valid = "current best loglike on valid set is {:.4f} (updated at epoch-{})".format(
-                    self.metrics_tracker.current_best['loglike'], self.metrics_tracker.episode_best)
+                message_valid = "current best {} on valid set is {:.4f} (updated at epoch-{})".format(
+                    selection_metric, self.metrics_tracker.current_best.get(selection_metric, initial_best),
+                    self.metrics_tracker.episode_best)
 
                 if updated:
                     last_improvement_epoch = i
@@ -323,6 +344,8 @@ class TPPRunner(Runner):
                 report['records'].append(record)
                 if updated:
                     report.update(best_epoch=i, best_valid_loglike=json_value(valid_metrics['loglike']))
+                    if selection_metric != 'loglike':
+                        report['best_valid_selection'] = json_value(selection_value)
 
                 report['wall_time'] = time.monotonic() - started
                 if scheduler is not None:
@@ -393,7 +416,7 @@ class TPPRunner(Runner):
                     stalled = validations_without_improvement
                 if patience is not None and stalled >= patience and not updated and not grace_active:
                     logger.info(
-                        f"Early stopping at epoch {i}: validation loglike has not improved "
+                        f"Early stopping at epoch {i}: validation {selection_metric} has not improved "
                         f"for {validations_without_improvement} consecutive validations "
                         f"({i - last_improvement_epoch} epochs since the last improvement; "
                         f"patience {patience} {unit})."

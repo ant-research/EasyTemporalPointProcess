@@ -190,3 +190,135 @@ def test_loglike_is_reported_in_original_time_units(rescale, scale, expected):
     result = TPPRunner.run_one_epoch(runner, [{}], RunnerPhase.VALIDATE)
     assert result['loglike'] == pytest.approx(expected)
     assert ('loglike_rescaled' in result) == (expected != -2.)
+
+
+def _run_selection_metric(selection_metric, validation_metrics, *, guard=False, restore_best=True):
+    """Script validation dictionaries; each training weight records its epoch."""
+    from easy_tpp.utils.metrics import MetricsTracker
+
+    model = torch.nn.Linear(1, 1, bias=False)
+    optimizer = torch.optim.SGD(model.parameters(), lr=0.1)
+    validations = iter(validation_metrics)
+    train_loader, valid_loader = object(), object()
+
+    def run_one_epoch(loader, phase, epoch=None):
+        if loader is train_loader:
+            assert phase == RunnerPhase.TRAIN
+            with torch.no_grad():
+                model.weight.fill_(float(epoch))
+            return {'loglike': -10.}
+        assert loader is valid_loader and phase == RunnerPhase.VALIDATE
+        return next(validations)
+
+    saved_epochs = []
+    runner = SimpleNamespace(
+        runner_config=SimpleNamespace(
+            trainer_config=SimpleNamespace(
+                max_epoch=len(validation_metrics), valid_freq=1, early_stopping_patience=2,
+                selection_metric=selection_metric, metrics=[selection_metric],
+                divergence_guard={} if guard else None, restore_best=restore_best),
+            base_config=SimpleNamespace(specs={'saved_model_dir': 'unused'})),
+        model=model, model_wrapper=Mock(opt=optimizer), metrics_tracker=MetricsTracker(),
+        run_one_epoch=Mock(side_effect=run_one_epoch),
+        _save_model=Mock(side_effect=lambda path: saved_epochs.append(model.weight.item())))
+    with patch('easy_tpp.runner.tpp_runner.logger.info') as info:
+        TPPRunner._train_model(runner, train_loader, valid_loader)
+    return runner, saved_epochs, [call.args[0] for call in info.call_args_list]
+
+
+@pytest.mark.parametrize('guard', [False, True])
+@pytest.mark.parametrize('restore_best', [False, True])
+def test_selection_metric_minimizes_rmse(guard, restore_best):
+    metrics = [dict(loglike=ll, rmse=rmse) for ll, rmse in
+               [(-5., 4.), (-4., 5.), (-6., 3.), (-3., 3.), (-2., 6.), (-1., 1.)]]
+    runner, saves, messages = _run_selection_metric('rmse', metrics, guard=guard,
+                                                   restore_best=restore_best)
+    assert saves == [0., 2.]
+    assert runner.metrics_tracker.episode_best == 2
+    assert runner.model.weight.item() == (2. if restore_best else 4.)
+    report = runner.run_report
+    assert report['best_epoch'] == 2
+    assert report['best_valid_loglike'] == -6.
+    assert report['selection_metric'] == 'rmse'
+    assert report['best_valid_selection'] == 3.
+    assert report['epochs_run'] == 5
+    assert report['stop_reason'] == 'early_stopping'
+    assert any('Early stopping at epoch 4: validation rmse' in message for message in messages)
+    assert any('current best rmse on valid set is 3.0000' in message for message in messages)
+
+
+@pytest.mark.parametrize('guard', [False, True])
+def test_selection_metric_maximizes_object_mrr_and_skips_nonfinite(guard):
+    metrics = [dict(loglike=-10. + epoch, **({} if value is None else {'object_mrr': value}))
+               for epoch, value in enumerate([0.2, float('nan'), 0.4, float('inf'), None, 0.9])]
+    runner, saves, _ = _run_selection_metric('object_mrr', metrics, guard=guard)
+    assert saves == [0., 2.]
+    assert runner.metrics_tracker.episode_best == 2
+    assert runner.model.weight.item() == 2.
+    assert runner.run_report['best_epoch'] == 2
+    assert runner.run_report['best_valid_loglike'] == -8.
+    assert runner.run_report['selection_metric'] == 'object_mrr'
+    assert runner.run_report['best_valid_selection'] == 0.4
+    assert runner.run_report['epochs_run'] == 5
+    assert runner.run_report['stop_reason'] == 'early_stopping'
+
+
+def test_selection_metric_guard_still_requires_finite_loglike():
+    runner, saves, _ = _run_selection_metric('rmse', [
+        {'loglike': -5., 'rmse': 4.},
+        {'loglike': float('nan'), 'rmse': 2.},
+        {'loglike': -6., 'rmse': 3.},
+    ], guard=True)
+    assert saves == [0., 2.]
+    assert runner.run_report['best_epoch'] == 2
+    assert runner.run_report['best_valid_selection'] == 3.
+
+
+@pytest.mark.parametrize('schema_class', [True, False])
+def test_selection_metric_config_validation(schema_class):
+    if schema_class:
+        from easy_tpp.config_factory.schema import TrainerConfig
+    else:
+        from easy_tpp.config_factory.model_config import TrainerConfig
+    assert TrainerConfig().selection_metric == 'loglike'
+    assert TrainerConfig(selection_metric='rmse', metrics=['rmse']).selection_metric == 'rmse'
+    for metrics in (None, [], ['acc']):
+        with pytest.raises(ValueError, match='selection_metric.*metrics'):
+            TrainerConfig(selection_metric='rmse', metrics=metrics)
+    for value in (None, 1, True, ['rmse']):
+        with pytest.raises(ValueError, match='selection_metric'):
+            TrainerConfig(selection_metric=value)
+
+
+def test_selection_metric_unknown_registry_name():
+    from easy_tpp.utils.metrics import MetricsHelper
+    with pytest.raises(ValueError, match='selection_metric.*not registered.*registered metrics:') as error:
+        _run_selection_metric('unknown_selection_metric', [{'loglike': -1.}])
+    for name in MetricsHelper.get_registered_metric_names():
+        assert repr(name) in str(error.value)
+
+
+@pytest.mark.parametrize('maximize', [True, False])
+def test_metrics_tracker_selection_direction_and_nonfinite(maximize):
+    from easy_tpp.utils.metrics import MetricsTracker
+
+    tracker = MetricsTracker()
+    distance = tracker.current_best['distance']
+    for value in (None, float('nan'), float('inf'), float('-inf')):
+        assert not tracker.update_best('custom', value, 0, maximize=maximize)
+    assert tracker.episode_best == 'NeverUpdated'
+    assert tracker.current_best['custom'] == (float('-inf') if maximize else float('inf'))
+    assert tracker.update_best('custom', 2., 1, maximize=maximize)
+    assert not tracker.update_best('custom', 2., 2, maximize=maximize)
+    assert tracker.update_best('custom', 3. if maximize else 1., 3, maximize=maximize)
+    assert tracker.episode_best == 3
+    assert tracker.current_best['distance'] == distance
+
+
+def test_selection_metric_report_without_an_improvement():
+    runner, saves, _ = _run_selection_metric('rmse', [
+        {'loglike': -5.}, {'loglike': -4., 'rmse': float('nan')},
+    ])
+    assert not saves
+    assert runner.run_report['best_epoch'] is None
+    assert runner.run_report['best_valid_selection'] is None
