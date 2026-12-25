@@ -73,18 +73,23 @@ class HawkesProcess(Process):
         this avoids a K x K update per event even for pair-specific beta.
         """
         times, types, end = events(times, types, self.num_types, t_end)
-        state = np.zeros_like(self.alpha)
+        # Keep excitation in log space: with zero baseline, a long gap can
+        # otherwise round a positive intensity to zero before taking its log.
+        with np.errstate(divide='ignore'):
+            log_mu = np.log(self.mu)
+            log_jump = np.log(self.alpha) + np.log(self.beta)
+        log_state = np.full_like(self.alpha, -np.inf)
         last = np.zeros(self.num_types)
         value = -self.mu.sum() * end
         for t, mark in zip(times, types):
-            rate = self.mu[mark] + np.sum(state[mark] * np.exp(
-                -self.beta[mark] * (t - last)))
-            if rate <= 0:
+            log_rate = np.logaddexp.reduce(
+                log_state[mark] - self.beta[mark] * (t - last), initial=log_mu[mark])
+            if log_rate == -np.inf:
                 return -float('inf')
-            value += np.log(rate)
+            value += log_rate
             value -= np.sum(self.alpha[:, mark] * -np.expm1(
                 -self.beta[:, mark] * (end - t)))
-            state[:, mark] *= np.exp(-self.beta[:, mark] * (t - last[mark]))
-            state[:, mark] += self.jump[:, mark]
+            log_state[:, mark] = np.logaddexp(
+                log_state[:, mark] - self.beta[:, mark] * (t - last[mark]), log_jump[:, mark])
             last[mark] = t
         return float(value)

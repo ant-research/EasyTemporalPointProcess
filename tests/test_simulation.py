@@ -51,6 +51,17 @@ def test_simulation_rejects_non_increasing_time(process, parameters):
         process._simulate(2., rng, 2)
 
 
+def test_hawkes_loglik_after_long_gap():
+    process = HawkesProcess([1., 0.], [[0., 0.], [.5, 0.]], 1.)
+    # The two source events contribute .5 * exp(-1001) and .5 * exp(-1000).
+    # Both underflow in float64, but their log sum is finite.
+    log_rate = np.log(.5) - 1000. + np.log1p(np.exp(-1.))
+    expected = log_rate - 1002. - 2 * .5
+    np.testing.assert_allclose(process.loglik([1., 2., 1002.], [0, 0, 1]), expected)
+    # Without a preceding source event, type 1 really is impossible.
+    assert process.loglik([1.], [1]) == -np.inf
+
+
 def test_hawkes_unresolvable_kernel_timescale():
     process = HawkesProcess([1.], [[.5]], 1.e20)
     with pytest.raises(FloatingPointError, match='rescale mu, alpha and beta'):
