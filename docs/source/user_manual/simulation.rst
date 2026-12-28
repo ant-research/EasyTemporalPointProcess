@@ -48,6 +48,9 @@ evaluates the left-limit intensity and excludes events exactly at t.
 ``loglik`` returns the total marked point-process log likelihood, including
 the compensator from zero through ``t_end``. Omitting ``t_end`` uses the last
 event time (zero for empty input), without a survival term after it.
+For Hawkes processes, ``loglik`` accumulates excitation in log space so a
+long gap can still yield a finite score for a type with zero baseline.
+An event with neither a baseline nor any preceding excitation scores ``-inf``.
 ``loglik_per_event`` divides this total by the supplied event count, without
 changing its sign, and raises for empty input. This follows the per-event
 averaging convention of EasyTPP's reported loglike and its last-event window.

@@ -6,6 +6,10 @@
 - Opt-in model selection via `trainer_config.selection_metric`, using the registered metric direction for
   checkpoints, early stopping, and best-state restoration; defaults to validation log-likelihood (#217).
 
+### Fixed
+- `HawkesProcess.loglik` preserves finite log intensities for zero-baseline types after long gaps
+  where the excitation would underflow to zero.
+
 ## 0.13.0
 
 Automatic-training controls and agent support. Everything new is opt-in: without the new options, training behaves as
