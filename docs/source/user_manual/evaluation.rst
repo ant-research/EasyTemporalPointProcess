@@ -183,6 +183,8 @@ model that does not beat them adds little over the data distribution.
 Ranking metrics also report ``train_frequency`` (marginal training counts) and
 ``train_conditional`` (type bigrams and predicate-conditioned subject/object counts,
 with object back-off and add-0.5 smoothing), using the model's masks and filtered ranks.
+With ``data_specs.prepend_bos`` enabled, the type bigram baseline uses marginal training
+counts for the first real event because BOS has no event type in the bigram table.
 For set marks, NDCG uses type frequencies or the previous group's counts; requested
 ``set_f1``, ``set_jaccard`` and ``set_exact`` also score ``repeat_previous`` and
 ``train_frequent_types`` (top types, with size given by the training median group size).

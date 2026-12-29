@@ -3,6 +3,7 @@ import torch
 
 from easy_tpp.model.ranking import _rank
 from easy_tpp.model.set_marks import set_counts
+from easy_tpp.preprocess.bos import bos_token_id
 
 
 def _inputs(batch, num_types):
@@ -126,7 +127,14 @@ def baseline_ranks(batch, tables, num_types):
             target = types[:, 1:]
             keep = valid & target.lt(num_types)
             previous = types[:, :-1][keep]
-            scores = tables['bigram'][previous] + .5 if conditional else (tables['type'] + .5).expand(len(previous), -1)
+            if conditional:
+                # BOS is input-only. Use a safe row for the lookup, then replace it with marginal counts.
+                bos = previous.eq(bos_token_id(num_types))
+                scores = tables['bigram'][previous.masked_fill(bos, 0)]
+                scores[bos] = tables['type']
+                scores += .5
+            else:
+                scores = (tables['type'] + .5).expand(len(previous), -1)
             out['type'] = _rank(scores, target[keep])
         if all(k in b for k in ('predicate_seqs', 'subject_seqs', 'object_seqs')):
             p, s, o = (b[k][:, 1:] for k in ('predicate_seqs', 'subject_seqs', 'object_seqs'))
