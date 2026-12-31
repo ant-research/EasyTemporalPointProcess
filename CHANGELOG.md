@@ -1,16 +1,25 @@
 # Changelog
 
-## Unreleased
+## 0.13.1
+
+A small release: opt-in model selection on a ranking metric, two bug fixes from community contributions, and test and
+documentation updates. Without `selection_metric`, training behaves as in 0.13.0.
 
 ### Added
 - Opt-in model selection via `trainer_config.selection_metric`, using the registered metric direction for
-  checkpoints, early stopping, and best-state restoration; defaults to validation log-likelihood (#217).
+  checkpoints, early stopping, and best-state restoration; defaults to validation log-likelihood (#217, #298).
 
 ### Fixed
 - Ranking baselines now score the first real event with `prepend_bos` enabled instead of
-  indexing the type bigram table with the beginning-of-stream token.
+  indexing the type bigram table with the beginning-of-stream token (#300).
 - `HawkesProcess.loglik` preserves finite log intensities for zero-baseline types after long gaps
-  where the excitation would underflow to zero.
+  where the excitation would underflow to zero (#299).
+
+### Changed
+- Tests write missing JSON values as `null`; `datasets` 5.2 rejects `NaN` tokens in JSON files. The data-loading guide
+  states that missing values in JSON/JSONL files must be `null` (#297).
+- FIM-PP: a test that padded batches give the same intensities as unpadded sequences, and documentation of the
+  confirmed difference from the reference closed-form likelihood (#251, #296).
 
 ## 0.13.0
 
