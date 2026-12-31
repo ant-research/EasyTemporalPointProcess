@@ -7,6 +7,8 @@
   checkpoints, early stopping, and best-state restoration; defaults to validation log-likelihood (#217).
 
 ### Fixed
+- Ranking baselines now score the first real event with `prepend_bos` enabled instead of
+  indexing the type bigram table with the beginning-of-stream token.
 - `HawkesProcess.loglik` preserves finite log intensities for zero-baseline types after long gaps
   where the excitation would underflow to zero.
 

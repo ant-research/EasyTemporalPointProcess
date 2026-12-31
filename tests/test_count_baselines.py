@@ -29,6 +29,31 @@ def test_frequency_average_ties_and_training_only():
     assert tables['type'][2] == 0  # held-out type never enters the training table
 
 
+def test_conditional_bos_keeps_first_target_and_score_mask():
+    tables = build_count_tables([batch([[0, 1, 0, 0]])], 3)
+    held_out = batch([[4, 1, 0, 2]], score_mask=[[0, 1, 1, 0]])
+    held_out['seq_non_pad_mask'] = held_out['type_seqs'].ne(3)  # BOS (4) is not padding (3).
+    ranks = baseline_ranks(held_out, tables, 3)['train_conditional']['type']
+    assert ranks.tolist() == [2, 1]
+
+
+def test_ranking_baselines_after_bos(tmp_path):
+    from easy_tpp.config_factory import DataSpecConfig
+    from easy_tpp.runner import Runner
+
+    config = tiny_runner_config(tmp_path)
+    config.data_config.data_specs = DataSpecConfig(num_event_types=2, pad_token_id=2, prepend_bos=True)
+    config.trainer_config.metrics = ['mrr', 'hits_at_1']
+    config.trainer_config.report_baselines = True
+    config.update_config()
+    baselines = Runner.build_from_config(config).evaluate()['baselines']
+
+    # Each sequence is BOS, 0, 1, 0. Marginals rank 0 first and 1 second.
+    assert baselines['train_frequency']['mrr'] == pytest.approx((1 + 0.5 + 1) / 3)
+    # Use the marginal for the first real event and the two learned bigrams thereafter.
+    assert baselines['train_conditional']['hits_at_1'] == pytest.approx(1.0)
+
+
 def test_bigram_and_structured_backoff():
     train = batch([[0, 1, 0, 1]], subject_seqs=[[0, 0, 0, 0]],
                   predicate_seqs=[[0, 0, 0, 0]], object_seqs=[[0, 1, 1, 1]])
