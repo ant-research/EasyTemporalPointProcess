@@ -188,6 +188,7 @@ counts for the first real event because BOS has no event type in the bigram tabl
 For set marks, NDCG uses type frequencies or the previous group's counts; requested
 ``set_f1``, ``set_jaccard`` and ``set_exact`` also score ``repeat_previous`` and
 ``train_frequent_types`` (top types, with size given by the training median group size).
+The empty BOS set does not contribute to this median.
 
 
 To evaluate the Hub test split, replace ``runner.run()`` with:

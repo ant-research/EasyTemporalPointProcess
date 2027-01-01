@@ -67,7 +67,9 @@ def build_count_tables(train_loader_or_dataset, num_types, num_subjects=None, nu
         if groups is not None:
             counts, elements = groups
             tables['type'] += counts[mask].sum(0)
-            sizes.extend(counts.sum(-1)[mask].tolist())
+            # BOS is a conditioning position with an empty set, not a training group.
+            real_groups = mask & types.ne(bos_token_id(num_types))
+            sizes.extend(counts.sum(-1)[real_groups].tolist())
         else:
             real = mask & (types >= 0) & (types < num_types)
             tables['type'] += torch.bincount(types[real], minlength=num_types)

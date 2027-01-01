@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- The frequent-types set baseline now excludes the empty BOS set when computing the median
+  training group size.
+
 ## 0.13.1
 
 A small release: opt-in model selection on a ranking metric, two bug fixes from community contributions, and test and
