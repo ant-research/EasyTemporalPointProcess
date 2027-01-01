@@ -188,6 +188,19 @@ SETS = [{'dim_process': 3, 'time_since_start': [1.0, 2.0], 'time_since_last_even
          'type_event': [[1]]}]
 
 
+def test_set_baseline_size_ignores_bos(tmp_path):
+    from easy_tpp.model.baselines import build_count_tables, baseline_set_predictions
+
+    # The two real groups have sizes 2 and 1. Their median rounds up to 2.
+    write(tmp_path, SETS[:1])
+    plain = build_count_tables(make_loader(tmp_path, bos=False).train_loader(), 3)
+    batch = first_batch(make_loader(tmp_path))
+    tables = build_count_tables([batch], 3)
+    assert tables['median_group_size'] == plain['median_group_size'] == 2
+    predictions = baseline_set_predictions(batch, tables, 3)
+    assert predictions['train_frequent_types'].tolist() == [[[1, 1, 0], [1, 1, 0]]]
+
+
 def test_set_valued_events_get_empty_bos_set(tmp_path):
     write(tmp_path, SETS)
     batch = first_batch(make_loader(tmp_path))
